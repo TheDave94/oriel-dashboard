@@ -115,7 +115,9 @@ describe('Dashboard strategy registration (#329)', () => {
     expect(entry).toBeDefined();
     expect(entry.strategyType).toBe('dashboard');
     expect((customElements.get('ll-strategy-dashboard-oriel') as any).registryDependencies).toEqual(
-      ['entities', 'devices', 'areas', 'floors'],
+      // `labels` included deliberately: the exclusion pipeline is driven by
+      // the no_dboard label, and HA exposes labels as their own registry.
+      ['entities', 'devices', 'areas', 'floors', 'labels'],
     );
   });
 });

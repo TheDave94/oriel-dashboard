@@ -179,12 +179,19 @@ function composeViewBackground(
 }
 
 class Oriel extends HTMLElement {
-  // HA 2026.7+: regenerate the strategy only when one of these hass
-  // registry collections changes. Declared explicitly because
-  // Registry.initialize()'s staleness check reference-compares exactly
-  // these four. Labels need no entry: label assignments live on entity
-  // registry entries, so they bump `entities`.
-  static registryDependencies = ['entities', 'devices', 'areas', 'floors'] as const;
+  // Regenerate only when one of these hass registry collections changes.
+  // `labels` is declared even though label assignments arrive on entity
+  // entries: the strategy reads labels through `hass.entities`, but HA
+  // treats the label registry as its own dependency, and a future read of
+  // `hass.labels` (or a label-only edit that does not bump `entities`)
+  // would otherwise leave a stale dashboard until the next reload.
+  static registryDependencies = [
+    'entities',
+    'devices',
+    'areas',
+    'floors',
+    'labels',
+  ] as const;
 
   static async generate(rawConfig: OrielConfig, hass: HomeAssistant): Promise<LovelaceConfig> {
     generateCallCount++;
