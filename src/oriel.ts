@@ -175,6 +175,35 @@ async function resolveReferencedView(
  * view-background editor); else color/gradient → string form; else
  * undefined (inherit the theme's --lovelace-background).
  */
+/**
+ * Apply `views_order` to the generated views: named paths first, in the
+ * order given, then everything else in generated order. A path that does
+ * not exist is ignored rather than fatal — a stale entry must not drop a
+ * view (upstream 545).
+ */
+function orderViews(
+  views: LovelaceViewConfig[],
+  order: string[] | undefined
+): LovelaceViewConfig[] {
+  if (!Array.isArray(order) || order.length === 0) return views;
+  const byPath = new Map<string, LovelaceViewConfig>();
+  for (const view of views) {
+    if (typeof view.path === 'string' && !byPath.has(view.path)) byPath.set(view.path, view);
+  }
+  const out: LovelaceViewConfig[] = [];
+  const taken = new Set<LovelaceViewConfig>();
+  for (const path of order) {
+    const view = byPath.get(path);
+    if (!view || taken.has(view)) continue;
+    taken.add(view);
+    out.push(view);
+  }
+  for (const view of views) {
+    if (!taken.has(view)) out.push(view);
+  }
+  return out;
+}
+
 function composeViewBackground(
   bg?: OrielBackgroundConfig,
 ): string | Record<string, unknown> | undefined {
@@ -545,7 +574,7 @@ class Oriel extends HTMLElement {
 
     return {
       title: localize('dashboard.title'),
-      views: styledViews,
+      views: orderViews(styledViews, config.views_order),
       ...(decluttering && Object.keys(decluttering).length > 0
         ? { decluttering_templates: decluttering }
         : {}),

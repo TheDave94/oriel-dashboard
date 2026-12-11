@@ -249,6 +249,13 @@ export interface OrielConfig {
   // ------------------------------------------------------------------
 
   /** Which overview sections render, in order. Default: DEFAULT_SECTIONS_ORDER. */
+  /**
+   * Tab order of the **generated views** (upstream 545), by `path`.
+   * Listed paths come first in the given order; every view not named keeps
+   * its generated position after them, so a stale or partial list can never
+   * drop a view. Matches how `sections_order` behaves for sections.
+   */
+  views_order?: string[];
   sections_order?: SectionKey[];
   /**
    * Per-mode section-order overrides. Read at generate() time against
