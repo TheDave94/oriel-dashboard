@@ -1,6 +1,13 @@
-// ====================================================================
-// VIEW STRATEGY — CLIMATE (Climate/Thermostat Overview)
-// ====================================================================
+// Climate view: thermostats grouped by what they are doing right now.
+//
+// Each climate entity is bucketed by its reported HVAC action, falling back
+// to its state when no action is reported: actively heating, actively
+// cooling, idle, or off. A heat pump in its preheating or defrosting action
+// is working, so those count as heating rather than idle. The entity set
+// merges the registry-visible climates with state-only ones — thermostats
+// defined in YAML (for example over MQTT) that never got a registry entry —
+// so a thermostat is not missed just because it only exists in the state
+// machine.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import { densePlacement } from '../utils/view-builder';
@@ -20,106 +27,112 @@ interface ClimateViewStrategyParams {
   config?: OrielConfig;
 }
 
+type ClimateBucket = 'heating' | 'cooling' | 'idle' | 'off';
+
+/** Display order, heading text key and icon for each activity bucket. */
+const BUCKETS: { bucket: ClimateBucket; textKey: string; icon: string }[] = [
+  { bucket: 'heating', textKey: 'climate.heating', icon: 'mdi:fire' },
+  { bucket: 'cooling', textKey: 'climate.cooling', icon: 'mdi:snowflake' },
+  { bucket: 'idle', textKey: 'climate.idle', icon: 'mdi:thermostat' },
+  { bucket: 'off', textKey: 'climate.off', icon: 'mdi:power-off' },
+];
+
+/**
+ * Which activity bucket a climate entity belongs to, from its current
+ * state. A reported HVAC action wins; the coarse state (`heat`/`cool`) is
+ * only consulted when no action is reported. Off, unavailable and unknown
+ * always read as off, whatever action was last reported.
+ */
+function bucketFor(stateValue: string, hvacAction: string | undefined): ClimateBucket {
+  if (stateValue === 'off' || stateValue === 'unavailable' || stateValue === 'unknown') {
+    return 'off';
+  }
+  if (
+    hvacAction === 'heating' ||
+    hvacAction === 'preheating' ||
+    hvacAction === 'defrosting' ||
+    (!hvacAction && stateValue === 'heat')
+  ) {
+    return 'heating';
+  }
+  if (hvacAction === 'cooling' || (!hvacAction && stateValue === 'cool')) {
+    return 'cooling';
+  }
+  return 'idle';
+}
+
 class OrielViewClimate extends HTMLElement {
   static async generate(
     config: ClimateViewStrategyParams,
     hass: HomeAssistant,
   ): Promise<LovelaceViewConfig> {
-    // Ensure Registry is initialized (idempotent — no-op if already done)
-    const dashboardConfig: OrielConfig = config.config || {};
-    Registry.initialize(hass, dashboardConfig);
+    const dashboard: OrielConfig = config.config || {};
+    Registry.initialize(hass, dashboard);
 
-    const bubbleEnabled =
-      dashboardConfig.use_bubble_drawers === true && isBubbleCardInstalled();
+    const bubbleDrawers =
+      dashboard.use_bubble_drawers === true && isBubbleCardInstalled();
 
-    // Include state-only climate entities (e.g. YAML-configured MQTT thermostats
-    // without a unique_id) that never get an entity-registry entry and so are
-    // absent from the registry-built visible-domain map (#155).
     const climateIds = [
       ...Registry.getVisibleEntityIdsForDomain('climate'),
       ...Registry.getStateOnlyEntityIdsForDomain('climate'),
     ].filter((id) => hass.states[id] !== undefined);
 
-    // Group by hvac_action or state
-    const heating: string[] = [];
-    const cooling: string[] = [];
-    const idle: string[] = [];
-    const off: string[] = [];
-
+    const byBucket: Record<ClimateBucket, string[]> = {
+      heating: [],
+      cooling: [],
+      idle: [],
+      off: [],
+    };
     for (const id of climateIds) {
       const state = hass.states[id];
       if (!state) continue;
       const hvacAction = state.attributes?.hvac_action as string | undefined;
-      const hvacState = state.state;
-
-      if (hvacState === 'off' || hvacState === 'unavailable' || hvacState === 'unknown') {
-        off.push(id);
-      } else if (
-        // preheating/defrosting are actively-heating heat-pump states —
-        // bucketing them as Idle made a running unit read as doing nothing.
-        hvacAction === 'heating' || hvacAction === 'preheating' || hvacAction === 'defrosting' ||
-        (!hvacAction && hvacState === 'heat')
-      ) {
-        heating.push(id);
-      } else if (hvacAction === 'cooling' || (!hvacAction && hvacState === 'cool')) {
-        cooling.push(id);
-      } else {
-        // idle, drying, fan, auto without action, etc.
-        idle.push(id);
-      }
+      byBucket[bucketFor(state.state, hvacAction)].push(id);
     }
 
     const sections: LovelaceSectionConfig[] = [];
-
-    const buildSection = (
-      entities: string[],
-      heading: string,
-      icon: string
-    ): void => {
-      if (entities.length === 0) return;
+    for (const { bucket, textKey, icon } of BUCKETS) {
+      const entities = byBucket[bucket];
+      if (entities.length === 0) continue;
       sections.push({
         type: 'grid',
         cards: [
           {
             type: 'heading',
-            heading: `${heading} (${entities.length})`,
+            heading: `${localize(textKey)} (${entities.length})`,
             heading_style: 'title',
             icon,
           },
-          ...entities.map((e) => {
+          ...entities.map((entity) => {
             const tile = {
               type: 'tile',
-              entity: e,
+              entity,
               vertical: false,
               features: [{ type: 'climate-hvac-modes' }],
               features_position: 'inline',
               state_content: ['hvac_action', 'current_temperature'],
             };
-            return bubbleEnabled ? withBubbleTapAction(tile, e) : tile;
+            return bubbleDrawers ? withBubbleTapAction(tile, entity) : tile;
           }),
         ],
       });
-    };
+    }
 
-    buildSection(heating, localize('climate.heating'), 'mdi:fire');
-    buildSection(cooling, localize('climate.cooling'), 'mdi:snowflake');
-    buildSection(idle, localize('climate.idle'), 'mdi:thermostat');
-    buildSection(off, localize('climate.off'), 'mdi:power-off');
-
-    // Co-locate the bubble pop-ups for this view's climates — view-scoped
-    // pop-ups, so the rewired tile taps need a matching pop-up on this view.
-    if (bubbleEnabled) {
+    // Bubble Card pop-ups are scoped to the view they are rendered on, so
+    // the pop-ups for this view's climates must be co-located here for the
+    // rewired tile taps to resolve.
+    if (bubbleDrawers) {
       const popups = buildBubblePopupSection(climateIds, hass);
       if (popups) sections.push(popups);
     }
 
-    const finalSections = showAreaInSummaries(dashboardConfig)
+    const finalSections = showAreaInSummaries(dashboard)
       ? applyAreaContextToSections(sections, hass)
       : sections;
     return {
       type: 'sections',
-      ...densePlacement(dashboardConfig),
-      sections: packSections(dashboardConfig, finalSections, 'climate'),
+      ...densePlacement(dashboard),
+      sections: packSections(dashboard, finalSections, 'climate'),
     };
   }
 }
