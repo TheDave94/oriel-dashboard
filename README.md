@@ -167,7 +167,9 @@ Open an issue — the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md
 
 ## Origin
 
-Forked from [@TheRealSimon42](https://github.com/TheRealSimon42)'s dashboard strategy — credit there for the auto-generation pattern. Oriel takes that core in a different direction: maximum configurability and integration surface, all reachable through the editor. Simon42 stays the focused, opinionated option; Oriel is for users who want the configurable one. See [MIGRATION.md](MIGRATION.md) to switch.
+Started as a fork of [@TheRealSimon42](https://github.com/TheRealSimon42)'s dashboard strategy, and the auto-generation idea is his: one dashboard generated from the areas, devices and entities you already have. Credit there for that.
+
+As of 4.31 the two share **no code**. Every file Oriel once had in common with upstream has been rewritten, and the repository ships the measurement rather than the claim: `node tools/cleanroom-overlap.mjs` prints the per-file similarity against upstream and fails if any file is too close. See [docs/attestation.md](docs/attestation.md). Simon42 remains the focused, opinionated option; Oriel is the configurable one. See [MIGRATION.md](MIGRATION.md) to switch.
 
 Built by [@TheDave94](https://github.com/TheDave94).
 
