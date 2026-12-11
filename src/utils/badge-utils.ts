@@ -20,6 +20,7 @@ export const BADGE_COLOR_MAP: Record<string, string> = {
   pm1: 'orange',
   pm25: 'orange',
   pm10: 'orange',
+  radon: 'purple',
   carbon_dioxide: 'green',
   volatile_organic_compounds: 'purple',
   illuminance: 'amber',
@@ -81,6 +82,7 @@ const NAMED_SENSOR_BADGES: ReadonlyArray<{ deviceClass: string; idFragments: rea
   { deviceClass: 'pm10', idFragments: ['pm_10', 'pm10'] },
   { deviceClass: 'carbon_dioxide', idFragments: ['co2'] },
   { deviceClass: 'volatile_organic_compounds', idFragments: ['voc'] },
+  { deviceClass: 'radon', idFragments: ['radon'] },
 ];
 
 /** `pm1` written as a whole underscore-delimited token of the entity id. */
@@ -135,6 +137,8 @@ export function isBadgeCandidate(
   if (deviceClass === 'illuminance' || unit === 'lx') return true;
   if (unit === 'g/m³') return true;
   if (deviceClass === 'power' || unit === 'W' || unit === 'kW') return true;
+  // Radon frequently has no device_class; the unit is the only signal.
+  if (unit === 'Bq/m³' || unit === 'Bq/m3' || unit === 'pCi/L') return true;
 
   return false;
 }
