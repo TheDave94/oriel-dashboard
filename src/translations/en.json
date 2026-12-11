@@ -615,6 +615,14 @@
     "area_section_order": "Section order (this room only)",
     "area_section_order_desc": "Reorders the entity-group sections of this room view only. Unchanged rooms keep the global order from the Areas tab.",
     "area_section_order_reset": "Reset to global order",
-    "area_section_order_summary": "custom section order"
+    "area_section_order_summary": "custom section order",
+    "columns_3": "3 columns (1x3 row)",
+    "summaries_order": "Summary tile order",
+    "summaries_order_desc": "Move the summary tiles up or down. The order applies to the summaries block on the overview.",
+    "summary_kind_lights": "Lights",
+    "summary_kind_covers": "Covers",
+    "summary_kind_security": "Security",
+    "summary_kind_batteries": "Batteries",
+    "summary_kind_climate": "Climate"
   }
 }

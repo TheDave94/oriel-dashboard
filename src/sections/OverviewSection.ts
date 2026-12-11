@@ -8,7 +8,13 @@
 // ====================================================================
 
 import type { HomeAssistant } from '../types/homeassistant';
-import type { OrielConfig, CustomCard, FavoriteEntityEntry, FavoriteEntityConfig } from '../types/strategy';
+import type {
+  OrielConfig,
+  CustomCard,
+  FavoriteEntityEntry,
+  FavoriteEntityConfig,
+  SummaryType,
+} from '../types/strategy';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
@@ -19,6 +25,50 @@ import {
   withBubbleTapAction,
 } from '../utils/bubble-integration';
 import { isCardInstalled } from '../utils/section-card-registry';
+
+// --------------------------------------------------------------------
+// Summary tile layout (#202)
+// --------------------------------------------------------------------
+
+/** Default emission order of the summary tiles. */
+const DEFAULT_SUMMARIES_ORDER: SummaryType[] = [
+  'lights',
+  'covers',
+  'security',
+  'batteries',
+  'climate',
+];
+
+/**
+ * Clamp `summaries_columns` to a supported width. 3 was added in #202;
+ * anything else falls back to the 2-column default.
+ */
+function normalizeSummariesColumns(value: unknown): 2 | 3 | 4 {
+  return value === 3 || value === 4 ? value : 2;
+}
+
+/**
+ * Emit the enabled summary cards in the configured order.
+ *
+ * `summaries_order` is a preference, not a whitelist: listed kinds come
+ * first in the given order, the rest follow in their default order. That
+ * keeps a stale saved order (e.g. one naming a kind that is currently
+ * toggled off) from dropping tiles.
+ */
+function orderSummaryCards(
+  byKind: Partial<Record<SummaryType, LovelaceCardConfig>>,
+  order?: SummaryType[],
+): LovelaceCardConfig[] {
+  const seen = new Set<SummaryType>();
+  const out: LovelaceCardConfig[] = [];
+  for (const kind of [...(order || []), ...DEFAULT_SUMMARIES_ORDER]) {
+    if (seen.has(kind)) continue;
+    seen.add(kind);
+    const card = byKind[kind];
+    if (card) out.push(card);
+  }
+  return out;
+}
 
 // --------------------------------------------------------------------
 // Helpers to surface room-section cards inside the favorites grid.
@@ -249,51 +299,53 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
     }
   }
 
-  // Summaries columns (default: 2)
-  const summariesColumns = config.summaries_columns || 2;
+  // Summaries columns (default: 2; 3 accepted since #202)
+  const summariesColumns = normalizeSummariesColumns(config.summaries_columns);
   const showCoversSummary = config.show_covers_summary !== false;
   const showLightSummary = config.show_light_summary !== false;
   const showSecuritySummary = config.show_security_summary !== false;
   const showBatterySummary = config.show_battery_summary !== false;
   const showClimateSummary = config.show_climate_summary === true;
 
-  // Build summary cards based on config
-  const summaryCards: LovelaceCardConfig[] = [];
+  // Build summary cards based on config. Each kind is built once, then
+  // emitted in `summaries_order` order (#202) — omitted or unknown kinds
+  // keep the default order after the listed ones.
+  const summaryFor: Partial<Record<SummaryType, LovelaceCardConfig>> = {};
   // Density: container queries scale cards to their actual cell size
   // by default. `dashboard_density` is the manual override.
   const density = resolveDensity(config);
 
   if (showLightSummary) {
-    summaryCards.push({
+    summaryFor.lights = {
       type: 'custom:oriel-summary-card',
       summary_type: 'lights',
       areas_options: config.areas_options || {},
       density,
-    });
+    };
   }
 
   if (showCoversSummary) {
-    summaryCards.push({
+    summaryFor.covers = {
       type: 'custom:oriel-summary-card',
       summary_type: 'covers',
       areas_options: config.areas_options || {},
       density,
-    });
+    };
   }
 
   if (showSecuritySummary) {
-    summaryCards.push({
+    summaryFor.security = {
       type: 'custom:oriel-summary-card',
       summary_type: 'security',
       areas_options: config.areas_options || {},
       // The Security view renders these; the tile must count them too.
       security_extra_entities: config.security_extra_entities,
       density,
-    });
+    };
   }
 
   if (showBatterySummary) {
-    summaryCards.push({
+    summaryFor.batteries = {
       type: 'custom:oriel-summary-card',
       summary_type: 'batteries',
       areas_options: config.areas_options || {},
@@ -304,17 +356,19 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
       // bucketing of unavailable/unknown sensors (default 'good').
       unavailable_batteries_bucket: config.unavailable_batteries_bucket,
       density,
-    });
+    };
   }
 
   if (showClimateSummary) {
-    summaryCards.push({
+    summaryFor.climate = {
       type: 'custom:oriel-summary-card',
       summary_type: 'climate',
       areas_options: config.areas_options || {},
       density,
-    });
+    };
   }
+
+  const summaryCards = orderSummaryCards(summaryFor, config.summaries_order);
 
   // Only show summaries heading and cards if at least one is enabled
   if (summaryCards.length > 0) {
@@ -325,25 +379,13 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
       });
     }
 
-    // Layout logic: adapt to number of cards
-    if (summariesColumns === 4) {
-      // 4 columns: rows of four — a single stack squeezed 5+ cards
-      // (climate enabled) into one over-tight row.
-      for (let i = 0; i < summaryCards.length; i += 4) {
-        cards.push({
-          type: 'horizontal-stack',
-          cards: summaryCards.slice(i, i + 4),
-        });
-      }
-    } else {
-      // 2 columns: split into rows of 2
-      for (let i = 0; i < summaryCards.length; i += 2) {
-        const rowCards = summaryCards.slice(i, i + 2);
-        cards.push({
-          type: 'horizontal-stack',
-          cards: rowCards,
-        });
-      }
+    // Layout: fixed-width rows of `summariesColumns` (2 | 3 | 4). A single
+    // stack squeezed 5+ cards into one over-tight row, so rows are explicit.
+    for (let i = 0; i < summaryCards.length; i += summariesColumns) {
+      cards.push({
+        type: 'horizontal-stack',
+        cards: summaryCards.slice(i, i + summariesColumns),
+      });
     }
   }
 

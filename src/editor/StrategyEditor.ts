@@ -27,6 +27,7 @@ import type {
   PollenPresentation,
   PollenSource,
   PollenType,
+  SummaryType,
 } from '../types/strategy';
 import { DEFAULT_SECTIONS_ORDER, DEFAULT_ROOM_SECTION_ORDER, ALL_POLLEN_TYPES } from '../types/strategy';
 import type { AreaRegistryEntry, EntityRegistryEntry } from '../types/registries';
@@ -35,7 +36,7 @@ import { isBadgeCandidate, isDefaultShowName, resolveShowName } from '../utils/b
 import { swapAdjacentUp, swapAdjacentDown } from '../utils/array-reorder';
 import { renderViewsTab } from './tabs/ViewsTab';
 import { renderOverviewTab } from './tabs/OverviewTab';
-import { renderSummariesTab } from './tabs/SummariesTab';
+import { renderSummariesTab, renderSummariesOrder } from './tabs/SummariesTab';
 import { renderSectionOrderTab } from './tabs/SectionOrderTab';
 import { renderAreasTab, effectiveRoomSectionOrder } from './tabs/AreasTab';
 import { getOrderedFloorIds } from '../utils/name-utils';
@@ -2159,6 +2160,9 @@ class OrielEditor extends LitElement {
       hass: this._hass,
       config: this._config,
       securityExtraSlot: this._renderSecurityExtraEntitiesPicker(),
+      summariesOrderSlot: renderSummariesOrder(this._config, (order) =>
+        this._setSummariesOrder(order)
+      ),
       onChange: (patch) => {
         const newConfig: OrielConfig = { ...this._config, ...patch };
         for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
@@ -3137,7 +3141,14 @@ class OrielEditor extends LitElement {
     this._fireConfigChanged(newConfig);
   }
 
-  private _summariesColumnsChanged(columns: 2 | 4): void {
+  private _setSummariesOrder(order: SummaryType[]): void {
+    if (!this._hass) return;
+    const newConfig: OrielConfig = { ...this._config, summaries_order: order };
+    this._config = newConfig;
+    this._fireConfigChanged(newConfig);
+  }
+
+  private _summariesColumnsChanged(columns: 2 | 3 | 4): void {
     if (!this._hass) return;
 
     const newConfig: OrielConfig = {

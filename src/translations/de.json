@@ -615,6 +615,14 @@
     "area_section_order": "Abschnitts-Reihenfolge (nur dieser Raum)",
     "area_section_order_desc": "Ordnet die Entitäts-Gruppen-Abschnitte nur dieser Raum-Ansicht neu. Unveränderte Räume behalten die globale Reihenfolge aus dem Bereiche-Tab.",
     "area_section_order_reset": "Auf globale Reihenfolge zurücksetzen",
-    "area_section_order_summary": "eigene Abschnitts-Reihenfolge"
+    "area_section_order_summary": "eigene Abschnitts-Reihenfolge",
+    "columns_3": "3 Spalten (1x3-Reihe)",
+    "summaries_order": "Reihenfolge der Übersichts-Kacheln",
+    "summaries_order_desc": "Verschiebe die Übersichts-Kacheln nach oben oder unten. Die Reihenfolge gilt für den Block „Übersichten“ auf der Startseite.",
+    "summary_kind_lights": "Lichter",
+    "summary_kind_covers": "Rollläden",
+    "summary_kind_security": "Sicherheit",
+    "summary_kind_batteries": "Batterien",
+    "summary_kind_climate": "Klima"
   }
 }

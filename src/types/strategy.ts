@@ -742,7 +742,14 @@ export interface OrielConfig {
 
   // Layout
   sections_order?: SectionKey[]; // default: DEFAULT_SECTIONS_ORDER
-  summaries_columns?: 2 | 4; // default: 2
+  summaries_columns?: 2 | 3 | 4; // default: 2
+  /**
+   * Order of the summary tiles inside the `summaries` section (#202).
+   * Any subset: listed kinds come first in the given order, the rest keep
+   * their default order after them. Unknown/duplicate entries are ignored.
+   * Default: `['lights', 'covers', 'security', 'batteries', 'climate']`.
+   */
+  summaries_order?: SummaryType[];
   hidden_section_headings?: HeadingKey[]; // default: []
 
   // Favorites display
