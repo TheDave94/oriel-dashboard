@@ -1,5 +1,8 @@
 // ====================================================================
-// CoversGroupCard — unit tests
+// CoversGroupCard — element contract tests
+// ====================================================================
+// Verifies setConfig behaviour, LovelaceCard grid contract, bubble drawer
+// rewiring, picker integration, and tile pooling mechanics.
 // ====================================================================
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -9,88 +12,95 @@ import { bubbleHashFor } from '../../src/utils/bubble-integration';
 import { Registry } from '../../src/Registry';
 import { makeHass } from '../fixtures/hass';
 
-type CoversGroupCardEl = HTMLElement & {
+type CoversCard = HTMLElement & {
   setConfig(cfg: Record<string, unknown>): void;
   getGridOptions(): Record<string, unknown>;
 };
 
-function mount(): CoversGroupCardEl {
-  return document.createElement('oriel-covers-group-card') as CoversGroupCardEl;
+function createCard(): CoversCard {
+  return document.createElement('oriel-covers-group-card') as CoversCard;
 }
 
-// <hui-tile-card> shim — records setConfig calls so tests can assert on
-// what the CoversGroupCard would have rendered.
-class HuiTileCardShim extends HTMLElement {
-  public lastConfig: Record<string, unknown> | undefined;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  public hass: any;
+// Shim for HA's tile card element — captures configuration passed to it.
+class TileCardStub extends HTMLElement {
+  public config: Record<string, unknown> | undefined;
+  public hass: unknown;
   setConfig(cfg: Record<string, unknown>): void {
-    this.lastConfig = cfg;
+    this.config = cfg;
   }
 }
 if (!customElements.get('hui-tile-card')) {
-  customElements.define('hui-tile-card', HuiTileCardShim);
+  customElements.define('hui-tile-card', TileCardStub);
 }
 
-// <hui-heading-card> shim — the card's updated() pass configures heading
-// cards, which need a setConfig method.
-class HuiHeadingCardShim extends HTMLElement {
-  public lastConfig: Record<string, unknown> | undefined;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  public hass: any;
+// Shim for HA's heading card element.
+class HeadingCardStub extends HTMLElement {
+  public config: Record<string, unknown> | undefined;
+  public hass: unknown;
   setConfig(cfg: Record<string, unknown>): void {
-    this.lastConfig = cfg;
+    this.config = cfg;
   }
 }
 if (!customElements.get('hui-heading-card')) {
-  customElements.define('hui-heading-card', HuiHeadingCardShim);
+  customElements.define('hui-heading-card', HeadingCardStub);
 }
 
-interface CoversCardInternals {
+interface CoversInternals {
   hass: unknown;
   updateComplete: Promise<boolean>;
   _tileCards: Map<string, HTMLElement>;
-  _floorHeadingCards: Map<string, HuiHeadingCardShim>;
+  _floorHeadingCards: Map<string, HeadingCardStub>;
+  _getOrCreateTileCard(id: string): TileCardStub;
 }
 
 describe('oriel-covers-group-card', () => {
   describe('setConfig', () => {
-    let el: CoversGroupCardEl;
+    let card: CoversCard;
+    
     beforeEach(() => {
-      el = mount();
+      card = createCard();
     });
 
-    it('accepts open / closed / partially_open', () => {
-      for (const t of ['open', 'closed', 'partially_open']) {
-        expect(() => el.setConfig({ group_type: t })).not.toThrow();
-      }
+    it('accepts all valid group_type values', () => {
+      expect(() => card.setConfig({ group_type: 'open' })).not.toThrow();
+      expect(() => card.setConfig({ group_type: 'closed' })).not.toThrow();
+      expect(() => card.setConfig({ group_type: 'partially_open' })).not.toThrow();
     });
 
-    it('reflects density="compact" to host attribute', () => {
-      el.setConfig({ group_type: 'open', density: 'compact' });
-      expect(el.getAttribute('density')).toBe('compact');
+    it('reflects density="compact" to the host element attribute', () => {
+      card.setConfig({ group_type: 'open', density: 'compact' });
+      expect(card.getAttribute('density')).toBe('compact');
+    });
+
+    it('removes density attribute when not compact', () => {
+      card.setConfig({ group_type: 'open', density: 'compact' });
+      expect(card.getAttribute('density')).toBe('compact');
+      
+      card.setConfig({ group_type: 'open' });
+      expect(card.hasAttribute('density')).toBe(false);
     });
   });
 
   describe('LovelaceCard contract', () => {
-    it('getGridOptions is half-width (2-up), content-measured, uncapped (no overlap)', () => {
-      const el = mount();
-      el.setConfig({ group_type: 'open' });
-      const opts = el.getGridOptions();
-      expect(opts.columns).toBe('full');
-      expect(opts.rows).toBe('auto');
-      expect(opts.max_rows).toBeUndefined();
+    it('getGridOptions returns full-width auto-height layout', () => {
+      const card = createCard();
+      card.setConfig({ group_type: 'open' });
+      const options = card.getGridOptions();
+      
+      expect(options.columns).toBe('full');
+      expect(options.rows).toBe('auto');
+      expect(options.max_rows).toBeUndefined();
     });
   });
 
-  describe('bubble_drawers tile rewiring (ROADMAP §2)', () => {
-    function makeHassWithCover(entityId: string): unknown {
+  describe('bubble_drawers integration', () => {
+    function createHassWithCover(entityId: string): unknown {
       return {
         states: {
           [entityId]: {
             entity_id: entityId,
             state: 'open',
-            attributes: { current_position: 100, device_class: 'shutter' },
+            attributes: { current_position: 75, device_class: 'blind' },
             last_changed: '2026-01-01T00:00:00+00:00',
             last_updated: '2026-01-01T00:00:00+00:00',
           },
@@ -103,68 +113,72 @@ describe('oriel-covers-group-card', () => {
       };
     }
 
-    it('applies navigate tap_action to emitted tile when bubble_drawers:true', () => {
-      const entityId = 'cover.kitchen';
-      const el = mount();
-      el.setConfig({ group_type: 'open', bubble_drawers: true });
-      (el as unknown as { hass: unknown }).hass = makeHassWithCover(entityId);
-      const tile = (
-        el as unknown as { _getOrCreateTileCard(id: string): HuiTileCardShim }
-      )._getOrCreateTileCard(entityId);
-      expect(tile.lastConfig?.tap_action).toEqual({
+    it('rewrites tile tap_action to bubble navigation when enabled', () => {
+      const entityId = 'cover.living_room';
+      const card = createCard();
+      card.setConfig({ group_type: 'open', bubble_drawers: true });
+      (card as unknown as { hass: unknown }).hass = createHassWithCover(entityId);
+      
+      const internals = card as unknown as CoversInternals;
+      const tile = internals._getOrCreateTileCard(entityId);
+      
+      expect(tile.config?.tap_action).toEqual({
         action: 'navigate',
         navigation_path: bubbleHashFor(entityId),
       });
     });
 
-    it('emits without tap_action when bubble_drawers omitted', () => {
+    it('omits tap_action when bubble_drawers is not set', () => {
       const entityId = 'cover.bedroom';
-      const el = mount();
-      el.setConfig({ group_type: 'open' });
-      (el as unknown as { hass: unknown }).hass = makeHassWithCover(entityId);
-      const tile = (
-        el as unknown as { _getOrCreateTileCard(id: string): HuiTileCardShim }
-      )._getOrCreateTileCard(entityId);
-      expect(tile.lastConfig).not.toHaveProperty('tap_action');
+      const card = createCard();
+      card.setConfig({ group_type: 'closed' });
+      (card as unknown as { hass: unknown }).hass = createHassWithCover(entityId);
+      
+      const internals = card as unknown as CoversInternals;
+      const tile = internals._getOrCreateTileCard(entityId);
+      
+      expect(tile.config).not.toHaveProperty('tap_action');
     });
   });
 
   describe('picker integration', () => {
-    it('is deliberately absent from window.customCards (Registry-coupled, renders nothing standalone)', () => {
-      const entry = (window.customCards || []).find(
+    it('is not registered in window.customCards', () => {
+      const registered = (window.customCards || []).find(
         (c: { type: string }) => c.type === 'oriel-covers-group-card',
       );
-      expect(entry).toBeUndefined();
+      expect(registered).toBeUndefined();
     });
 
-    it('getStubConfig returns group_type=open', () => {
+    it('provides stub config with default group_type', () => {
       const ctor = customElements.get('oriel-covers-group-card') as
         | (typeof HTMLElement & { getStubConfig?: () => { group_type: string } })
         | undefined;
+      
+      expect(ctor).toBeDefined();
       expect(ctor!.getStubConfig?.().group_type).toBe('open');
     });
   });
 
-  describe('tile pooling and hass propagation (review wave)', () => {
-    let el: CoversGroupCardEl;
-    let internals: CoversCardInternals;
+  describe('tile pooling behavior', () => {
+    let card: CoversCard;
+    let internals: CoversInternals;
 
     beforeEach(() => {
       Registry.resetForTesting();
-      el = mount();
-      internals = el as unknown as CoversCardInternals;
-      document.body.appendChild(el);
+      card = createCard();
+      internals = card as unknown as CoversInternals;
+      document.body.appendChild(card);
     });
 
     afterEach(() => {
-      el.remove();
+      card.remove();
     });
 
-    function makeCoverHass(friendlyName: string): ReturnType<typeof makeHass> {
+    function createCoverHass(friendlyName: string): ReturnType<typeof makeHass> {
       return makeHass({
         entities: [
           {
-            entity_id: 'cover.kitchen',
+            entity_id: 'cover.kitchen_blind',
             state: 'open',
             attributes: {
               friendly_name: friendlyName,
@@ -176,52 +190,62 @@ describe('oriel-covers-group-card', () => {
       });
     }
 
-    it('reuses pooled tiles on state-only hass pushes, rebuilds them on registry changes (rename reflected)', async () => {
-      el.setConfig({ group_type: 'open' });
-      const hass1 = makeCoverHass('Kitchen Blind');
+    it('reuses tile elements across state-only updates', async () => {
+      card.setConfig({ group_type: 'open' });
+      const hass1 = createCoverHass('Kitchen Blind');
       Registry.initialize(hass1, {});
       internals.hass = hass1;
       await internals.updateComplete;
 
-      const tile1 = el.shadowRoot?.querySelector('hui-tile-card') as HuiTileCardShim;
-      expect(tile1).toBeTruthy();
-      expect(tile1.lastConfig?.name).toBe('Kitchen');
+      const firstTile = card.shadowRoot?.querySelector('hui-tile-card') as TileCardStub;
+      expect(firstTile).toBeTruthy();
 
-      // State-only push (same hass.entities identity) → tile is REUSED.
+      // Simulate state-only change (same entities object identity)
       internals.hass = { ...hass1, states: { ...hass1.states } };
       await internals.updateComplete;
-      expect(el.shadowRoot?.querySelector('hui-tile-card')).toBe(tile1);
+      
+      const secondTile = card.shadowRoot?.querySelector('hui-tile-card');
+      expect(secondTile).toBe(firstTile);
+    });
 
-      // Registry change with a renamed entity → pool invalidated,
-      // fresh tile carries the new name.
-      const hass2 = makeCoverHass('Bedroom Blind');
+    it('rebuilds tiles when registry changes', async () => {
+      card.setConfig({ group_type: 'open' });
+      const hass1 = createCoverHass('Kitchen Blind');
+      Registry.initialize(hass1, {});
+      internals.hass = hass1;
+      await internals.updateComplete;
+
+      const firstTile = card.shadowRoot?.querySelector('hui-tile-card') as TileCardStub;
+      expect(firstTile.config?.name).toBe('Kitchen');
+
+      // Registry change with renamed entity
+      const hass2 = createCoverHass('Bedroom Blind');
       Registry.initialize(hass2, {});
       internals.hass = hass2;
       await internals.updateComplete;
 
-      const tile2 = el.shadowRoot?.querySelector('hui-tile-card') as HuiTileCardShim;
-      expect(tile2).toBeTruthy();
-      expect(tile2).not.toBe(tile1);
-      expect(tile2.lastConfig?.name).toBe('Bedroom');
+      const secondTile = card.shadowRoot?.querySelector('hui-tile-card') as TileCardStub;
+      expect(secondTile).toBeTruthy();
+      expect(secondTile).not.toBe(firstTile);
+      expect(secondTile.config?.name).toBe('Bedroom');
     });
 
-    it('floor mode: forwards hass to pooled floor heading cards on every push', async () => {
-      const hass1 = makeCoverHass('Kitchen Blind');
+    it('forwards hass to floor heading cards on every update', async () => {
+      const hass1 = createCoverHass('Kitchen Blind');
       Registry.initialize(hass1, {});
-      el.setConfig({ group_type: 'open', group_by_floors: true });
+      card.setConfig({ group_type: 'open', group_by_floors: true });
       internals.hass = hass1;
       await internals.updateComplete;
 
-      const floorHeading = internals._floorHeadingCards.get('_none');
-      expect(floorHeading).toBeTruthy();
-      expect(floorHeading?.hass).toBe(hass1);
+      const heading = internals._floorHeadingCards.get('_none');
+      expect(heading).toBeTruthy();
+      expect(heading?.hass).toBe(hass1);
 
-      // Render key unchanged (updated() dedups) — the heading still
-      // needs the fresh hass for its state-based behaviour.
+      // Even when render key unchanged, heading needs fresh hass
       const hass2 = { ...hass1, states: { ...hass1.states } };
       internals.hass = hass2;
       await internals.updateComplete;
-      expect(floorHeading?.hass).toBe(hass2);
+      expect(heading?.hass).toBe(hass2);
     });
   });
 });
