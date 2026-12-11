@@ -3354,567 +3354,417 @@ class OrielEditor extends LitElement {
     this._fireConfigChanged(updated);
   }
 
-  // ====================================================================
-  // AREA MANAGEMENT
-  // ====================================================================
+  // ------------------------------------------------------------------
+  // Area management
+  // ------------------------------------------------------------------
 
   private _areaVisibilityChanged(areaId: string, isVisible: boolean): void {
     if (!this._hass) return;
 
-    let hiddenAreas = [...(this._config.areas_display?.hidden || [])];
-
+    let hiddenAreas = [...(this._config.areas_display?.hidden ?? [])];
     if (isVisible) {
       hiddenAreas = hiddenAreas.filter((id) => id !== areaId);
     } else {
-      if (!hiddenAreas.includes(areaId)) {
-        hiddenAreas.push(areaId);
-      }
-      // Collapse area when hidden — copy-and-reassign so the @state
-      // fields get a new identity and Lit schedules a render
-      const newExpandedAreas = new Set(this._expandedAreas);
-      newExpandedAreas.delete(areaId);
-      this._expandedAreas = newExpandedAreas;
-      const newExpandedGroups = new Map(this._expandedGroups);
-      newExpandedGroups.delete(areaId);
-      this._expandedGroups = newExpandedGroups;
+      if (!hiddenAreas.includes(areaId)) hiddenAreas.push(areaId);
+      // Collapse the area on hide; reassigning the @state collections
+      // gives Lit a new identity to react to.
+      const remainingExpanded = new Set(this._expandedAreas);
+      remainingExpanded.delete(areaId);
+      this._expandedAreas = remainingExpanded;
+      const remainingGroups = new Map(this._expandedGroups);
+      remainingGroups.delete(areaId);
+      this._expandedGroups = remainingGroups;
       this._areaEntitiesCache.delete(areaId);
     }
 
-    const newConfig: OrielConfig = {
+    const updated: OrielConfig = {
       ...this._config,
-      areas_display: {
-        ...this._config.areas_display,
-        hidden: hiddenAreas,
-      },
+      areas_display: { ...this._config.areas_display, hidden: hiddenAreas },
     };
-
-    if (newConfig.areas_display?.hidden?.length === 0) {
-      delete newConfig.areas_display.hidden;
+    if (updated.areas_display?.hidden?.length === 0) delete updated.areas_display.hidden;
+    if (updated.areas_display && Object.keys(updated.areas_display).length === 0) {
+      delete updated.areas_display;
     }
-    if (newConfig.areas_display && Object.keys(newConfig.areas_display).length === 0) {
-      delete newConfig.areas_display;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  private _toggleAreaExpand(e: Event, areaId: string): void {
-    e.stopPropagation();
+  private _toggleAreaExpand(event: Event, areaId: string): void {
+    event.stopPropagation();
+    const expanded = new Set(this._expandedAreas);
 
-    const newExpandedAreas = new Set(this._expandedAreas);
-
-    if (newExpandedAreas.has(areaId)) {
-      newExpandedAreas.delete(areaId);
-      const newExpandedGroups = new Map(this._expandedGroups);
-      newExpandedGroups.delete(areaId);
-      this._expandedGroups = newExpandedGroups;
+    if (expanded.has(areaId)) {
+      expanded.delete(areaId);
+      const groups = new Map(this._expandedGroups);
+      groups.delete(areaId);
+      this._expandedGroups = groups;
     } else {
-      newExpandedAreas.add(areaId);
-      // Load entities if not cached
+      expanded.add(areaId);
       if (!this._areaEntitiesCache.has(areaId)) {
         void this._loadAreaEntities(areaId);
       }
     }
-
-    this._expandedAreas = newExpandedAreas;
+    this._expandedAreas = expanded;
   }
 
   private _toggleGroupExpand(areaId: string, groupKey: string): void {
-    const newExpandedGroups = new Map(this._expandedGroups);
-    const areaGroups = new Set(newExpandedGroups.get(areaId) || []);
+    const expandedGroups = new Map(this._expandedGroups);
+    const areaGroups = new Set(expandedGroups.get(areaId) ?? []);
 
-    if (areaGroups.has(groupKey)) {
-      areaGroups.delete(groupKey);
-    } else {
-      areaGroups.add(groupKey);
-    }
+    if (areaGroups.has(groupKey)) areaGroups.delete(groupKey);
+    else areaGroups.add(groupKey);
 
-    if (areaGroups.size > 0) {
-      newExpandedGroups.set(areaId, areaGroups);
-    } else {
-      newExpandedGroups.delete(areaId);
-    }
-
-    this._expandedGroups = newExpandedGroups;
+    if (areaGroups.size > 0) expandedGroups.set(areaId, areaGroups);
+    else expandedGroups.delete(areaId);
+    this._expandedGroups = expandedGroups;
   }
 
-  private _groupVisibilityChanged(areaId: string, group: string, isVisible: boolean, entities: string[]): void {
-    if (!this._hass) return;
+  /**
+   * Rewrite one `areas_options[areaId].groups_options[groupKey]` entry,
+   * pruning empty levels (group → groups_options → area → areas_options)
+   * so saved YAML stays sparse. Commits the config and refreshes the
+   * cached area data, matching the historical per-call-site behaviour.
+   */
+  private _updateAreaGroupOptions(
+    areaId: string,
+    groupKey: string,
+    mutate: (groupOptions: Record<string, any>) => Record<string, any>,
+  ): void {
+    const areaOptions = this._config.areas_options?.[areaId] ?? {};
+    const groupsOptions = (areaOptions.groups_options ?? {}) as Record<string, any>;
+    const currentGroup = (groupsOptions[groupKey] ?? {}) as Record<string, any>;
+    const nextGroup = mutate({ ...currentGroup });
 
-    const currentAreaOptions = this._config.areas_options?.[areaId] || {};
-    const currentGroupsOptions = currentAreaOptions.groups_options || {};
-    const currentGroupOptions = currentGroupsOptions[group] as Record<string, any> | undefined;
-    let hiddenEntities = [...(currentGroupOptions?.hidden || [])];
+    const nextGroupsOptions: Record<string, any> = { ...groupsOptions };
+    if (Object.keys(nextGroup).length === 0) delete nextGroupsOptions[groupKey];
+    else nextGroupsOptions[groupKey] = nextGroup;
 
-    if (isVisible) {
-      hiddenEntities = hiddenEntities.filter((e) => !entities.includes(e));
-    } else {
-      hiddenEntities = [...new Set([...hiddenEntities, ...entities])];
-    }
+    const nextAreaOptions: Record<string, any> = { ...areaOptions };
+    if (Object.keys(nextGroupsOptions).length === 0) delete nextAreaOptions.groups_options;
+    else nextAreaOptions.groups_options = nextGroupsOptions;
 
-    this._updateEntityConfig(areaId, group, hiddenEntities);
+    const nextAreasOptions: Record<string, any> = { ...this._config.areas_options };
+    if (Object.keys(nextAreaOptions).length === 0) delete nextAreasOptions[areaId];
+    else nextAreasOptions[areaId] = nextAreaOptions;
+
+    const updated: OrielConfig = { ...this._config };
+    if (Object.keys(nextAreasOptions).length === 0) delete updated.areas_options;
+    else updated.areas_options = nextAreasOptions as OrielConfig['areas_options'];
+
+    this._config = updated;
+    this._fireConfigChanged(updated);
+    this._refreshAreaCache(areaId);
   }
 
-  private _entityVisibilityChanged(areaId: string, group: string, entityId: string, isVisible: boolean): void {
+  private _groupVisibilityChanged(
+    areaId: string,
+    group: string,
+    isVisible: boolean,
+    entities: string[],
+  ): void {
     if (!this._hass) return;
+    const groupOptions = this._config.areas_options?.[areaId]?.groups_options?.[group] as
+      | Record<string, any>
+      | undefined;
+    const currentHidden: string[] = [...(groupOptions?.hidden ?? [])];
+    const nextHidden = isVisible
+      ? currentHidden.filter((entityId) => !entities.includes(entityId))
+      : [...new Set([...currentHidden, ...entities])];
+    this._updateEntityConfig(areaId, group, nextHidden);
+  }
 
-    // Handle badge additional entities
+  private _entityVisibilityChanged(
+    areaId: string,
+    group: string,
+    entityId: string,
+    isVisible: boolean,
+  ): void {
+    if (!this._hass) return;
     if (group === 'badges_additional') {
       this._badgeAdditionalChanged(areaId, entityId, isVisible);
       return;
     }
-
-    // Handle badge show_name toggle
     if (group === 'badges_show_name') {
       this._badgeShowNameChanged(areaId, entityId, isVisible);
       return;
     }
 
-    const currentAreaOptions = this._config.areas_options?.[areaId] || {};
-    const currentGroupsOptions = currentAreaOptions.groups_options || {};
-    const currentGroupOptions = currentGroupsOptions[group] as Record<string, any> | undefined;
-    let hiddenEntities = [...(currentGroupOptions?.hidden || [])];
-
-    if (isVisible) {
-      hiddenEntities = hiddenEntities.filter((e) => e !== entityId);
-    } else {
-      if (!hiddenEntities.includes(entityId)) {
-        hiddenEntities.push(entityId);
-      }
-    }
-
-    this._updateEntityConfig(areaId, group, hiddenEntities);
+    const groupOptions = this._config.areas_options?.[areaId]?.groups_options?.[group] as
+      | Record<string, any>
+      | undefined;
+    const currentHidden: string[] = [...(groupOptions?.hidden ?? [])];
+    const nextHidden = isVisible
+      ? currentHidden.filter((id) => id !== entityId)
+      : currentHidden.includes(entityId)
+        ? currentHidden
+        : [...currentHidden, entityId];
+    this._updateEntityConfig(areaId, group, nextHidden);
   }
 
   private _updateEntityConfig(areaId: string, group: string, hiddenEntities: string[]): void {
-    const currentAreaOptions = this._config.areas_options?.[areaId] || {};
-    const currentGroupsOptions = currentAreaOptions.groups_options || {};
-    const currentGroupOptions = currentGroupsOptions[group] as Record<string, any> | undefined;
-
-    const newGroupOptions: Record<string, any> = {
-      ...currentGroupOptions,
-      hidden: hiddenEntities,
-    };
-
-    if (newGroupOptions.hidden.length === 0) {
-      delete newGroupOptions.hidden;
-    }
-
-    const newGroupsOptions: Record<string, any> = {
-      ...currentGroupsOptions,
-      [group]: newGroupOptions,
-    };
-
-    if (Object.keys(newGroupsOptions[group]).length === 0) {
-      delete newGroupsOptions[group];
-    }
-
-    const newAreaOptions: Record<string, any> = {
-      ...currentAreaOptions,
-      groups_options: newGroupsOptions,
-    };
-
-    if (Object.keys(newAreaOptions.groups_options).length === 0) {
-      delete newAreaOptions.groups_options;
-    }
-
-    const newAreasOptions: Record<string, any> = {
-      ...this._config.areas_options,
-      [areaId]: newAreaOptions,
-    };
-
-    if (Object.keys(newAreasOptions[areaId]).length === 0) {
-      delete newAreasOptions[areaId];
-    }
-
-    const newConfig: OrielConfig = {
-      ...this._config,
-      areas_options: newAreasOptions,
-    };
-
-    if (newConfig.areas_options && Object.keys(newConfig.areas_options).length === 0) {
-      delete newConfig.areas_options;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
-
-    // Refresh cached data so re-render picks up the changes
-    this._refreshAreaCache(areaId);
+    this._updateAreaGroupOptions(areaId, group, (groupOptions) => {
+      const next = { ...groupOptions };
+      if (hiddenEntities.length === 0) delete next.hidden;
+      else next.hidden = [...hiddenEntities];
+      return next;
+    });
   }
-
-  // -- Badge additional and show_name -----------------------------------
 
   private _badgeAdditionalChanged(areaId: string, entityId: string, isAdd: boolean): void {
     if (!this._config) return;
-
-    const currentAreaOptions = this._config.areas_options?.[areaId] || {};
-    const currentGroupsOptions = currentAreaOptions.groups_options || {};
-    const currentBadgeOptions = currentGroupsOptions['badges'] || {};
-
-    let additional = [...(currentBadgeOptions.additional || [])];
-
-    if (isAdd) {
-      if (!additional.includes(entityId)) additional.push(entityId);
-    } else {
-      additional = additional.filter((e) => e !== entityId);
-    }
-
-    const newBadgeOptions: Record<string, any> = { ...currentBadgeOptions };
-    if (additional.length > 0) {
-      newBadgeOptions.additional = additional;
-    } else {
-      delete newBadgeOptions.additional;
-    }
-
-    const newGroupsOptions: Record<string, any> = {
-      ...currentGroupsOptions,
-      badges: newBadgeOptions,
-    };
-
-    if (Object.keys(newGroupsOptions.badges).length === 0) {
-      delete newGroupsOptions.badges;
-    }
-
-    const newAreaOptions: Record<string, any> = {
-      ...currentAreaOptions,
-      groups_options: newGroupsOptions,
-    };
-
-    if (Object.keys(newAreaOptions.groups_options).length === 0) {
-      delete newAreaOptions.groups_options;
-    }
-
-    const newAreasOptions: Record<string, any> = {
-      ...this._config.areas_options,
-      [areaId]: newAreaOptions,
-    };
-
-    if (Object.keys(newAreasOptions[areaId]).length === 0) {
-      delete newAreasOptions[areaId];
-    }
-
-    const newConfig: OrielConfig = {
-      ...this._config,
-      areas_options: newAreasOptions,
-    };
-
-    if (newConfig.areas_options && Object.keys(newConfig.areas_options).length === 0) {
-      delete newConfig.areas_options;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
-
-    // Refresh cached data
-    this._refreshAreaCache(areaId);
+    this._updateAreaGroupOptions(areaId, 'badges', (groupOptions) => {
+      const current: string[] = [...(groupOptions.additional ?? [])];
+      const nextAdditional = isAdd
+        ? current.includes(entityId)
+          ? current
+          : [...current, entityId]
+        : current.filter((id) => id !== entityId);
+      const next = { ...groupOptions };
+      if (nextAdditional.length === 0) delete next.additional;
+      else next.additional = nextAdditional;
+      return next;
+    });
   }
 
   private _badgeShowNameChanged(areaId: string, entityId: string, showName: boolean): void {
     if (!this._config || !this._hass) return;
 
-    const currentAreaOptions = this._config.areas_options?.[areaId] || {};
-    const currentGroupsOptions = currentAreaOptions.groups_options || {};
-    const currentBadgeOptions = currentGroupsOptions['badges'] || {};
+    const badgeOptions = this._config.areas_options?.[areaId]?.groups_options?.['badges'] ?? {};
+    let namesVisible: string[] = [...(badgeOptions.names_visible ?? [])];
+    let namesHidden: string[] = [...(badgeOptions.names_hidden ?? [])];
 
-    let namesVisible = [...(currentBadgeOptions.names_visible || [])];
-    let namesHidden = [...(currentBadgeOptions.names_hidden || [])];
-
-    const stateObj = this._hass.states[entityId];
-    const dc = stateObj?.attributes?.device_class as string | undefined;
-    const defaultShowName = isDefaultShowName(dc);
+    const deviceClass = this._hass.states[entityId]?.attributes?.device_class as
+      | string
+      | undefined;
+    const defaultShowName = isDefaultShowName(deviceClass);
 
     if (showName === defaultShowName) {
-      namesVisible = namesVisible.filter((e) => e !== entityId);
-      namesHidden = namesHidden.filter((e) => e !== entityId);
+      namesVisible = namesVisible.filter((id) => id !== entityId);
+      namesHidden = namesHidden.filter((id) => id !== entityId);
     } else if (showName) {
       if (!namesVisible.includes(entityId)) namesVisible.push(entityId);
-      namesHidden = namesHidden.filter((e) => e !== entityId);
+      namesHidden = namesHidden.filter((id) => id !== entityId);
     } else {
-      namesVisible = namesVisible.filter((e) => e !== entityId);
+      namesVisible = namesVisible.filter((id) => id !== entityId);
       if (!namesHidden.includes(entityId)) namesHidden.push(entityId);
     }
 
-    const newBadgeOptions: Record<string, any> = { ...currentBadgeOptions };
-    if (namesVisible.length > 0) newBadgeOptions.names_visible = namesVisible;
-    else delete newBadgeOptions.names_visible;
-    if (namesHidden.length > 0) newBadgeOptions.names_hidden = namesHidden;
-    else delete newBadgeOptions.names_hidden;
-
-    const newGroupsOptions: Record<string, any> = { ...currentGroupsOptions, badges: newBadgeOptions };
-    if (Object.keys(newGroupsOptions.badges).length === 0) delete newGroupsOptions.badges;
-
-    const newAreaOptions: Record<string, any> = { ...currentAreaOptions, groups_options: newGroupsOptions };
-    if (Object.keys(newAreaOptions.groups_options).length === 0) delete newAreaOptions.groups_options;
-
-    const newAreasOptions: Record<string, any> = { ...this._config.areas_options, [areaId]: newAreaOptions };
-    if (Object.keys(newAreasOptions[areaId]).length === 0) delete newAreasOptions[areaId];
-
-    const newConfig: OrielConfig = { ...this._config, areas_options: newAreasOptions };
-    if (newConfig.areas_options && Object.keys(newConfig.areas_options).length === 0) delete newConfig.areas_options;
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
-
-    // Refresh cached data
-    this._refreshAreaCache(areaId);
+    this._updateAreaGroupOptions(areaId, 'badges', (groupOptions) => {
+      const next = { ...groupOptions };
+      if (namesVisible.length > 0) next.names_visible = namesVisible;
+      else delete next.names_visible;
+      if (namesHidden.length > 0) next.names_hidden = namesHidden;
+      else delete next.names_hidden;
+      return next;
+    });
   }
 
-  private _addBadgeFromPicker(e: Event, areaId: string): void {
-    e.stopPropagation();
+  private _addBadgeFromPicker(event: Event, areaId: string): void {
+    event.stopPropagation();
     const picker = this.shadowRoot!.querySelector(
-      `.badge-entity-picker[data-area-id="${areaId}"]`
+      `.badge-entity-picker[data-area-id="${areaId}"]`,
     ) as HTMLSelectElement | null;
-    if (!picker || !picker.value) return;
-
-    const entityId = picker.value;
-    this._badgeAdditionalChanged(areaId, entityId, true);
+    if (!picker?.value) return;
+    this._badgeAdditionalChanged(areaId, picker.value, true);
     picker.value = '';
   }
 
-  // ====================================================================
-  // DRAG AND DROP
-  // ====================================================================
+  // ------------------------------------------------------------------
+  // Area drag & drop
+  // ------------------------------------------------------------------
 
-  private _handleDragStart = (ev: DragEvent): void => {
-    const dragHandle = (ev.target as HTMLElement).closest('.drag-handle');
-    if (!dragHandle) {
-      ev.preventDefault();
+  private _handleDragStart = (event: DragEvent): void => {
+    if (!(event.target as HTMLElement).closest('.drag-handle')) {
+      event.preventDefault();
       return;
     }
-
-    const areaItem = (ev.target as HTMLElement).closest('.area-item') as HTMLElement | null;
-    if (!areaItem) {
-      ev.preventDefault();
+    const item = (event.target as HTMLElement).closest('.area-item') as HTMLElement | null;
+    if (!item) {
+      event.preventDefault();
       return;
     }
-
-    areaItem.classList.add('dragging');
-    if (ev.dataTransfer) {
-      ev.dataTransfer.effectAllowed = 'move';
-      ev.dataTransfer.setData('text/plain', areaItem.dataset.areaId || '');
+    item.classList.add('dragging');
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', item.dataset.areaId ?? '');
     }
-    this._draggedElement = areaItem;
+    this._draggedElement = item;
   };
 
-  private _handleDragEnd = (ev: DragEvent): void => {
-    const areaItem = (ev.target as HTMLElement).closest('.area-item') as HTMLElement | null;
-    if (areaItem) {
-      areaItem.classList.remove('dragging');
-    }
-
-    // Remove all drag-over classes
-    const areaList = this.shadowRoot!.querySelector('#area-list');
-    if (areaList) {
-      areaList.querySelectorAll('.area-item').forEach((item) => {
-        item.classList.remove('drag-over');
-      });
-    }
+  private _handleDragEnd = (event: DragEvent): void => {
+    const item = (event.target as HTMLElement).closest('.area-item') as HTMLElement | null;
+    item?.classList.remove('dragging');
+    this.shadowRoot
+      ?.querySelector('#area-list')
+      ?.querySelectorAll('.area-item')
+      .forEach((el) => el.classList.remove('drag-over'));
   };
 
-  private _handleDragOver = (ev: DragEvent): void => {
-    ev.preventDefault();
-    ev.dataTransfer!.dropEffect = 'move';
-
-    const item = (ev.currentTarget as HTMLElement);
-    if (item !== this._draggedElement) {
-      item.classList.add('drag-over');
-    }
+  private _handleDragOver = (event: DragEvent): void => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    const item = event.currentTarget as HTMLElement;
+    if (item !== this._draggedElement) item.classList.add('drag-over');
   };
 
-  private _handleDragLeave = (ev: DragEvent): void => {
-    (ev.currentTarget as HTMLElement).classList.remove('drag-over');
+  private _handleDragLeave = (event: DragEvent): void => {
+    (event.currentTarget as HTMLElement).classList.remove('drag-over');
   };
 
-  private _handleDrop = (ev: DragEvent): void => {
-    ev.stopPropagation();
-    ev.preventDefault();
+  private _handleDrop = (event: DragEvent): void => {
+    event.stopPropagation();
+    event.preventDefault();
 
-    const dropTarget = ev.currentTarget as HTMLElement;
+    const dropTarget = event.currentTarget as HTMLElement;
     dropTarget.classList.remove('drag-over');
-
     if (!this._draggedElement || this._draggedElement === dropTarget) return;
 
     const draggedAreaId = this._draggedElement.dataset.areaId;
     const dropAreaId = dropTarget.dataset.areaId;
     if (!draggedAreaId || !dropAreaId) return;
 
-    // Compute new order from current config state (NOT from DOM)
     const currentOrder = this._getAreaOrder();
-    const draggedIndex = currentOrder.indexOf(draggedAreaId);
-    const dropIndex = currentOrder.indexOf(dropAreaId);
-    if (draggedIndex === -1 || dropIndex === -1) return;
+    const fromIndex = currentOrder.indexOf(draggedAreaId);
+    const toIndex = currentOrder.indexOf(dropAreaId);
+    if (fromIndex === -1 || toIndex === -1) return;
 
-    const newOrder = [...currentOrder];
-    newOrder.splice(draggedIndex, 1);
-    newOrder.splice(dropIndex, 0, draggedAreaId);
-
-    this._updateAreaOrder(newOrder);
+    const reordered = [...currentOrder];
+    reordered.splice(fromIndex, 1);
+    reordered.splice(toIndex, 0, draggedAreaId);
+    this._updateAreaOrder(reordered);
   };
 
   private _getAreaOrder(): string[] {
     if (!this._hass) return [];
-    // Baseline must be the exact order the Areas tab renders
-    // (name-sorted, with saved-order entries first in their
-    // positions). A raw `areas_display.order` / registry-order
-    // fallback diverges as soon as the saved order is partial —
-    // indexOf() then returns -1 and the drop silently no-ops.
-    const allAreas = Object.values(this._hass.areas || {}).sort((a, b) =>
-      a.name.localeCompare(b.name)
+    // Baseline is the exact order the Areas tab renders; see
+    // sortAreasByConfiguredOrder. Any other baseline makes partial
+    // saved orders resolve to -1 and drops silently no-op.
+    const allAreas = Object.values(this._hass.areas ?? {}).sort((a, b) =>
+      a.name.localeCompare(b.name),
     );
-    const areaOrder = this._config.areas_display?.order || [];
-    return sortAreasByConfiguredOrder(allAreas, areaOrder).map((a) => a.area_id);
+    const savedOrder = this._config.areas_display?.order ?? [];
+    return sortAreasByConfiguredOrder(allAreas, savedOrder).map((area) => area.area_id);
   }
 
   private _updateAreaOrder(newOrder: string[]): void {
-
-    const newConfig: OrielConfig = {
+    const updated: OrielConfig = {
       ...this._config,
-      areas_display: {
-        ...this._config.areas_display,
-        order: newOrder,
-      },
+      areas_display: { ...this._config.areas_display, order: newOrder },
     };
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  // ====================================================================
-  // ENTITY LIST DRAG & DROP (Favorites / Room Pins)
-  // ====================================================================
+  // ------------------------------------------------------------------
+  // Entity list drag & drop (favorites / room pins)
+  // ------------------------------------------------------------------
 
   private _entityDraggedId: string | null = null;
 
-  private _handleEntityDragStart = (ev: DragEvent, _listType: 'favorites' | 'room_pins'): void => {
-    const item = (ev.target as HTMLElement).closest('.entity-list-item') as HTMLElement | null;
-    if (!item) { ev.preventDefault(); return; }
-
+  private _handleEntityDragStart = (event: DragEvent, _listType: 'favorites' | 'room_pins'): void => {
+    const item = (event.target as HTMLElement).closest('.entity-list-item') as HTMLElement | null;
+    if (!item) {
+      event.preventDefault();
+      return;
+    }
     item.classList.add('dragging');
-    this._entityDraggedId = item.dataset.entityId || null;
-    if (ev.dataTransfer) {
-      ev.dataTransfer.effectAllowed = 'move';
-      ev.dataTransfer.setData('text/plain', this._entityDraggedId || '');
+    this._entityDraggedId = item.dataset.entityId ?? null;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', this._entityDraggedId ?? '');
     }
   };
 
-  private _handleEntityDragEnd = (ev: DragEvent): void => {
-    const item = (ev.target as HTMLElement).closest('.entity-list-item') as HTMLElement | null;
-    if (item) item.classList.remove('dragging');
+  private _handleEntityDragEnd = (event: DragEvent): void => {
+    const item = (event.target as HTMLElement).closest('.entity-list-item') as HTMLElement | null;
+    item?.classList.remove('dragging');
     this._entityDraggedId = null;
   };
 
-  private _handleEntityDragOver = (ev: DragEvent): void => {
-    ev.preventDefault();
-    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-    const item = (ev.currentTarget as HTMLElement);
-    if (item.dataset.entityId !== this._entityDraggedId) {
-      item.classList.add('drag-over');
-    }
+  private _handleEntityDragOver = (event: DragEvent): void => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    const item = event.currentTarget as HTMLElement;
+    if (item.dataset.entityId !== this._entityDraggedId) item.classList.add('drag-over');
   };
 
-  private _handleEntityDragLeave = (ev: DragEvent): void => {
-    (ev.currentTarget as HTMLElement).classList.remove('drag-over');
+  private _handleEntityDragLeave = (event: DragEvent): void => {
+    (event.currentTarget as HTMLElement).classList.remove('drag-over');
   };
 
-  private _handleEntityDrop = (ev: DragEvent, listType: 'favorites' | 'room_pins'): void => {
-    ev.stopPropagation();
-    ev.preventDefault();
+  private _handleEntityDrop = (event: DragEvent, listType: 'favorites' | 'room_pins'): void => {
+    event.stopPropagation();
+    event.preventDefault();
 
-    const dropTarget = ev.currentTarget as HTMLElement;
+    const dropTarget = event.currentTarget as HTMLElement;
     dropTarget.classList.remove('drag-over');
 
     const draggedId = this._entityDraggedId;
     const dropId = dropTarget.dataset.entityId;
     if (!draggedId || !dropId || draggedId === dropId) return;
 
-    // Favorites reorder runs through the entry-aware read/write helpers so
-    // it works in both flat + viewport-keyed shapes and moves the WHOLE
-    // entry (preserving any show_when / visibility), matching by entity id.
     if (listType === 'favorites') {
+      // Reorder through the entry-aware helpers so the whole entry
+      // (show_when / visibility included) moves, in either shape.
       const list = this._readFavoritesList();
-      const di = list.findIndex((e) => favoriteEntryId(e) === draggedId);
-      const dpi = list.findIndex((e) => favoriteEntryId(e) === dropId);
-      if (di === -1 || dpi === -1) return;
-      const next = [...list];
-      const [moved] = next.splice(di, 1);
+      const fromIndex = list.findIndex((entry) => favoriteEntryId(entry) === draggedId);
+      const toIndex = list.findIndex((entry) => favoriteEntryId(entry) === dropId);
+      if (fromIndex === -1 || toIndex === -1) return;
+      const reordered = [...list];
+      const [moved] = reordered.splice(fromIndex, 1);
       if (moved === undefined) return;
-      next.splice(dpi, 0, moved);
-      this._writeFavoritesList(next);
+      reordered.splice(toIndex, 0, moved);
+      this._writeFavoritesList(reordered);
       return;
     }
 
-    // Room pins is always a flat string list.
-    const currentList = [...(this._config.room_pin_entities || [])];
-    const draggedIndex = currentList.indexOf(draggedId);
-    const dropIndex = currentList.indexOf(dropId);
-    if (draggedIndex === -1 || dropIndex === -1) return;
-    currentList.splice(draggedIndex, 1);
-    currentList.splice(dropIndex, 0, draggedId);
-    const newConfig: OrielConfig = { ...this._config, room_pin_entities: currentList };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const pins = [...(this._config.room_pin_entities ?? [])];
+    const fromIndex = pins.indexOf(draggedId);
+    const toIndex = pins.indexOf(dropId);
+    if (fromIndex === -1 || toIndex === -1) return;
+    pins.splice(fromIndex, 1);
+    pins.splice(toIndex, 0, draggedId);
+    const updated: OrielConfig = { ...this._config, room_pin_entities: pins };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   };
 
-  // ====================================================================
-  // CONFIG DISPATCH
-  // ====================================================================
+  // ------------------------------------------------------------------
+  // Config dispatch
+  // ------------------------------------------------------------------
 
   private _fireConfigChanged(config: OrielConfig): void {
     this._isUpdatingConfig = true;
 
-    // Live preview (F-5) — schedule a debounced re-render whenever
-    // config changes. The runner handles its own debouncing; this
-    // call is cheap (just resets a timer).
     if (this._livePreviewState.visible && this._livePreviewRunner && this._hass) {
       this._livePreviewRunner.schedule(config, this._hass);
     }
 
-    // Strip internal fields from the emitted/saved config ONLY — never
-    // from `this._config`. The in-memory editing state must keep
-    // `_yaml_error` so the error banners can render; stripping it from
-    // `this._config` made invalid YAML fail silently (data-drop).
+    // Strip editor-internal fields from the emitted config only. The
+    // in-memory `_config` keeps `_yaml_error` so error banners render;
+    // the saved/emitted copy must not carry it, but must keep `yaml`.
     const cleanConfig: OrielConfig = { ...config };
-    if (cleanConfig.custom_views) {
-      cleanConfig.custom_views = cleanConfig.custom_views.map((cv) => {
-        const clean = { ...cv };
-        delete clean._yaml_error;
-        return clean;
-      });
-    }
-    if (cleanConfig.custom_cards) {
-      cleanConfig.custom_cards = cleanConfig.custom_cards.map((cc) => {
-        const clean = { ...cc };
-        delete clean._yaml_error;
-        return clean;
-      });
-    }
-    if (cleanConfig.custom_sections) {
-      cleanConfig.custom_sections = cleanConfig.custom_sections.map((cs) => {
-        const clean = { ...cs };
-        delete clean._yaml_error;
-        return clean;
-      });
-    }
-    if (cleanConfig.custom_badges) {
-      cleanConfig.custom_badges = cleanConfig.custom_badges.map((cb) => {
-        const clean = { ...cb };
-        delete clean._yaml_error;
-        return clean;
+    const customListKeys = ['custom_views', 'custom_cards', 'custom_sections', 'custom_badges'] as const;
+    for (const key of customListKeys) {
+      const entries = cleanConfig[key];
+      if (!entries) continue;
+      (cleanConfig as Record<string, unknown>)[key] = entries.map((entry) => {
+        const copy: Record<string, unknown> = { ...entry };
+        delete copy['_yaml_error'];
+        return copy;
       });
     }
 
     this._config = config;
 
-    const event = new CustomEvent('config-changed', {
-      detail: { config: cleanConfig },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    this.dispatchEvent(
+      new CustomEvent('config-changed', {
+        detail: { config: cleanConfig },
+        bubbles: true,
+        composed: true,
+      }),
+    );
 
-    // Reset flag after one tick
     setTimeout(() => {
       this._isUpdatingConfig = false;
     }, 0);
