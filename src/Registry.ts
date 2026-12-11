@@ -268,6 +268,17 @@ class Registry {
     return Registry.hasSnapshot;
   }
 
+  /**
+   * The area an entity resolves to, using the same rule as the snapshot:
+   * its own assignment, else its device's (including sub-device
+   * inheritance). Public because view builders group by it.
+   */
+  static getAreaIdForEntity(entityId: string): string | null {
+    const entry = Registry.entryById.get(entityId);
+    if (!entry) return null;
+    return assignedAreaId(entry, Registry.deviceById);
+  }
+
   /** All areas, in registry order. */
   static get areas(): AreaRegistryEntry[] {
     return Registry.areaSnapshot;

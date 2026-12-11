@@ -128,7 +128,8 @@
     "heating": "Heizt",
     "cooling": "Kühlt",
     "idle": "Inaktiv",
-    "off": "Aus"
+    "off": "Aus",
+    "unassigned": "Ohne Bereich"
   },
   "camera": {
     "no_area": "Kein Bereich"
