@@ -10,6 +10,26 @@ Switching is a one-shot YAML edit + a HACS swap.
 
 ---
 
+## Upgrading within Oriel: 4.30 → 4.31
+
+4.31 replaced the implementation to make the MIT licence true (see
+[docs/rewrite.md](docs/rewrite.md)). What that means for an existing dashboard:
+
+- **Your dashboard keeps working.** For a config in the current schema the generated
+  output is byte-identical; the docs' option names, defaults and behaviour are unchanged.
+- **Home Assistant 2026.12 or newer is required.** HACS will refuse the update on older
+  versions. The rewrite targets the current strategy API and did not port the
+  compatibility branches.
+- **Legacy spellings are gone.** If your YAML still uses a deprecated alias (for example
+  the older summary/weather flags or the migration-era keys), that one line needs the
+  current spelling. The editor writes the current form.
+- **Wording changed, keys did not.** Every string was re-authored, so the dashboard title
+  is now "Oriel dashboard", and section headings read slightly differently.
+- **Learned section heights reset once**, because section keys are derived from heading
+  text and the headings changed.
+
+---
+
 ## What you get on Oriel that isn't in Simon42
 
 - **Setup wizard** in the editor — auto-detects installed HACS plugins (Bubble Card, ApexCharts, decluttering-card, floorplan-card) and surfaces every advanced feature with an install hint when missing.

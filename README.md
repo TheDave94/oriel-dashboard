@@ -171,12 +171,23 @@ Started as a fork of [@TheRealSimon42](https://github.com/TheRealSimon42)'s dash
 
 As of 4.31 the two share **no code**. Every file Oriel once had in common with upstream has been rewritten, and the repository ships the measurement rather than the claim: `node tools/cleanroom-overlap.mjs` prints the per-file similarity against upstream and fails if any file is too close. See [docs/attestation.md](docs/attestation.md). Simon42 remains the focused, opinionated option; Oriel is the configurable one. See [MIGRATION.md](MIGRATION.md) to switch.
 
+### The 4.31 rewrite, in short
+
+Upstream is licensed **CC BY-NC-SA 4.0** — ShareAlike and NonCommercial. That licence travels with the code, so Oriel's MIT declaration was not true while inherited code was still in it, and HACS declined the default listing for exactly that reason. The only honest fix was to write the implementation again, independently. That is what 4.31 is.
+
+**What changed:** the implementation (47 files rewritten from this repository's own call sites, tests and Home Assistant's API — never from upstream's source); every English and German string (re-authored, so the dashboard title is now "Oriel dashboard" and section heights reset once); the Home Assistant floor (2026.12, with compatibility branches dropped rather than ported); and legacy config aliases, which are gone — an old spelling may need one edit.
+
+**What didn't:** the feature set, the documented configuration, and the rendered output. For a config in the current schema the generated dashboard is **byte-identical** to 4.30 — asserted on every test run against a corpus recorded from 4.30 before any rewrite started.
+
+Full detail, including how to verify it yourself: **[docs/rewrite.md](docs/rewrite.md)**.
+
 Built by [@TheDave94](https://github.com/TheDave94).
 
 ---
 
 ## Further reading
 
+- [docs/rewrite.md](docs/rewrite.md) — what the 4.31 rewrite changed, what it didn't, and why it happened
 - [MIGRATION.md](MIGRATION.md) — moving from simon42 to Oriel
 - [CHANGELOG.md](CHANGELOG.md) — what changed in each version
 - [GitHub Releases](https://github.com/TheDave94/oriel-dashboard/releases) — full release notes with assets

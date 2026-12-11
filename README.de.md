@@ -4,7 +4,17 @@
 
 Eine Lovelace-Strategie für Home Assistant. Sie generiert dein Dashboard aus deinen Bereichen, Geräten und Entitäten und ermöglicht es dir, jede Komponente über einen visuellen Editor anzupassen, statt YAML zu bearbeiten.
 
-Aufgebaut auf der Grundlage der [simon42-dashboard-strategy](https://github.com/TheRealSimon42/simon42-dashboard-strategy) (automatisch generierte Raumansichten, Übersichts-Kacheln, Bereichs-Grid). Simon42 bleibt die fokussierte, und einfache Option; Oriel ist für Nutzer, die sich mehr Stellschrauben und individuelle Anpassungen wünschen. Der Wechsel erfolgt über eine einmalige YAML-Anpassung – siehe [MIGRATION.md](MIGRATION.md).
+Entstanden als Fork der [simon42-dashboard-strategy](https://github.com/TheRealSimon42/simon42-dashboard-strategy); die Idee der automatisch generierten Ansichten stammt von dort. Seit **4.31 teilen beide Projekte keinen Code mehr**: Jede Datei, die Oriel einst mit dem Ursprung gemeinsam hatte, wurde neu geschrieben, und das Repository liefert die Messung statt der Behauptung mit (`node tools/cleanroom-overlap.mjs`). Simon42 bleibt die fokussierte, einfache Option; Oriel ist für Nutzer, die mehr Stellschrauben und individuelle Anpassungen wünschen. Der Wechsel erfolgt über eine einmalige YAML-Anpassung – siehe [MIGRATION.md](MIGRATION.md).
+
+### Die Überarbeitung in 4.31, kurz gefasst
+
+Der Ursprung steht unter **CC BY-NC-SA 4.0** — ShareAlike und NonCommercial. Diese Lizenz wandert mit dem Code, deshalb war Oriels MIT-Angabe nicht wahr, solange ererbter Code enthalten war, und HACS hat die Aufnahme in die Standardliste genau deshalb abgelehnt. Die einzige ehrliche Lösung war, die Implementierung unabhängig neu zu schreiben. Genau das ist 4.31.
+
+**Was sich geändert hat:** die Implementierung (47 Dateien, neu geschrieben anhand der eigenen Aufrufstellen, der Tests und der Home-Assistant-API — nie anhand des Quellcodes des Ursprungs); alle englischen und deutschen Texte (neu verfasst, daher heißt das Dashboard jetzt „Oriel dashboard“ und gelernte Abschnittshöhen setzen sich einmal zurück); die Home-Assistant-Mindestversion (2026.12, Kompatibilitätszweige wurden entfernt statt übernommen); und alte Konfigurations-Aliase, die es nicht mehr gibt — eine alte Schreibweise braucht eventuell eine Anpassung.
+
+**Was gleich geblieben ist:** der Funktionsumfang, die dokumentierte Konfiguration und die gerenderte Ausgabe. Für eine Konfiguration im aktuellen Schema ist das erzeugte Dashboard **byte-identisch** zu 4.30 — geprüft bei jedem Testlauf gegen einen Korpus, der vor Beginn der Überarbeitung aus 4.30 aufgezeichnet wurde.
+
+Vollständige Details, inklusive Selbstprüfung: **[docs/rewrite.md](docs/rewrite.md)** (Englisch).
 
 ![Oriel Dashboard](docs/images/oriel-overview.png)
 
@@ -151,6 +161,7 @@ Erstellt von [@TheDave94](https://github.com/TheDave94).
 
 ## Weiterführende Links
 
+- [docs/rewrite.md](docs/rewrite.md) — was die Überarbeitung geändert hat, was nicht, und warum (Englisch)
 - [MIGRATION.md](MIGRATION.md) — Wechsel von simon42 zu Oriel (Englisch)
 - [CHANGELOG.md](CHANGELOG.md) — Was sich in jeder Version geändert hat (Englisch)
 - [GitHub Releases](https://github.com/TheDave94/oriel-dashboard/releases) — Vollständige Release-Notizen mit Assets (Englisch)

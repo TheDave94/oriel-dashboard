@@ -45,9 +45,16 @@ The [README](README.md) documents the full configuration surface.
 
 Oriel grew out of [@TheRealSimon42](https://github.com/TheRealSimon42)'s
 dashboard strategy, and the auto-generation approach at its core is his —
-credit where it is due. Oriel takes that foundation toward maximum
-configurability and integrations, all reachable from the editor. If you
-prefer the focused, opinionated dashboard, simon42 is still the right pick;
-[MIGRATION.md](MIGRATION.md) covers switching, in either direction.
+credit where it is due. If you prefer the focused, opinionated dashboard,
+simon42 is still the right pick; [MIGRATION.md](MIGRATION.md) covers
+switching, in either direction.
+
+Since **4.31 the two share no code**. Upstream is CC BY-NC-SA, and that
+licence travels with inherited code, so Oriel's MIT licence was not true
+until the implementation was written again from scratch. It now is: every
+shared file was rewritten, the rendered output is verified byte-identical
+against a corpus recorded from the previous release, and the repository
+ships the measurement (`tools/cleanroom-overlap.mjs`) rather than a claim.
+Requires Home Assistant **2026.12** or newer.
 
 Built by [@TheDave94](https://github.com/TheDave94).

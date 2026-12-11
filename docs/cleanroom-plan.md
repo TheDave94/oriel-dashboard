@@ -1,6 +1,9 @@
 # Clean-room plan — Oriel Dashboard
 
-Status: plan agreed. Branch `cleanroom/strategy-rewrite`. `main` untouched.
+Status: **executed.** Every slice landed on `cleanroom/strategy-rewrite` and the whole
+branch was squash-merged to `main` as PR #230 (`466e763`); the branch is gone. This file
+is kept as the record of what was planned and why, not as a description of current work.
+What a user needs is in [docs/rewrite.md](rewrite.md).
 
 ## 0. Decision record (2026-12-12)
 
