@@ -98,6 +98,21 @@ async function ensureModules(): Promise<void> {
   }
 }
 
+/**
+ * Test-only: resolve once every lazy chunk has loaded.
+ *
+ * The dashboard's chunks start loading at module import time and the
+ * completion hook is intentionally fire-and-forget in production. In a
+ * test worker that promise can settle *after* the file's last test has
+ * finished, which races vitest's teardown and surfaces as
+ * `EnvironmentTeardownError: Closing rpc while "onUserConsoleLog" was
+ * pending` (observed ~3 in 10 runs). Tests that import this module await
+ * this function so nothing is still in flight when the worker closes.
+ */
+export function __modulesReadyForTesting(): Promise<unknown> {
+  return modulesPromise;
+}
+
 void modulesPromise.then(
   () => { t('all chunks loaded'); },
   () => { /* surfaced by ensureModules() on the next generate() */ },

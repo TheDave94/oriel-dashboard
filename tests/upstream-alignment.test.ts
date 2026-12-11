@@ -103,7 +103,11 @@ describe('Dashboard strategy registration (#329)', () => {
   it('announces itself in window.customStrategies for the new-dashboard dialog', async () => {
     const startupLog = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      await import('../src/oriel');
+      const mod = (await import('../src/oriel')) as any;
+    // Keep the worker alive until every lazy chunk has settled; otherwise
+    // the module-load completion hook can fire during teardown and vitest
+    // fails the run with an EnvironmentTeardownError.
+    await mod.__modulesReadyForTesting?.();
     } finally {
       startupLog.mockRestore();
     }
