@@ -33,8 +33,11 @@ name: Release Build
 # install and proving they install. Either can be retried independently.
 
 on:
+  # 'created' fires for DRAFT releases; 'published' is kept so a manually
+  # published (non-draft) release still builds. release-please-config.json
+  # sets draft: true, so the normal path is created -> build -> publish.
   release:
-    types: [published]
+    types: [created, published]
   workflow_dispatch:
     inputs:
       tag:
@@ -93,6 +96,16 @@ jobs:
           cd dist
           # --clobber overwrites any existing same-named asset (idempotent rerun).
           gh release upload "${{ steps.ref.outputs.ref }}" * --clobber
+          # Publish the draft only after the assets are on it. A failure
+          # above therefore leaves a draft (invisible to users) instead of a
+          # release with missing assets.
+          if [ "${{ github.event_name }}" = "release" ]; then
+            is_draft=$(gh release view "${{ steps.ref.outputs.ref }}" --json isDraft --jq .isDraft)
+            if [ "$is_draft" = "true" ]; then
+              gh release edit "${{ steps.ref.outputs.ref }}" --draft=false
+              echo "published ${{ steps.ref.outputs.ref }}"
+            fi
+          fi
 
   verify-install:
     name: Verify HACS install of published assets
