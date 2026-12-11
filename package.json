@@ -1,6 +1,6 @@
 {
   "name": "oriel",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Home Assistant Lovelace strategy that auto-generates dashboards from area, device and entity metadata, with a visual editor instead of hand-written YAML.",
   "keywords": [
     "home-assistant",
