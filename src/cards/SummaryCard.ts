@@ -346,7 +346,11 @@ class OrielSummaryCard extends LitElement {
   }
 
   private _isEntityRelevant(id: string, _state: HassEntity): boolean {
-    return !Registry.isEntityExcludedWithStateCategory(id);
+    if (Registry.isEntityExcludedWithStateCategory(id)) return false;
+    // The security surface honours the `no_security` label; other summaries
+    // have no reason to.
+    if (this._config.summary_type === 'security' && Registry.isExcludedFromSecurity(id)) return false;
+    return true;
   }
 
   // Build (once, then cached) the set of entity ids this tile watches.
