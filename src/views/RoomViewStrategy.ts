@@ -69,6 +69,7 @@ function emptySensorBuckets(): SensorEntities {
     pm1: [],
     pm25: [],
     pm10: [],
+    radon: [],
     co2: [],
     voc: [],
     motion: [],
@@ -136,6 +137,13 @@ function placeSensorInBucket(
   }
   if (deviceClass === 'volatile_organic_compounds' || entityId.includes('voc')) {
     sensors.voc.push(entityId);
+    return;
+  }
+  // Radon sensors usually carry no device_class at all, only a becquerel
+  // unit, so the unit has to be part of the match or the entity is dropped
+  // silently (#464 upstream: an existing radon tile simply never appeared).
+  if (deviceClass === 'radon' || unit === 'Bq/m³' || unit === 'Bq/m3' || unit === 'pCi/L') {
+    sensors.radon.push(entityId);
     return;
   }
   if (deviceClass === 'illuminance' || unit === 'lx') {
@@ -357,6 +365,7 @@ function buildRoomBadges(inputs: RoomBadgeInputs): LovelaceBadgeConfig[] {
     [sensors.pm1, 'pm1'],
     [sensors.pm25, 'pm25'],
     [sensors.pm10, 'pm10'],
+    [sensors.radon, 'radon'],
     [sensors.co2, 'carbon_dioxide'],
     [sensors.voc, 'volatile_organic_compounds'],
     [sensors.illuminance, 'illuminance'],

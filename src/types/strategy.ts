@@ -1384,6 +1384,7 @@ export interface SensorEntities {
   pm1: string[];
   pm25: string[];
   pm10: string[];
+  radon: string[];
   co2: string[];
   voc: string[];
   motion: string[];

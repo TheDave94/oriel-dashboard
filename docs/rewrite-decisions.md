@@ -80,6 +80,7 @@ commit, a reason, and the user-visible consequence.
 | ID | Change | Why | Cost | State |
 |---|---|---|---|---|
 | **D1** | Every `en`/`de` string re-authored (323 en / 376 de values differ). Dashboard title `Dynamic Dashboard` → `Oriel dashboard`; heading labels made uniform. | Clean-room rule 3: inherited strings cannot be edited, only rewritten. | Section keys are derived from heading text, so keys like `Other Areas#0` become `Other areas#0` once; the measured-height store is keyed per view, so persisted measurements reset once. Six inherited test pins moved to the new copy (same intent). | landed, `3af2288` |
+| **D2** | Radon sensors (`device_class: radon`, or a `Bq/m³` / `pCi/L` unit on an unclassed sensor) now reach the room view as a badge and the editor's candidate list. | Upstream #464: they were dropped silently — no branch matched, so the entity vanished without a warning. Same "entity silently missing" class as four other reports. | A purple badge may appear in rooms that previously showed nothing for that sensor. No other entity changes classification. | landed |
 
 ## 5. What I will not churn, and why
 
