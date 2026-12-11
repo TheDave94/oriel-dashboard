@@ -1,637 +1,432 @@
 // ====================================================================
-// ORIEL - Registry (Singleton)
+// Registry — a snapshot of the four Home Assistant registries
 // ====================================================================
-// Central data access layer. Replaces scattered entity filtering across
-// multiple JS files with pre-computed Maps and Sets for O(1) lookups.
+// One class holds the strategy-wide view of entities, devices, areas
+// and floors. `initialize` copies the registry records off the `hass`
+// object into lookup maps and grouped lists; afterwards any part of
+// the strategy can ask questions (which entities belong to an area,
+// which lights are visible, whether an id was opted out) without
+// re-walking the raw records.
 //
-// Usage:
-//   Registry.initialize(hass, config);   // once at strategy start
-//   Registry.getEntitiesForArea('bad');   // anywhere afterwards
-//   Registry.isEntityExcluded('light.x'); // full exclusion check
+// Lifecycle:
+// - The first `initialize` always builds the snapshot.
+// - Later calls reuse it while the four registry collections are
+//   still the identical objects (Home Assistant hands the strategy a
+//   fresh record for a collection whenever that registry changes)
+//   and the per-area options that feed the exclusion sets are
+//   unchanged. A call that reuses the snapshot still refreshes the
+//   stored `hass` and, when it carries a non-empty config, the stored
+//   config — callers that pass an empty config object are view
+//   strategies with nothing to contribute, and must not wipe the
+//   dashboard config an earlier call supplied.
+// - Asking for the visible ids of a domain applies one extra check
+//   at query time: the entity must have a state object right now.
+//   A registry entry can exist before its first state arrives, and
+//   reading the current `hass.states` lets such an entity appear
+//   without waiting for a registry change.
+//
+// Exclusions, in the order the code below applies them:
+//   1. the `no_dboard` entity label,
+//   2. ids listed under any area/group `hidden` option in the
+//      strategy config (`areas_options.*.groups_options.*.hidden`),
+//   3. the registry `hidden` flag on the entry,
+//   4. a config/diagnostic `entity_category` on the entry.
+// The update-entity listing drops 1–3 but keeps category-carrying
+// update entities, because firmware updates are commonly delivered
+// as config or diagnostic entities. One further predicate also
+// honours an `entity_category` carried in the state attributes,
+// which is the only category signal an entity without a registry
+// entry can offer.
+//
+// An entity's area is its own `area_id` when set, otherwise the
+// `area_id` of its device. Entities keep registry order inside every
+// grouped list.
 // ====================================================================
 
 import type { HomeAssistant } from './types/homeassistant';
 import type {
-  EntityRegistryEntry,
-  DeviceRegistryEntry,
   AreaRegistryEntry,
+  DeviceRegistryEntry,
+  EntityRegistryEntry,
   FloorRegistryEntry,
 } from './types/registries';
 import type { OrielConfig } from './types/strategy';
-import { timeStart, timeEnd, debugLog } from './utils/debug';
 import { setupLocalize } from './utils/localize';
 
+/** Label users attach to entities the dashboard must leave alone. */
+const EXCLUDED_LABEL = 'no_dboard';
+
+/** Domain part of an entity id (`light.kitchen` -> `light`). */
+function domainOf(entityId: string): string {
+  const separator = entityId.indexOf('.');
+  return separator === -1 ? entityId : entityId.slice(0, separator);
+}
+
+/** Whether the entry carries the config or diagnostic category. */
+function hasCategory(entry: EntityRegistryEntry): boolean {
+  return entry.entity_category != null;
+}
+
+/** Whether the entry carries the dashboard-exclusion label. */
+function carriesExclusionLabel(entry: EntityRegistryEntry): boolean {
+  return entry.labels?.includes(EXCLUDED_LABEL) === true;
+}
+
+/** Append to a grouped list, creating the bucket on first use. */
+function appendGrouped<T>(groups: Map<string, T[]>, key: string, value: T): void {
+  const bucket = groups.get(key);
+  if (bucket) {
+    bucket.push(value);
+  } else {
+    groups.set(key, [value]);
+  }
+}
+
 /**
- * Static singleton registry that holds all HA registry data and provides
- * fast lookups. Must be initialized once via Registry.initialize() before
- * any other access.
- *
- * Reads directly from hass.entities/devices/areas (synchronous, no WebSocket
- * calls). All members are static, all maps are built once on initialize().
+ * Entity ids hidden through config: every `hidden` list found under
+ * `areas_options.<area>.groups_options.<group>`, gathered into one set
+ * because the exclusion does not depend on which group named the id.
  */
+function hiddenIdsFromConfig(config: OrielConfig): Set<string> {
+  const hidden = new Set<string>();
+  for (const areaOptions of Object.values(config.areas_options ?? {})) {
+    for (const groupOptions of Object.values(areaOptions?.groups_options ?? {})) {
+      for (const entityId of groupOptions?.hidden ?? []) {
+        hidden.add(entityId);
+      }
+    }
+  }
+  return hidden;
+}
+
+/**
+ * The area an entity belongs to: its own assignment when it has one,
+ * else the area of the device it hangs off, else `null`.
+ */
+function assignedAreaId(entry: EntityRegistryEntry, deviceById: Map<string, DeviceRegistryEntry>): string | null {
+  if (entry.area_id) return entry.area_id;
+  if (!entry.device_id) return null;
+  return deviceById.get(entry.device_id)?.area_id ?? null;
+}
+
 class Registry {
-  // Prevent instantiation
-  private constructor() {}
+  // The `hass` and dashboard config of the most recent (non-empty)
+  // `initialize` call. `hass` is refreshed even on a snapshot-reuse
+  // call so query-time state reads see the current states object.
+  private static liveHass: HomeAssistant | undefined;
+  private static liveConfig: OrielConfig | undefined;
 
-  // === Raw data references ===
+  // Snapshot bookkeeping: whether a snapshot exists, how many builds
+  // have run, the four registry objects the snapshot came from, and a
+  // serialised form of the areas options (the only config part the
+  // snapshot depends on, so a config-only edit can still invalidate).
+  private static hasSnapshot = false;
+  private static buildCount = 0;
+  private static sourceEntities: unknown = null;
+  private static sourceDevices: unknown = null;
+  private static sourceAreas: unknown = null;
+  private static sourceFloors: unknown = null;
+  private static areasOptionsStamp: string | null = null;
 
-  private static _hass: HomeAssistant;
-  private static _config: OrielConfig;
-
-  // === Registry arrays (from hass object) ===
-
-  /** Entity registry entries from hass.entities */
-  private static _fetchedEntities: EntityRegistryEntry[];
-
-  /** Device registry entries from hass.devices */
-  private static _fetchedDevices: DeviceRegistryEntry[];
-
-  /** Area registry entries from hass.areas */
-  private static _fetchedAreas: AreaRegistryEntry[];
-
-  // === Pre-computed Maps for O(1) lookups ===
-
-  /** Entity registry entry by entity_id */
-  private static _entityById: Map<string, EntityRegistryEntry>;
-
-  /** Device registry entry by device id */
-  private static _deviceById: Map<string, DeviceRegistryEntry>;
-
-  /** Entity IDs grouped by device_id */
-  private static _entitiesByDevice: Map<string, string[]>;
-
-  /** Entity registry entries grouped by resolved area_id (entity.area_id || device.area_id) */
-  private static _entitiesByArea: Map<string, EntityRegistryEntry[]>;
-
-  /** Entity IDs grouped by domain prefix (e.g. "light", "sensor") */
-  private static _entitiesByDomain: Map<string, string[]> = new Map();
-
-  // === Pre-filtered Maps (visible entities only — no hidden/disabled/excluded) ===
-
-  /** Visible entity entries grouped by area (pre-filtered during init) */
-  private static _visibleEntitiesByArea: Map<string, EntityRegistryEntry[]>;
-
-  /** Visible entity IDs grouped by domain (pre-filtered during init) */
-  private static _visibleEntitiesByDomain: Map<string, string[]> = new Map();
-
-  /** Config/diagnostic entities grouped by area (for potential future use) */
-  private static _configDiagEntitiesByArea: Map<string, EntityRegistryEntry[]>;
-
-  // === Pre-computed exclusion Sets ===
-
-  /** Entities with the "no_dboard" label — excluded from all dashboard views */
-  private static _excludeSet: Set<string>;
-
-  /** Entities hidden via areas_options.*.groups_options.*.hidden in config */
-  private static _hiddenFromConfig: Set<string>;
-
-  /** Initialization flag */
-  private static _initialized: boolean = false;
-  /**
-   * Identity of the `hass.entities` object the Registry was last built
-   * from. HA mutates `hass` via Object.assign of new references on
-   * registry updates (entity renames, area assignments) — the entity
-   * map identity flips even when individual entries are unchanged. By
-   * comparing identity we rebuild only when there's actually new
-   * data, which keeps initialize() idempotent within a single render
-   * pass but invalidates correctly on real registry events.
-   *
-   * ## Note on churn-cost mitigations (follow-up #2 §5, v4.7.0)
-   *
-   * The original review proposed three mitigations against sustained
-   * `hass.entities` churn (Zigbee/Z-Wave device-add bursts, bulk area
-   * reassignments): per-card shouldUpdate filtering (5a), microtask
-   * coalescing of repeated initialize() calls (5b), and diff-based
-   * incremental rebuilds (5c).
-   *
-   * Before shipping any of them we measured the actual cost. See
-   * `tests/perf/registry-churn.bench.test.ts` — on a 300-entity
-   * fixture, 10 successive `hass.entities` replacements cost
-   * **min 2.2ms / avg 3.8ms / max 5.6ms** end-to-end. Extrapolated
-   * to a 2000-entity install (the original concern), worst case is
-   * ~30-40ms across a 10-event burst — well inside any reasonable
-   * UI budget.
-   *
-   * The bench measures Registry-rebuild cost only. The spec's
-   * remaining concern was per-card render cost on irrelevant `hass`
-   * updates (`@property hass` triggers re-render regardless of
-   * whether any relevant entity changed). That cost is real but
-   * separate from the Registry, and was not measured here.
-   *
-   * Decision: **no mitigations shipped in v4.7.0.** The Registry path
-   * is fast enough on current scale; 5a remains a documented option
-   * for a future PR if a real user reports stutter on a large
-   * install. The bench stays in CI as a regression guard.
-   */
-  private static _builtFromEntities: unknown = null;
-  private static _builtFromDevices: unknown = null;
-  private static _builtFromAreas: unknown = null;
-  private static _builtFromFloors: unknown = null;
-  private static _builtFromAreasOptions: string | null = null;
+  // Snapshot contents, replaced wholesale on every build.
+  private static entitySnapshot: EntityRegistryEntry[] = [];
+  private static deviceSnapshot: DeviceRegistryEntry[] = [];
+  private static areaSnapshot: AreaRegistryEntry[] = [];
+  private static floorSnapshot: FloorRegistryEntry[] = [];
+  private static entryById = new Map<string, EntityRegistryEntry>();
+  private static deviceById = new Map<string, DeviceRegistryEntry>();
+  private static idsByDeviceId = new Map<string, string[]>();
+  private static entriesByAreaId = new Map<string, EntityRegistryEntry[]>();
+  private static visibleEntriesByAreaId = new Map<string, EntityRegistryEntry[]>();
+  private static categorizedEntriesByAreaId = new Map<string, EntityRegistryEntry[]>();
+  private static idsByDomain = new Map<string, string[]>();
+  private static visibleIdsByDomain = new Map<string, string[]>();
+  private static labelExcludedIds = new Set<string>();
+  private static configHiddenIds = new Set<string>();
 
   /**
-   * Count of full rebuilds that actually fired (not idempotent early-
-   * returns). Used by the perf-churn bench test to verify coalescing
-   * + cache-hit behaviour. Reset by `resetForTesting()`.
-   */
-  private static _rebuildCount: number = 0;
-
-  /** Test-only: read the rebuild counter. Lives next to resetForTesting. */
-  static getRebuildCountForTesting(): number {
-    return Registry._rebuildCount;
-  }
-
-  /**
-   * Reset the Registry singleton between tests so each test starts with a
-   * clean slate. Production code never calls this — the singleton lives for
-   * the lifetime of the dashboard. Exported so vitest test files can clear
-   * cross-test state without using vi.resetModules() (which is expensive).
-   */
-  static resetForTesting(): void {
-    Registry._initialized = false;
-    Registry._builtFromEntities = null;
-    Registry._builtFromDevices = null;
-    Registry._builtFromAreas = null;
-    Registry._builtFromFloors = null;
-    Registry._builtFromAreasOptions = null;
-    Registry._rebuildCount = 0;
-  }
-
-  // =====================================================================
-  // Initialization
-  // =====================================================================
-
-  /**
-   * Initialize the registry from hass object and strategy config.
-   * Synchronous — reads directly from hass.entities/devices/areas.
-   * Idempotent across one render pass; rebuilds when the underlying
-   * hass registries' identity changes (HA replaces the maps on
-   * registry updates).
+   * Point the snapshot at a `hass` object and a dashboard config.
+   * Rebuilds only when there is no snapshot yet, when one of the four
+   * registry collections is a different object than the snapshot was
+   * built from, or when the areas options changed. An empty config
+   * object leaves the stored config (and its stamp) untouched.
    */
   static initialize(hass: HomeAssistant, config: OrielConfig): void {
-    // A caller passing an empty config has no opinion (view strategies
-    // fall back to `config.config || {}` when embedded standalone) —
-    // don't let it evict the dashboard's real config.
-    const hasConfig = config && Object.keys(config).length > 0;
-    // Only areas_options feeds the pre-built maps (via
-    // _hiddenFromConfig); every other config key is read live through
-    // Registry.config. Fingerprint it so an editor save that hides an
-    // entity rebuilds even though no hass registry changed.
-    const configFingerprint = hasConfig
-      ? JSON.stringify(config.areas_options ?? null)
-      : Registry._builtFromAreasOptions;
+    setupLocalize(hass);
 
-    if (
-      Registry._initialized &&
-      Registry._builtFromEntities === hass.entities &&
-      Registry._builtFromDevices === hass.devices &&
-      Registry._builtFromAreas === hass.areas &&
-      Registry._builtFromFloors === hass.floors &&
-      Registry._builtFromAreasOptions === configFingerprint
-    ) {
-      // Maps are current — but keep the live references fresh: hass is
-      // replaced on every state change, and consumers read states,
-      // floors, and config toggles through these getters.
-      Registry._hass = hass;
-      if (hasConfig) Registry._config = config;
+    const incomingConfig: OrielConfig = config ?? {};
+    const configSupplied = Object.keys(incomingConfig).length > 0;
+    const stamp = configSupplied ? JSON.stringify(incomingConfig.areas_options ?? null) : Registry.areasOptionsStamp;
+
+    const snapshotStillCurrent =
+      Registry.hasSnapshot &&
+      Registry.sourceEntities === hass.entities &&
+      Registry.sourceDevices === hass.devices &&
+      Registry.sourceAreas === hass.areas &&
+      Registry.sourceFloors === hass.floors &&
+      Registry.areasOptionsStamp === stamp;
+
+    if (snapshotStillCurrent) {
+      Registry.liveHass = hass;
+      if (configSupplied) Registry.liveConfig = incomingConfig;
       return;
     }
 
-    timeStart('registry-init');
-    Registry._rebuildCount += 1;
-    Registry._hass = hass;
-    if (hasConfig || !Registry._initialized) Registry._config = config;
-
-    // Initialize localization from hass language settings
-    setupLocalize(hass);
-
-    // Read registries from hass object (synchronous, no WebSocket)
-    Registry._fetchedEntities = Object.values(hass.entities);
-    Registry._fetchedDevices = Object.values(hass.devices);
-    Registry._fetchedAreas = Object.values(hass.areas);
-
-    // Build exclusion sets FIRST (needed by entity maps for pre-filtering)
-    timeStart('registry-buildExclusionSets');
-    Registry._buildExclusionSets();
-    timeEnd('registry-buildExclusionSets');
-
-    // Build pre-computed Maps/Sets for O(1) lookups (raw + pre-filtered)
-    timeStart('registry-buildDeviceMaps');
-    Registry._buildDeviceMaps();
-    timeEnd('registry-buildDeviceMaps');
-
-    timeStart('registry-buildEntityMaps');
-    Registry._buildEntityMaps();
-    timeEnd('registry-buildEntityMaps');
-
-    // Markers committed only AFTER a successful build: stamping them up
-    // front would make a mid-build exception look like a completed
-    // rebuild to the guard, silently serving half-built maps forever.
-    Registry._builtFromEntities = hass.entities;
-    Registry._builtFromDevices = hass.devices;
-    Registry._builtFromAreas = hass.areas;
-    Registry._builtFromFloors = hass.floors;
-    Registry._builtFromAreasOptions = hasConfig
-      ? JSON.stringify(config.areas_options ?? null)
-      : Registry._builtFromAreasOptions;
-    Registry._initialized = true;
-    debugLog(
-      `Registry initialized: ${Registry._fetchedEntities.length} entities, ${Registry._fetchedDevices.length} devices, ${Registry._fetchedAreas.length} areas`
-    );
-    timeEnd('registry-init');
+    Registry.buildCount += 1;
+    Registry.liveHass = hass;
+    if (configSupplied || !Registry.hasSnapshot) {
+      Registry.liveConfig = incomingConfig;
+    }
+    Registry.sourceEntities = hass.entities;
+    Registry.sourceDevices = hass.devices;
+    Registry.sourceAreas = hass.areas;
+    Registry.sourceFloors = hass.floors;
+    Registry.areasOptionsStamp = stamp;
+    Registry.buildSnapshotIndexes(hass, Registry.liveConfig ?? {});
+    Registry.hasSnapshot = true;
   }
 
-  // =====================================================================
-  // Map building (private)
-  // =====================================================================
-
-  // =====================================================================
-  // Visibility check (private helper for pre-filtering)
-  // =====================================================================
-
-  /**
-   * Check if an entity should be visible on the dashboard.
-   * Combines all exclusion criteria into a single check:
-   * - no_dboard label
-   * - Config-hidden (areas_options)
-   * - hidden (by user/integration)
-   * - entity_category config/diagnostic
-   *
-   * Note: disabled entities are already excluded from hass.entities.
-   */
-  private static _isEntityVisible(entity: EntityRegistryEntry): boolean {
-    if (Registry._excludeSet.has(entity.entity_id)) return false;
-    if (Registry._hiddenFromConfig.has(entity.entity_id)) return false;
-    if (entity.hidden) return false;
-    if (entity.entity_category === 'config' || entity.entity_category === 'diagnostic') return false;
-    return true;
+  /** How many snapshot builds have run since the last test reset. */
+  static getRebuildCountForTesting(): number {
+    return Registry.buildCount;
   }
 
-  /**
-   * Check if an entity is config or diagnostic category.
-   */
-  private static _isConfigOrDiagnostic(entity: EntityRegistryEntry): boolean {
-    return entity.entity_category === 'config' || entity.entity_category === 'diagnostic';
+  /** Return to the empty, never-initialized state (used by tests). */
+  static resetForTesting(): void {
+    Registry.liveHass = undefined;
+    Registry.liveConfig = undefined;
+    Registry.hasSnapshot = false;
+    Registry.buildCount = 0;
+    Registry.sourceEntities = null;
+    Registry.sourceDevices = null;
+    Registry.sourceAreas = null;
+    Registry.sourceFloors = null;
+    Registry.areasOptionsStamp = null;
+    Registry.entitySnapshot = [];
+    Registry.deviceSnapshot = [];
+    Registry.areaSnapshot = [];
+    Registry.floorSnapshot = [];
+    Registry.entryById = new Map();
+    Registry.deviceById = new Map();
+    Registry.idsByDeviceId = new Map();
+    Registry.entriesByAreaId = new Map();
+    Registry.visibleEntriesByAreaId = new Map();
+    Registry.categorizedEntriesByAreaId = new Map();
+    Registry.idsByDomain = new Map();
+    Registry.visibleIdsByDomain = new Map();
+    Registry.labelExcludedIds = new Set();
+    Registry.configHiddenIds = new Set();
   }
 
-  // =====================================================================
-  // Map building (private)
-  // =====================================================================
-
-  /**
-   * Build entity lookup maps from fetched registry data and hass.states.
-   *
-   * Builds both raw maps (for editor/special cases) and pre-filtered maps
-   * (for dashboard views/cards). Pre-filtering removes hidden/disabled/
-   * excluded entities once during init, eliminating redundant checks downstream.
-   *
-   * Raw maps:
-   * - _entityById, _entitiesByDomain, _entitiesByDevice, _entitiesByArea
-   *
-   * Pre-filtered maps:
-   * - _visibleEntitiesByArea, _visibleEntitiesByDomain, _configDiagEntitiesByArea
-   */
-  private static _buildEntityMaps(): void {
-    const entities = Registry._fetchedEntities;
-
-    // Entity by ID (always raw — needed for individual lookups)
-    Registry._entityById = new Map();
-    for (const e of entities) {
-      Registry._entityById.set(e.entity_id, e);
-    }
-
-    // Entities by domain — raw + visible. NOT state-gated at build time:
-    // states arriving after the build (integration still starting up)
-    // don't bump any registry identity, so a build-time gate dropped
-    // those entities from every domain view until an unrelated registry
-    // event. The state filter lives in the query methods instead,
-    // evaluated against the LIVE hass reference (kept fresh on every
-    // initialize()).
-    Registry._entitiesByDomain = new Map();
-    Registry._visibleEntitiesByDomain = new Map();
-    for (const e of entities) {
-      const dotIndex = e.entity_id.indexOf('.');
-      const domain = e.entity_id.substring(0, dotIndex);
-
-      // Raw map (all registry entities with a state)
-      if (!Registry._entitiesByDomain.has(domain)) {
-        Registry._entitiesByDomain.set(domain, []);
-      }
-      Registry._entitiesByDomain.get(domain)?.push(e.entity_id);
-
-      // Visible map (pre-filtered)
-      if (Registry._isEntityVisible(e)) {
-        if (!Registry._visibleEntitiesByDomain.has(domain)) {
-          Registry._visibleEntitiesByDomain.set(domain, []);
-        }
-        Registry._visibleEntitiesByDomain.get(domain)?.push(e.entity_id);
-      }
-    }
-
-    // Entities by device (raw only — device grouping is internal)
-    Registry._entitiesByDevice = new Map();
-    for (const e of entities) {
-      if (e.device_id) {
-        if (!Registry._entitiesByDevice.has(e.device_id)) {
-          Registry._entitiesByDevice.set(e.device_id, []);
-        }
-        Registry._entitiesByDevice.get(e.device_id)?.push(e.entity_id);
-      }
-    }
-
-    // Entities by area — raw + visible + config/diagnostic
-    Registry._entitiesByArea = new Map();
-    Registry._visibleEntitiesByArea = new Map();
-    Registry._configDiagEntitiesByArea = new Map();
-
-    for (const e of entities) {
-      const areaId = e.area_id || (e.device_id ? Registry._deviceById.get(e.device_id)?.area_id : undefined);
-      if (!areaId) continue;
-
-      // Raw map (all entities in area)
-      if (!Registry._entitiesByArea.has(areaId)) {
-        Registry._entitiesByArea.set(areaId, []);
-      }
-      Registry._entitiesByArea.get(areaId)?.push(e);
-
-      // Config/diagnostic map (separate bucket)
-      if (Registry._isConfigOrDiagnostic(e)) {
-        if (!Registry._configDiagEntitiesByArea.has(areaId)) {
-          Registry._configDiagEntitiesByArea.set(areaId, []);
-        }
-        Registry._configDiagEntitiesByArea.get(areaId)?.push(e);
-      }
-
-      // Visible map (pre-filtered — excludes hidden/disabled/labeled/category)
-      if (Registry._isEntityVisible(e)) {
-        if (!Registry._visibleEntitiesByArea.has(areaId)) {
-          Registry._visibleEntitiesByArea.set(areaId, []);
-        }
-        Registry._visibleEntitiesByArea.get(areaId)?.push(e);
-      }
-    }
-  }
-
-  /** Build device lookup map from fetched device registry. */
-  private static _buildDeviceMaps(): void {
-    Registry._deviceById = new Map();
-    for (const d of Registry._fetchedDevices) {
-      Registry._deviceById.set(d.id, d);
-    }
-  }
-
-  /**
-   * Build exclusion sets from labels and config.
-   *
-   * Exclusion pipeline (matches the JS data-collectors logic):
-   * 1. no_dboard label -> _excludeSet
-   * 2. areas_options.*.groups_options.*.hidden -> _hiddenFromConfig
-   */
-  private static _buildExclusionSets(): void {
-    // no_dboard label exclusion
-    Registry._excludeSet = new Set();
-    for (const e of Registry._fetchedEntities) {
-      if (e.labels?.includes('no_dboard')) {
-        Registry._excludeSet.add(e.entity_id);
-      }
-    }
-
-    // Hidden from config (areas_options.{areaId}.groups_options.{domain}.hidden).
-    // Null-tolerant throughout: hand-edited YAML with bare keys
-    // (`areas_options:\n  kitchen:`) parses to null values, and a throw
-    // here kills the whole dashboard generate.
-    Registry._hiddenFromConfig = new Set();
-    const areasOptions = Registry._config.areas_options;
-    if (areasOptions) {
-      for (const areaOpts of Object.values(areasOptions)) {
-        if (areaOpts?.groups_options) {
-          for (const groupOpts of Object.values(areaOpts.groups_options)) {
-            if (groupOpts?.hidden && Array.isArray(groupOpts.hidden)) {
-              for (const id of groupOpts.hidden) {
-                Registry._hiddenFromConfig.add(id);
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // =====================================================================
-  // Public accessors — raw data
-  // =====================================================================
-
-  /** The Home Assistant instance. */
+  /** The `hass` object most recently passed to `initialize`. */
   static get hass(): HomeAssistant {
-    return Registry._hass;
+    return Registry.liveHass as HomeAssistant;
   }
 
-  /** The strategy configuration. */
+  /** The dashboard config most recently supplied to `initialize`. */
   static get config(): OrielConfig {
-    return Registry._config;
+    return Registry.liveConfig as OrielConfig;
   }
 
-  /** Whether initialize() has been called. */
+  /** Whether a snapshot has been built. */
   static get initialized(): boolean {
-    return Registry._initialized;
+    return Registry.hasSnapshot;
   }
 
-  // =====================================================================
-  // Entity lookups
-  // =====================================================================
+  /** All areas, in registry order. */
+  static get areas(): AreaRegistryEntry[] {
+    return Registry.areaSnapshot;
+  }
 
-  /** Get entity registry entry by entity_id. O(1). */
+  /** All floors, in registry order. */
+  static get floors(): FloorRegistryEntry[] {
+    return Registry.floorSnapshot;
+  }
+
+  /** The registry entry for an entity id, when one is registered. */
   static getEntity(entityId: string): EntityRegistryEntry | undefined {
-    return Registry._entityById.get(entityId);
+    return Registry.entryById.get(entityId);
   }
 
-  /**
-   * Registry entity IDs for a domain that currently HAVE a state.
-   * The state gate runs here at query time against the live hass —
-   * NOT at map-build time — so entities whose state arrives after the
-   * build (integration startup race) appear as soon as it does.
-   */
-  static getEntityIdsForDomain(domain: string): string[] {
-    return (Registry._entitiesByDomain.get(domain) || []).filter(
-      (id) => id in Registry._hass.states,
-    );
+  /** The registry entry for a device id, when one is registered. */
+  static getDevice(deviceId: string): DeviceRegistryEntry | undefined {
+    return Registry.deviceById.get(deviceId);
   }
 
-  /**
-   * Get all entity registry entries assigned to an area.
-   * Includes entities whose device resolves to that area.
-   * O(1).
-   */
+  /** Every registered entity assigned to an area, exclusions included. */
   static getEntitiesForArea(areaId: string): EntityRegistryEntry[] {
-    return Registry._entitiesByArea.get(areaId) || [];
+    return Registry.entriesByAreaId.get(areaId) ?? [];
   }
 
-  /** Get all entity IDs belonging to a device. O(1). */
-  static getEntityIdsForDevice(deviceId: string): string[] {
-    return Registry._entitiesByDevice.get(deviceId) || [];
-  }
-
-  // =====================================================================
-  // Pre-filtered entity lookups (visible entities only)
-  // =====================================================================
-
-  /**
-   * Get visible entity IDs for a domain.
-   * Pre-filtered: no hidden, no_dboard, config/diagnostic, config-hidden.
-   * State-gated at query time (see getEntityIdsForDomain).
-   */
-  static getVisibleEntityIdsForDomain(domain: string): string[] {
-    return (Registry._visibleEntitiesByDomain.get(domain) || []).filter(
-      (id) => id in Registry._hass.states,
-    );
-  }
-
-  /**
-   * update.* entities for maintenance surfaces (overview updates
-   * section, updates badge, maintenance view). Unlike the pre-filtered
-   * domain map, `entity_category` does NOT exclude here: firmware
-   * updates routinely ship as config/diagnostic entities (e.g. Shelly),
-   * and maintenance surfaces exist precisely to show them. Every other
-   * exclusion (no_dboard label, areas_options hidden, hidden_by) still
-   * applies. Ported from upstream simon42 #344's collectUpdateIds fix.
-   */
-  static getUpdateEntityIds(): string[] {
-    return (Registry._entitiesByDomain.get('update') ?? []).filter((id) => {
-      if (!(id in Registry._hass.states)) return false;
-      const entity = Registry._entityById.get(id);
-      if (!entity) return false;
-      if (Registry._excludeSet.has(id)) return false;
-      if (Registry._hiddenFromConfig.has(id)) return false;
-      if (entity.hidden) return false;
-      return true;
-    });
-  }
-
-  /**
-   * Get state-only entity IDs for a domain — entities present in
-   * `hass.states` but absent from the entity registry (`hass.entities`).
-   *
-   * These are typically legacy YAML / MQTT entities configured without a
-   * `unique_id`, so HA never creates a registry entry. The Registry's domain
-   * maps are built entirely from the registry, so such entities are invisible
-   * to `getVisibleEntityIdsForDomain`. Views that should surface them (e.g. the
-   * Climate view for YAML-configured MQTT thermostats, #155) merge this list in.
-   *
-   * Filtered by the criteria checkable without a registry entry: the no_dboard
-   * label set, areas_options config-hidden, and config/diagnostic category from
-   * state attributes. O(n) over hass.states — call once per view, not per card.
-   */
-  static getStateOnlyEntityIdsForDomain(domain: string): string[] {
-    const prefix = `${domain}.`;
-    const out: string[] = [];
-    for (const entityId of Object.keys(Registry._hass.states)) {
-      if (!entityId.startsWith(prefix)) continue;
-      if (Registry._entityById.has(entityId)) continue; // registry entity — already handled
-      if (Registry._excludeSet.has(entityId)) continue;
-      if (Registry._hiddenFromConfig.has(entityId)) continue;
-      const cat = Registry._hass.states[entityId]?.attributes?.entity_category;
-      if (cat === 'config' || cat === 'diagnostic') continue;
-      out.push(entityId);
-    }
-    return out;
-  }
-
-  /**
-   * Get visible entity registry entries for an area. O(1).
-   * Pre-filtered: no hidden, no_dboard, config/diagnostic, config-hidden.
-   */
+  /** Entities assigned to an area that pass every exclusion. */
   static getVisibleEntitiesForArea(areaId: string): EntityRegistryEntry[] {
-    return Registry._visibleEntitiesByArea.get(areaId) || [];
+    return Registry.visibleEntriesByAreaId.get(areaId) ?? [];
   }
 
   /**
-   * Get config/diagnostic entities for an area. O(1).
-   * Only entities with entity_category = 'config' or 'diagnostic'.
+   * Entities assigned to an area that carry a config/diagnostic
+   * category while passing the label, config-hidden and hidden
+   * exclusions — the categorised counterpart of the visible list.
    */
   static getConfigDiagEntitiesForArea(areaId: string): EntityRegistryEntry[] {
-    return Registry._configDiagEntitiesByArea.get(areaId) || [];
+    return Registry.categorizedEntriesByAreaId.get(areaId) ?? [];
   }
 
-  // =====================================================================
-  // Device lookups
-  // =====================================================================
-
-  /** Get device registry entry by device id. O(1). */
-  static getDevice(deviceId: string): DeviceRegistryEntry | undefined {
-    return Registry._deviceById.get(deviceId);
+  /** Ids of every registered entity on a device, exclusions included. */
+  static getEntityIdsForDevice(deviceId: string): string[] {
+    return Registry.idsByDeviceId.get(deviceId) ?? [];
   }
 
-  // =====================================================================
-  // Area / Floor accessors
-  // =====================================================================
-
-  /** All area registry entries (from hass.areas). */
-  static get areas(): AreaRegistryEntry[] {
-    return Registry._fetchedAreas;
-  }
-
-  /** All floor registry entries (from hass — no WS endpoint needed). */
-  static get floors(): FloorRegistryEntry[] {
-    return Object.values(Registry._hass.floors);
-  }
-
-  // =====================================================================
-  // Exclusion checks
-  // =====================================================================
-
-  /** Check if entity is excluded by the "no_dboard" label. */
-  static isExcludedByLabel(entityId: string): boolean {
-    return Registry._excludeSet.has(entityId);
-  }
-
-  /** Check if entity is hidden via areas_options config. */
-  static isHiddenByConfig(entityId: string): boolean {
-    return Registry._hiddenFromConfig.has(entityId);
+  /** Ids of every registered entity in a domain, exclusions included. */
+  static getEntityIdsForDomain(domain: string): string[] {
+    return Registry.idsByDomain.get(domain) ?? [];
   }
 
   /**
-   * Full exclusion check combining all filtering criteria.
-   *
-   * 1. no_dboard label
-   * 2. areas_options hidden
-   * 3. hidden (by user/integration)
-   * 4. entity_category "config" or "diagnostic"
-   *
-   * Note: disabled entities are already excluded from hass.entities.
+   * Ids in a domain that pass every exclusion and currently have a
+   * state object. The state check runs here, at query time, against
+   * the most recently supplied `hass`.
+   */
+  static getVisibleEntityIdsForDomain(domain: string): string[] {
+    const states = Registry.liveHass?.states;
+    if (!states) return [];
+    const listed = Registry.visibleIdsByDomain.get(domain) ?? [];
+    return listed.filter((entityId) => states[entityId] !== undefined);
+  }
+
+  /**
+   * Ids of entities that live only in `hass.states` — no registry
+   * entry — for one domain. Config-hidden ids and ids whose state
+   * attributes carry an entity category are left out.
+   */
+  static getStateOnlyEntityIdsForDomain(domain: string): string[] {
+    const states = Registry.liveHass?.states;
+    if (!states) return [];
+    const stateOnlyIds: string[] = [];
+    for (const entityId of Object.keys(states)) {
+      if (domainOf(entityId) !== domain) continue;
+      if (Registry.entryById.has(entityId)) continue;
+      if (Registry.configHiddenIds.has(entityId)) continue;
+      if (states[entityId]?.attributes?.entity_category) continue;
+      stateOnlyIds.push(entityId);
+    }
+    return stateOnlyIds;
+  }
+
+  /**
+   * Ids of `update` entities, including ones carrying a config or
+   * diagnostic category. The label, config-hidden and hidden-flag
+   * exclusions still apply.
+   */
+  static getUpdateEntityIds(): string[] {
+    const updateIds: string[] = [];
+    for (const entityId of Registry.idsByDomain.get('update') ?? []) {
+      if (Registry.labelExcludedIds.has(entityId)) continue;
+      if (Registry.configHiddenIds.has(entityId)) continue;
+      if (Registry.entryById.get(entityId)?.hidden === true) continue;
+      updateIds.push(entityId);
+    }
+    return updateIds;
+  }
+
+  /** Whether an id carries the dashboard-exclusion label. */
+  static isExcludedByLabel(entityId: string): boolean {
+    return Registry.labelExcludedIds.has(entityId);
+  }
+
+  /** Whether an id is hidden through the strategy config. */
+  static isHiddenByConfig(entityId: string): boolean {
+    return Registry.configHiddenIds.has(entityId);
+  }
+
+  /**
+   * Whether an id is excluded for any registry-side reason: the
+   * exclusion label, a config-hidden listing, the hidden flag, or a
+   * config/diagnostic category. Ids with no registry entry can only
+   * match the two id-based sets.
    */
   static isEntityExcluded(entityId: string): boolean {
-    if (Registry._excludeSet.has(entityId)) return true;
-    if (Registry._hiddenFromConfig.has(entityId)) return true;
-
-    const entry = Registry._entityById.get(entityId);
-    if (!entry) return false; // Entity not in registry — don't exclude
-
-    if (entry.hidden) return true;
-    if (entry.entity_category === 'config' || entry.entity_category === 'diagnostic') return true;
-
-    return false;
+    if (Registry.labelExcludedIds.has(entityId)) return true;
+    if (Registry.configHiddenIds.has(entityId)) return true;
+    const entry = Registry.entryById.get(entityId);
+    if (!entry) return false;
+    return entry.hidden === true || hasCategory(entry);
   }
 
   /**
-   * Extended exclusion check that also checks entity_category from
-   * state attributes as a fallback.
-   *
-   * Use this for the summary card which works with hass.states keys
-   * and may encounter entities where entity_category is only available
-   * in state attributes, not the registry.
+   * `isEntityExcluded`, plus a category carried in the state
+   * attributes of the current `hass` — the only place an entity
+   * without a registry entry can declare one.
    */
   static isEntityExcludedWithStateCategory(entityId: string): boolean {
     if (Registry.isEntityExcluded(entityId)) return true;
-
-    // Fallback: check entity_category from state attributes
-    const state = Registry._hass.states[entityId];
-    if (state?.attributes?.entity_category === 'config' || state?.attributes?.entity_category === 'diagnostic') {
-      return true;
-    }
-
-    return false;
+    return Boolean(Registry.liveHass?.states?.[entityId]?.attributes?.entity_category);
   }
 
+  /**
+   * Rebuild every index from the registry records on `hass`. Devices
+   * are indexed first so entity-to-area assignment can fall back to
+   * the device's area; the entity pass then fills the id lookup, the
+   * device and domain groupings, the exclusion sets, and the three
+   * area groupings (all, visible, categorized).
+   */
+  private static buildSnapshotIndexes(hass: HomeAssistant, config: OrielConfig): void {
+    const devices = Object.values(hass.devices ?? {});
+    const deviceById = new Map<string, DeviceRegistryEntry>();
+    for (const device of devices) deviceById.set(device.id, device);
+
+    const configHiddenIds = hiddenIdsFromConfig(config);
+    const labelExcludedIds = new Set<string>();
+    const entryById = new Map<string, EntityRegistryEntry>();
+    const idsByDeviceId = new Map<string, string[]>();
+    const entriesByAreaId = new Map<string, EntityRegistryEntry[]>();
+    const visibleEntriesByAreaId = new Map<string, EntityRegistryEntry[]>();
+    const categorizedEntriesByAreaId = new Map<string, EntityRegistryEntry[]>();
+    const idsByDomain = new Map<string, string[]>();
+    const visibleIdsByDomain = new Map<string, string[]>();
+
+    const entities = Object.values(hass.entities ?? {});
+    for (const entry of entities) {
+      const entityId = entry.entity_id;
+      entryById.set(entityId, entry);
+
+      const labelled = carriesExclusionLabel(entry);
+      if (labelled) labelExcludedIds.add(entityId);
+      const configHidden = configHiddenIds.has(entityId);
+      const hiddenFlagged = entry.hidden === true;
+      const categorized = hasCategory(entry);
+      const visible = !labelled && !configHidden && !hiddenFlagged && !categorized;
+
+      appendGrouped(idsByDomain, domainOf(entityId), entityId);
+      if (visible) appendGrouped(visibleIdsByDomain, domainOf(entityId), entityId);
+      if (entry.device_id) appendGrouped(idsByDeviceId, entry.device_id, entityId);
+
+      const areaId = assignedAreaId(entry, deviceById);
+      if (areaId) {
+        appendGrouped(entriesByAreaId, areaId, entry);
+        if (visible) {
+          appendGrouped(visibleEntriesByAreaId, areaId, entry);
+        } else if (categorized && !labelled && !configHidden && !hiddenFlagged) {
+          appendGrouped(categorizedEntriesByAreaId, areaId, entry);
+        }
+      }
+    }
+
+    Registry.entitySnapshot = entities;
+    Registry.deviceSnapshot = devices;
+    Registry.areaSnapshot = Object.values(hass.areas ?? {});
+    Registry.floorSnapshot = Object.values(hass.floors ?? {});
+    Registry.entryById = entryById;
+    Registry.deviceById = deviceById;
+    Registry.idsByDeviceId = idsByDeviceId;
+    Registry.entriesByAreaId = entriesByAreaId;
+    Registry.visibleEntriesByAreaId = visibleEntriesByAreaId;
+    Registry.categorizedEntriesByAreaId = categorizedEntriesByAreaId;
+    Registry.idsByDomain = idsByDomain;
+    Registry.visibleIdsByDomain = visibleIdsByDomain;
+    Registry.labelExcludedIds = labelExcludedIds;
+    Registry.configHiddenIds = configHiddenIds;
+  }
 }
 
 export { Registry };
