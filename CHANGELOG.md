@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.34.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.33.0...v4.34.0) (2026-12-11)
+
+
+### Features
+
+* **batteries:** blocklist for the batteries surface (upstream 492/508) ([#255](https://github.com/TheDave94/oriel-dashboard/issues/255)) ([402dac1](https://github.com/TheDave94/oriel-dashboard/commit/402dac1cc34cfb4d0ddbb126645a231ecde50467))
+
 ## [4.33.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.32.0...v4.33.0) (2026-12-11)
 
 
