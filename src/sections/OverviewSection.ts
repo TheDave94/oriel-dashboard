@@ -1,37 +1,54 @@
 // ====================================================================
 // Overview Section Builder
 // ====================================================================
-// Ported from dist/utils/oriel-section-builder.js (createOverviewSection)
-// with full TypeScript types.
-// Creates the "Übersicht" section with clock, alarm, search, summaries,
-// and favorites.
+// Builds the fixed core of the overview view: caller-supplied top
+// cards, the Overview heading with the clock card and the optional
+// alarm tile, the search affordance, the summary tiles (lights /
+// covers / security / batteries / climate, laid out in rows of
+// `summaries_columns`), any cards targeted at the summaries slot,
+// the light-shortcuts glance row, and the favorites block (favorite
+// tiles, per-area room-mode / zone-presence pins, and opaque
+// `favorites_cards`).
+//
+// Returns null when nothing at all belongs in the section — every
+// sub-block auto-hides independently, and a lone heading is never
+// emitted. Headings listed in `hidden_section_headings` are skipped
+// while their content still renders.
 // ====================================================================
 
 import type { HomeAssistant } from '../types/homeassistant';
 import type {
-  OrielConfig,
+  LovelaceCardConfig,
+  LovelaceCondition,
+  LovelaceSectionConfig,
+} from '../types/lovelace';
+import type {
+  AreaOptions,
   CustomCard,
   FavoriteEntityEntry,
-  FavoriteEntityConfig,
+  OrielConfig,
+  PresenceZoneEntry,
   SummaryType,
 } from '../types/strategy';
-import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
-import { densityProp, resolveDensity } from '../utils/density';
 import {
   isBubbleActionable,
   isBubbleCardInstalled,
   withBubbleTapAction,
 } from '../utils/bubble-integration';
-import { isCardInstalled } from '../utils/section-card-registry';
 
-// --------------------------------------------------------------------
-// Summary tile layout (#202)
-// --------------------------------------------------------------------
+export interface OverviewSectionParams {
+  someSensorId: string | null;
+  showSearchCard: boolean;
+  config: OrielConfig;
+  hass: HomeAssistant;
+  topCards?: LovelaceCardConfig[];
+  summariesCards?: LovelaceCardConfig[];
+}
 
-/** Default emission order of the summary tiles. */
-const DEFAULT_SUMMARIES_ORDER: SummaryType[] = [
+/** The five summary tile kinds, in their default emit order. */
+const DEFAULT_SUMMARY_ORDER: SummaryType[] = [
   'lights',
   'covers',
   'security',
@@ -39,68 +56,215 @@ const DEFAULT_SUMMARIES_ORDER: SummaryType[] = [
   'climate',
 ];
 
-/**
- * Clamp `summaries_columns` to a supported width. 3 was added in #202;
- * anything else falls back to the 2-column default.
- */
-function normalizeSummariesColumns(value: unknown): 2 | 3 | 4 {
-  return value === 3 || value === 4 ? value : 2;
-}
+/** Binary-sensor device classes that feed the zone-presence card. */
+const ZONE_PRESENCE_CLASSES = new Set(['occupancy', 'motion', 'presence']);
 
 /**
- * Emit the enabled summary cards in the configured order.
- *
- * `summaries_order` is a preference, not a whitelist: listed kinds come
- * first in the given order, the rest follow in their default order. That
- * keeps a stale saved order (e.g. one naming a kind that is currently
- * toggled off) from dropping tiles.
+ * Effective summary-tile order: kinds listed in `summaries_order`
+ * first (unknown and duplicate entries ignored), then whatever is
+ * left in default order. The order is a preference, never a
+ * whitelist — unlisted enabled kinds always render.
  */
-function orderSummaryCards(
-  byKind: Partial<Record<SummaryType, LovelaceCardConfig>>,
-  order?: SummaryType[],
-): LovelaceCardConfig[] {
+function effectiveSummaryOrder(config: OrielConfig): SummaryType[] {
+  const enabled = new Set<SummaryType>(
+    DEFAULT_SUMMARY_ORDER.filter((kind) => isSummaryEnabled(kind, config)),
+  );
   const seen = new Set<SummaryType>();
-  const out: LovelaceCardConfig[] = [];
-  for (const kind of [...(order || []), ...DEFAULT_SUMMARIES_ORDER]) {
-    if (seen.has(kind)) continue;
-    seen.add(kind);
-    const card = byKind[kind];
-    if (card) out.push(card);
+  const ordered: SummaryType[] = [];
+  for (const kind of config.summaries_order ?? []) {
+    if (enabled.has(kind) && !seen.has(kind)) {
+      seen.add(kind);
+      ordered.push(kind);
+    }
   }
-  return out;
+  for (const kind of DEFAULT_SUMMARY_ORDER) {
+    if (enabled.has(kind) && !seen.has(kind)) {
+      seen.add(kind);
+      ordered.push(kind);
+    }
+  }
+  return ordered;
 }
 
-// --------------------------------------------------------------------
-// Helpers to surface room-section cards inside the favorites grid.
-// --------------------------------------------------------------------
-// These mirror the resolution rules used in RoomViewStrategy so a card
-// pinned to favorites looks and behaves identically to the one rendered
-// at the top of the room view. We deliberately duplicate the rules
-// here (rather than importing from RoomViewStrategy) — the room view
-// is in a lazy-loaded chunk and pulling it into the overview chunk
-// would balloon initial bundle size.
-
-const ZONE_DEVICE_CLASSES = new Set(['occupancy', 'motion', 'presence']);
+function isSummaryEnabled(kind: SummaryType, config: OrielConfig): boolean {
+  switch (kind) {
+    case 'lights':
+      return config.show_light_summary !== false;
+    case 'covers':
+      return config.show_covers_summary !== false;
+    case 'security':
+      return config.show_security_summary !== false;
+    case 'batteries':
+      return config.show_battery_summary !== false;
+    case 'climate':
+      return config.show_climate_summary === true;
+  }
+}
 
 /**
- * Build the room-mode tile pinned into the favorites grid.
- *
- * Same shape as RoomViewStrategy's emit — select-options inline picker
- * plus the sticky-lock custom tile feature — but narrower
- * (columns:6) so a sibling pinned card sits beside it. The mode tile
- * tends to be the taller of the two when many input_select options
- * wrap the chip row; the favorites grid keeps row alignment via
- * rows:'auto'.
- *
- * Returns null when neither explicit areas_options config nor the
- * auto-detect heuristic resolves an entity.
+ * One summary tile. Every tile carries the shared keys
+ * (`areas_options`, `density`); security and batteries additionally
+ * forward their own config keys. Keys stay present (undefined) when
+ * the config does not set them — HA and the summary card read them
+ * the same either way, and keeping the shape uniform matters to
+ * callers that probe the emitted config.
  */
-function buildRoomModeCard(
+function buildSummaryTile(kind: SummaryType, config: OrielConfig): LovelaceCardConfig {
+  const areasOptions = config.areas_options ?? {};
+  const density = config.dashboard_density;
+  switch (kind) {
+    case 'lights':
+    case 'covers':
+    case 'climate':
+      return {
+        type: 'custom:oriel-summary-card',
+        summary_type: kind,
+        areas_options: areasOptions,
+        density,
+      };
+    case 'security':
+      return {
+        type: 'custom:oriel-summary-card',
+        summary_type: kind,
+        areas_options: areasOptions,
+        security_extra_entities: config.security_extra_entities,
+        density,
+      };
+    case 'batteries':
+      return {
+        type: 'custom:oriel-summary-card',
+        summary_type: kind,
+        areas_options: areasOptions,
+        hide_mobile_app_batteries: config.hide_mobile_app_batteries,
+        hide_battery_notes_entities: config.hide_battery_notes_entities,
+        battery_critical_threshold: config.battery_critical_threshold,
+        unavailable_batteries_bucket: config.unavailable_batteries_bucket,
+        density,
+      };
+  }
+}
+
+/** True when the HACS search-card element is registered on the page. */
+function isSearchCardInstalled(): boolean {
+  try {
+    return typeof customElements !== 'undefined' && !!customElements.get('search-card');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The search affordance: the real `custom:search-card` when the
+ * variant is the default custom one and the plugin is installed,
+ * otherwise a native markdown tip pointing at HA's built-in quick
+ * bar (so a missing plugin never leaves a dead card behind).
+ */
+function buildSearchCard(config: OrielConfig): LovelaceCardConfig {
+  if (config.search_card_variant !== 'tip' && isSearchCardInstalled()) {
+    return {
+      type: 'custom:search-card',
+      grid_options: { columns: 'full' },
+    };
+  }
+  const title = localize('editor.search_card_tip_title') || 'Search everything';
+  const body =
+    localize('editor.search_card_tip_body') ||
+    'Hit **Cmd+E** (Mac) or **Ctrl+E** (Win/Linux) anywhere in Home Assistant to open the quick bar — jump to entities, call services, reach settings. The fastest way around HA.';
+  return {
+    type: 'markdown',
+    content: `### 🔍 ${title}\n\n${body}`,
+    grid_options: { columns: 'full' },
+  };
+}
+
+/**
+ * Viewport bucket for the viewport-keyed `favorite_entities` map.
+ * Phone below 640px, tablet below 1280px, wall from there up. With
+ * no window to measure (non-browser embed), the widest bucket wins.
+ */
+function favoritesViewportBucket(): 'phone' | 'tablet' | 'wall' {
+  const width = typeof window !== 'undefined' ? window.innerWidth : Number.POSITIVE_INFINITY;
+  if (width < 640) return 'phone';
+  if (width < 1280) return 'tablet';
+  return 'wall';
+}
+
+/** The favorites list for this viewport: bucket list, else `default`. */
+function resolveFavoriteEntries(config: OrielConfig): FavoriteEntityEntry[] {
+  const fav = config.favorite_entities;
+  if (Array.isArray(fav)) return fav;
+  if (fav && typeof fav === 'object') {
+    const bucket = fav[favoritesViewportBucket()];
+    if (Array.isArray(bucket)) return bucket;
+    if (Array.isArray(fav.default)) return fav.default;
+  }
+  return [];
+}
+
+/**
+ * One favorite tile. Existence is judged on `hass.states` alone, so
+ * an explicitly configured favorite still renders when the entity is
+ * hidden from the registry views; the Bubble rewiring below is the
+ * only step gated on the registry exclusion check (an excluded
+ * entity has no pop-up, so rewiring it would leave a dead tap).
+ */
+function buildFavoriteTile(
+  entry: FavoriteEntityEntry,
+  config: OrielConfig,
+  hass: HomeAssistant,
+  bubbleEnabled: boolean,
+): LovelaceCardConfig | null {
+  const entityId = typeof entry === 'string' ? entry : entry?.entity;
+  if (!entityId || hass.states[entityId] === undefined) return null;
+
+  const tile: LovelaceCardConfig = {
+    type: 'tile',
+    entity: entityId,
+    show_entity_picture: true,
+    vertical: false,
+  };
+
+  const stateContent: string[] = [];
+  if (config.favorites_show_state === true) stateContent.push('state');
+  if (config.favorites_hide_last_changed !== true) stateContent.push('last_changed');
+  if (stateContent.length > 0) tile.state_content = stateContent;
+
+  if (typeof entry !== 'string' && entry) {
+    if (entry.visibility !== undefined) {
+      // Raw visibility conditions, forwarded verbatim. Takes
+      // precedence over `show_when` when both are set.
+      tile.visibility = entry.visibility as unknown as LovelaceCondition[];
+    } else if (entry.show_when !== undefined) {
+      tile.visibility = [
+        { condition: 'state', entity: entityId, state: entry.show_when },
+      ] as LovelaceCondition[];
+    }
+  }
+
+  if (
+    bubbleEnabled &&
+    isBubbleActionable(entityId) &&
+    !Registry.isEntityExcluded(entityId)
+  ) {
+    return withBubbleTapAction(tile, entityId);
+  }
+  return tile;
+}
+
+/**
+ * The per-area room-mode tile, identical to the one at the top of the
+ * room view: the explicit `areas_options.<area>.room_mode_entity`
+ * wins, otherwise a lone area-assigned `input_select.*` whose
+ * object_id contains "mode" is used (zero or several candidates
+ * render nothing). A present sticky-lock companion joins the tile's
+ * feature row.
+ */
+function buildRoomModePinCard(
   areaId: string,
+  areaOpts: AreaOptions,
   config: OrielConfig,
   hass: HomeAssistant,
 ): LovelaceCardConfig | null {
-  const areaOpts = (config.areas_options || {})[areaId] || {};
   let roomModeEntity = areaOpts.room_mode_entity;
   if (!roomModeEntity) {
     const candidates = Registry.getVisibleEntitiesForArea(areaId)
@@ -111,11 +275,11 @@ function buildRoomModeCard(
       });
     if (candidates.length === 1) roomModeEntity = candidates[0];
   }
-  if (!roomModeEntity || !hass.states[roomModeEntity]) return null;
+  if (!roomModeEntity || hass.states[roomModeEntity] === undefined) return null;
 
   const features: Array<Record<string, unknown>> = [{ type: 'select-options' }];
   const stickyEntity = areaOpts.room_mode_sticky_entity;
-  if (stickyEntity && hass.states[stickyEntity]) {
+  if (stickyEntity && hass.states[stickyEntity] !== undefined) {
     features.push({
       type: 'custom:oriel-sticky-lock-feature',
       sticky_entity: stickyEntity,
@@ -135,99 +299,82 @@ function buildRoomModeCard(
 }
 
 /**
- * Build a zone-presence card for the given area.
- *
- * Entity source priority:
- *   1. Explicit `areas_options.<area>.pin_zone_presence_to_favorites_entities`
- *      — a curated subset of entity IDs (each forwarded verbatim to
- *      the card, so users can supply objects with name/icon/color
- *      overrides too). Useful when the area has many occupancy
- *      sensors but only a few are interesting at a glance.
- *   2. Auto-detect by device_class — same rule used by the room view
- *      (≥2 `binary_sensor.*` with device_class ∈
- *      {occupancy, motion, presence} tagged to the area).
- *
- * Returns null when neither path produces ≥1 entity. (The auto-detect
- * path still requires ≥2 — a single sensor reads fine as a regular
- * tile.)
+ * The per-area zone-presence card for the favorites block. A curated
+ * `presence_entities` list is forwarded minus entries whose entity
+ * no longer exists and renders from a single survivor; otherwise the
+ * area's occupancy/motion/presence binary sensors auto-detect, and
+ * the card needs at least two to add value over plain tiles.
  */
-function buildZonePresenceCard(
+function buildZonePresencePinCard(
   areaId: string,
-  config: OrielConfig,
+  areaOpts: AreaOptions,
   hass: HomeAssistant,
 ): LovelaceCardConfig | null {
-  const areaOpts = (config.areas_options || {})[areaId] || {};
-  // Single source of truth — same field consulted by the Room view's
-  // auto-render in RoomViewStrategy.
   const curated = areaOpts.presence_entities;
-
-  let entities: unknown[];
+  let zoneEntities: Array<string | PresenceZoneEntry>;
+  let minimum: number;
   if (Array.isArray(curated) && curated.length > 0) {
-    // Trust the user's list — the card itself defends against
-    // malformed entries. Pass through verbatim so per-entry
-    // overrides (name/icon/color) work.
-    entities = curated.filter((e) => {
+    zoneEntities = curated.filter((e) => {
       const id = typeof e === 'string' ? e : (e as { entity?: unknown }).entity;
-      // Existence guard — match the auto-detect branch (which only ever yields
-      // present entities). Drop curated entries whose entity no longer exists so
-      // a renamed/removed sensor isn't a dead grey dot on the card.
       return typeof id === 'string' && id.length > 0 && hass.states[id] !== undefined;
     });
-    if (entities.length === 0) return null;
+    minimum = 1;
   } else {
-    const zoneEntities = Registry.getVisibleEntitiesForArea(areaId)
+    zoneEntities = Registry.getVisibleEntitiesForArea(areaId)
       .map((e) => e.entity_id)
       .filter((id) => {
         if (!id.startsWith('binary_sensor.')) return false;
-        const s = hass.states[id];
-        const dc = s?.attributes?.device_class as string | undefined;
-        return dc !== undefined && ZONE_DEVICE_CLASSES.has(dc);
+        const deviceClass = hass.states[id]?.attributes?.device_class;
+        return typeof deviceClass === 'string' && ZONE_PRESENCE_CLASSES.has(deviceClass);
       });
-    if (zoneEntities.length < 2) return null;
-    entities = zoneEntities;
+    minimum = 2;
   }
-
+  if (zoneEntities.length < minimum) return null;
   return {
     type: 'custom:oriel-zone-presence-card',
-    entities,
-    ...densityProp(config),
+    entities: zoneEntities,
     grid_options: { columns: 6, rows: 'auto' },
   };
 }
 
-export interface OverviewSectionParams {
-  someSensorId: string | null;
-  showSearchCard: boolean;
-  config: OrielConfig;
-  hass: HomeAssistant;
-  /** Custom cards targeting 'overview_top' — prepended above clock/search (#63). */
-  topCards?: LovelaceCardConfig[];
-  /** Custom cards targeting 'summaries' — inserted right after the summary tiles (#153). */
-  summariesCards?: LovelaceCardConfig[];
+/**
+ * Visibility conditions a per-card title heading should inherit from
+ * its card, so a hidden conditional card does not leave an orphaned
+ * title behind. A `conditional` card contributes its conditions; any
+ * other card contributes its own `visibility` when that is an array.
+ */
+function inheritVisibilityFromCard(parsed: unknown): unknown[] | undefined {
+  if (!parsed || typeof parsed !== 'object') return undefined;
+  const pc = parsed as { type?: string; conditions?: unknown; visibility?: unknown };
+  if (pc.type === 'conditional' && Array.isArray(pc.conditions)) return pc.conditions;
+  if (Array.isArray(pc.visibility)) return pc.visibility;
+  return undefined;
 }
 
-/**
- * Creates the overview section with summaries, clock, optional alarm,
- * optional search card, and favorites.
- */
 export function createOverviewSection(data: OverviewSectionParams): LovelaceSectionConfig | null {
   const { showSearchCard, config, hass, topCards, summariesCards } = data;
-  const showClockCard = config.show_clock_card !== false;
   const hidden = new Set(config.hidden_section_headings || []);
-
-  // Check if alarm entity is configured AND still exists. Guarding on
-  // hass.states avoids pinning a dead "entity not found" tile (and an
-  // otherwise-empty heading) when the alarm entity was renamed/removed — the
-  // same existence check every other user-supplied tile source already applies.
-  const alarmEntity =
-    config.alarm_entity && hass.states[config.alarm_entity]
-      ? config.alarm_entity
-      : undefined;
-
   const cards: LovelaceCardConfig[] = [];
 
-  // Only show "Übersicht" heading if clock or alarm is visible
-  if ((showClockCard || alarmEntity) && !hidden.has('overview')) {
+  if (topCards && topCards.length > 0) {
+    cards.push(...topCards);
+  }
+
+  const showClock = config.show_clock_card !== false;
+  const alarmEntity = config.alarm_entity;
+  const alarmTile: LovelaceCardConfig | null =
+    alarmEntity && hass.states[alarmEntity] !== undefined
+      ? {
+          type: 'tile',
+          entity: alarmEntity,
+          vertical: false,
+          // Full-width only when it stands alone under the heading;
+          // next to the clock the two share the row at half width.
+          ...(showClock ? {} : { grid_options: { columns: 'full' as const } }),
+        }
+      : null;
+
+  if ((showClock || alarmTile) && !hidden.has('overview')) {
     cards.push({
       type: 'heading',
       heading: localize('sections.overview'),
@@ -236,170 +383,53 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
     });
   }
 
-  if (showClockCard) {
-    if (alarmEntity) {
-      // Clock and alarm panel side-by-side
-      cards.push({
-        type: 'clock',
-        clock_size: 'small',
-        show_seconds: false,
-      });
-      cards.push({
-        type: 'tile',
-        entity: alarmEntity,
-        vertical: false,
-      });
-    } else {
-      // Clock only, full width
-      cards.push({
-        type: 'clock',
-        clock_size: 'small',
-        show_seconds: false,
-        grid_options: {
-          columns: 'full',
-        },
-      });
-    }
-  } else if (alarmEntity) {
-    // No clock, but alarm panel full width
+  if (showClock) {
     cards.push({
-      type: 'tile',
-      entity: alarmEntity,
-      vertical: false,
-      grid_options: {
-        columns: 'full',
-      },
+      type: 'clock',
+      clock_size: 'small',
+      show_seconds: false,
+      ...(alarmTile ? {} : { grid_options: { columns: 'full' as const } }),
     });
   }
 
-  // Add search card if enabled. Two variants: the HACS-installed
-  // custom:search-card (default, inline input) or a native markdown hint
-  // pointing at HA's built-in global search (no external dependency).
+  if (alarmTile) {
+    cards.push(alarmTile);
+  }
+
   if (showSearchCard) {
-    const variant = config.search_card_variant === 'tip' ? 'tip' : 'custom';
-    // Only emit the HACS custom:search-card when it's actually installed —
-    // otherwise it's a dead "Custom element doesn't exist" card. The editor
-    // warns, but YAML-authored config or a post-config uninstall bypasses that,
-    // so gate at emit time and fall back to the dependency-free tip (mirrors the
-    // floorplan/apex/registry degrade pattern).
-    const useCustom = variant === 'custom' && isCardInstalled('search-card');
-    if (useCustom) {
-      cards.push({
-        type: 'custom:search-card',
-        grid_options: { columns: 'full' },
-      });
-    } else {
-      cards.push({
-        type: 'markdown',
-        content:
-          '### 🔍 ' + localize('editor.search_card_tip_title') + '\n\n' +
-          localize('editor.search_card_tip_body'),
-        grid_options: { columns: 'full' },
-      });
-    }
+    cards.push(buildSearchCard(config));
   }
 
-  // Summaries columns (default: 2; 3 accepted since #202)
-  const summariesColumns = normalizeSummariesColumns(config.summaries_columns);
-  const showCoversSummary = config.show_covers_summary !== false;
-  const showLightSummary = config.show_light_summary !== false;
-  const showSecuritySummary = config.show_security_summary !== false;
-  const showBatterySummary = config.show_battery_summary !== false;
-  const showClimateSummary = config.show_climate_summary === true;
-
-  // Build summary cards based on config. Each kind is built once, then
-  // emitted in `summaries_order` order (#202) — omitted or unknown kinds
-  // keep the default order after the listed ones.
-  const summaryFor: Partial<Record<SummaryType, LovelaceCardConfig>> = {};
-  // Density: container queries scale cards to their actual cell size
-  // by default. `dashboard_density` is the manual override.
-  const density = resolveDensity(config);
-
-  if (showLightSummary) {
-    summaryFor.lights = {
-      type: 'custom:oriel-summary-card',
-      summary_type: 'lights',
-      areas_options: config.areas_options || {},
-      density,
-    };
-  }
-
-  if (showCoversSummary) {
-    summaryFor.covers = {
-      type: 'custom:oriel-summary-card',
-      summary_type: 'covers',
-      areas_options: config.areas_options || {},
-      density,
-    };
-  }
-
-  if (showSecuritySummary) {
-    summaryFor.security = {
-      type: 'custom:oriel-summary-card',
-      summary_type: 'security',
-      areas_options: config.areas_options || {},
-      // The Security view renders these; the tile must count them too.
-      security_extra_entities: config.security_extra_entities,
-      density,
-    };
-  }
-
-  if (showBatterySummary) {
-    summaryFor.batteries = {
-      type: 'custom:oriel-summary-card',
-      summary_type: 'batteries',
-      areas_options: config.areas_options || {},
-      hide_mobile_app_batteries: config.hide_mobile_app_batteries,
-      hide_battery_notes_entities: config.hide_battery_notes_entities,
-      battery_critical_threshold: config.battery_critical_threshold,
-      // Keep the tile's critical count aligned with the Batteries view's
-      // bucketing of unavailable/unknown sensors (default 'good').
-      unavailable_batteries_bucket: config.unavailable_batteries_bucket,
-      density,
-    };
-  }
-
-  if (showClimateSummary) {
-    summaryFor.climate = {
-      type: 'custom:oriel-summary-card',
-      summary_type: 'climate',
-      areas_options: config.areas_options || {},
-      density,
-    };
-  }
-
-  const summaryCards = orderSummaryCards(summaryFor, config.summaries_order);
-
-  // Only show summaries heading and cards if at least one is enabled
-  if (summaryCards.length > 0) {
+  // Summary tiles, chunked into horizontal-stack rows.
+  const summaryTiles = effectiveSummaryOrder(config).map((kind) => buildSummaryTile(kind, config));
+  if (summaryTiles.length > 0) {
     if (!hidden.has('summaries')) {
       cards.push({
         type: 'heading',
         heading: localize('sections.summaries'),
       });
     }
-
-    // Layout: fixed-width rows of `summariesColumns` (2 | 3 | 4). A single
-    // stack squeezed 5+ cards into one over-tight row, so rows are explicit.
-    for (let i = 0; i < summaryCards.length; i += summariesColumns) {
+    const requestedColumns = config.summaries_columns;
+    const columns = requestedColumns === 3 || requestedColumns === 4 ? requestedColumns : 2;
+    for (let i = 0; i < summaryTiles.length; i += columns) {
       cards.push({
         type: 'horizontal-stack',
-        cards: summaryCards.slice(i, i + summariesColumns),
+        cards: summaryTiles.slice(i, i + columns),
       });
     }
   }
 
-  // Custom cards targeting 'summaries' — render right after the summary
-  // tiles, before light-favorites/favorites (#153).
   if (summariesCards && summariesCards.length > 0) {
     cards.push(...summariesCards);
   }
 
-  // Light favorites — quick toggle row using HA's native glance card
-  const lightFavs = (config.light_favorite_entities || []).filter(
-    (id) => id.startsWith('light.') && Reflect.get(hass.states as Record<string, unknown>, id) !== undefined
+  // Light shortcuts: a compact glance row above the favorites. Only
+  // existing light.* entities render; tap toggles, hold opens
+  // more-info.
+  const lightFavorites = (config.light_favorite_entities ?? []).filter(
+    (id) => id.startsWith('light.') && hass.states[id] !== undefined,
   );
-  if (lightFavs.length > 0) {
+  if (lightFavorites.length > 0) {
     cards.push({
       type: 'heading',
       heading: localize('sections.light_favorites'),
@@ -410,9 +440,9 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
       show_name: true,
       show_icon: true,
       show_state: false,
-      columns: Math.min(lightFavs.length, 5),
-      entities: lightFavs.map((entityId) => ({
-        entity: entityId,
+      columns: lightFavorites.length,
+      entities: lightFavorites.map((entity) => ({
+        entity,
         tap_action: { action: 'toggle' },
         hold_action: { action: 'more-info' },
       })),
@@ -420,181 +450,90 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
     });
   }
 
-  // Favorites section — three sources feed cards in here, in this order:
-  //   1. `favorite_entities[]`   — list of entity IDs rendered as tiles
-  //   2. `areas_options.<area>.pin_room_mode_to_favorites` /
-  //      `pin_zone_presence_to_favorites` — per-area flags that mirror the
-  //      Room view's auto-rendered cards into the favorites grid.
-  //   3. `favorites_cards[]`     — opaque LovelaceCardConfig list, the
-  //      "anything goes" escape hatch.
-  // The section auto-hides only when all three are empty.
-  //
-  // v3.5.5: `favorite_entities` now accepts a viewport-keyed map
-  // ({ phone: [...], tablet: [...], wall: [...], default: [...] }).
-  // The legacy string[] shape still works. Detection runs once at
-  // generate() time using window.innerWidth.
-  const rawFavorites = config.favorite_entities;
-  let favoriteList: FavoriteEntityEntry[];
-  if (Array.isArray(rawFavorites)) {
-    favoriteList = rawFavorites;
-  } else if (rawFavorites && typeof rawFavorites === 'object') {
-    // Viewport-keyed map — pick the matching list at generate() time.
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const vp = w < 640 ? 'phone' : w < 1280 ? 'tablet' : 'wall';
-    const rec = rawFavorites as Record<string, FavoriteEntityEntry[]>;
-    favoriteList = rec[vp] ?? rec.default ?? [];
-  } else {
-    favoriteList = [];
+  // Favorites block: favorite tiles first, then per-area pins
+  // (room-mode tile, then zone-presence card, per area in
+  // areas_options order), then the opaque favorites_cards escape
+  // hatch. The block auto-hides when all three are empty.
+  const bubbleEnabled = config.use_bubble_drawers === true && isBubbleCardInstalled();
+  const favoriteCards: LovelaceCardConfig[] = [];
+  for (const entry of resolveFavoriteEntries(config)) {
+    const tile = buildFavoriteTile(entry, config, hass, bubbleEnabled);
+    if (tile) favoriteCards.push(tile);
   }
-  // Normalize bare ids → { entity }; drop entries whose entity doesn't exist.
-  const favoriteEntities: FavoriteEntityConfig[] = favoriteList
-    .map((e) => (typeof e === 'string' ? { entity: e } : e))
-    .filter((e): e is FavoriteEntityConfig =>
-      !!e && typeof e.entity === 'string' && hass.states[e.entity] !== undefined);
 
-  const pinnedCards: LovelaceCardConfig[] = [];
-  for (const [areaId, areaOpts] of Object.entries(config.areas_options || {})) {
-    if (areaOpts.pin_room_mode_to_favorites === true) {
-      const card = buildRoomModeCard(areaId, config, hass);
-      if (card) pinnedCards.push(card);
+  for (const [areaId, rawOpts] of Object.entries(config.areas_options ?? {})) {
+    const areaOpts = (rawOpts ?? {}) as AreaOptions;
+    if (areaOpts.pin_room_mode_to_favorites) {
+      const pin = buildRoomModePinCard(areaId, areaOpts, config, hass);
+      if (pin) favoriteCards.push(pin);
     }
-    if (areaOpts.pin_zone_presence_to_favorites === true) {
-      const card = buildZonePresenceCard(areaId, config, hass);
-      if (card) pinnedCards.push(card);
+    if (areaOpts.pin_zone_presence_to_favorites) {
+      const pin = buildZonePresencePinCard(areaId, areaOpts, hass);
+      if (pin) favoriteCards.push(pin);
     }
   }
 
-  const userFavoriteCards = (config.favorites_cards || []).filter(
-    (c): c is LovelaceCardConfig => !!c && typeof (c as { type?: unknown }).type === 'string',
-  );
+  for (const card of config.favorites_cards ?? []) {
+    if (typeof (card as { type?: unknown } | null)?.type === 'string') {
+      favoriteCards.push(card);
+    }
+  }
 
-  if (favoriteEntities.length + pinnedCards.length + userFavoriteCards.length > 0) {
+  if (favoriteCards.length > 0) {
     if (!hidden.has('favorites')) {
       cards.push({
         type: 'heading',
         heading: localize('sections.favorites'),
       });
     }
-
-    const showState = config.favorites_show_state === true;
-    const hideLastChanged = config.favorites_hide_last_changed === true;
-    const stateContent: string[] = [];
-    if (showState) stateContent.push('state');
-    if (!hideLastChanged) stateContent.push('last_changed');
-
-    const bubbleEnabled =
-      config.use_bubble_drawers === true && isBubbleCardInstalled();
-
-    for (const fav of favoriteEntities) {
-      const entityId = fav.entity;
-      const tile: LovelaceCardConfig = {
-        type: 'tile',
-        entity: entityId,
-        show_entity_picture: true,
-        vertical: false,
-        ...(stateContent.length > 0 ? { state_content: stateContent } : {}),
-      };
-      // State-gated favorites (simon42#131): raw `visibility` wins; otherwise
-      // `show_when` becomes a self-state condition. HA evaluates `visibility`
-      // reactively, so the tile shows/hides itself without any custom code.
-      const visibility = fav.visibility
-        ?? (fav.show_when !== undefined
-          ? [{ condition: 'state', entity: entityId, state: fav.show_when }]
-          : undefined);
-      if (visibility) (tile as { visibility?: unknown }).visibility = visibility;
-      cards.push(
-        // Gate the rewrite on the SAME exclusion the pop-up candidate set uses
-        // (collectBubbleCandidates → Registry.isEntityExcluded). Otherwise an
-        // excluded-but-favourited actionable entity gets a navigate→#bubble tap
-        // with no co-located pop-up — a dead tap. Excluded → keep HA more-info.
-        bubbleEnabled && isBubbleActionable(entityId) && !Registry.isEntityExcluded(entityId)
-          ? withBubbleTapAction(tile, entityId)
-          : tile,
-      );
-    }
-    cards.push(...pinnedCards);
-    cards.push(...userFavoriteCards);
+    cards.push(...favoriteCards);
   }
 
-  // Custom cards targeting 'overview_top' — prepend above everything else
-  // (above the Übersicht heading / clock / search) (#63). Counted toward the
-  // visibility check below so a top-cards-only overview still renders.
-  if (topCards && topCards.length > 0) {
-    cards.unshift(...topCards);
-  }
-
-  // If nothing is visible, skip the entire section
-  if (cards.length === 0) {
-    return null;
-  }
-
-  return {
-    type: 'grid',
-    cards,
-  };
+  if (cards.length === 0) return null;
+  return { type: 'grid', cards };
 }
 
-/**
- * Creates a section for user-defined custom cards (from YAML config).
- * Returns null if no valid custom cards are configured.
- */
 export function createCustomCardsSection(
   customCards: CustomCard[],
   heading?: string,
   icon?: string,
-  hideHeading?: boolean
+  hideHeading?: boolean,
 ): LovelaceSectionConfig | null {
   const validCards = customCards.filter((c) => c.parsed_config);
   if (validCards.length === 0) return null;
 
-  const cards: LovelaceCardConfig[] = hideHeading
-    ? []
-    : [{ type: 'heading', heading: heading || localize('sections.custom_cards'), icon: icon || 'mdi:cards' }];
-  const contentStart = cards.length;
-
+  const contentCards: LovelaceCardConfig[] = [];
   for (const card of validCards) {
-    if (Array.isArray(card.parsed_config)) {
-      cards.push(...card.parsed_config);
-    } else {
-      if (card.title) {
-        cards.push(buildTitleHeading(card.title, card.parsed_config));
-      }
-      cards.push(card.parsed_config as LovelaceCardConfig);
+    const parsed = card.parsed_config;
+    if (Array.isArray(parsed)) {
+      contentCards.push(...(parsed as LovelaceCardConfig[]));
+      continue;
     }
+    if (card.title) {
+      const headingCard: LovelaceCardConfig = {
+        type: 'heading',
+        heading: card.title,
+      };
+      const inherited = inheritVisibilityFromCard(parsed);
+      if (inherited) headingCard.visibility = inherited as LovelaceCondition[];
+      contentCards.push(headingCard);
+    }
+    contentCards.push(parsed as LovelaceCardConfig);
   }
 
-  // Every validated entry was an empty array — the section would be just a
-  // heading with no content cards. Omit it rather than emit an orphan title.
-  if (cards.length === contentStart) return null;
+  // An all-empty card list (e.g. only `parsed_config: []` entries)
+  // leaves nothing under the heading — auto-hide instead of emitting
+  // a lone title.
+  if (contentCards.length === 0) return null;
 
+  const cards: LovelaceCardConfig[] = [];
+  if (!hideHeading) {
+    cards.push({
+      type: 'heading',
+      heading: heading || localize('sections.custom_cards'),
+      icon: icon || 'mdi:cards',
+    });
+  }
+  cards.push(...contentCards);
   return { type: 'grid', cards };
-}
-
-/**
- * Build a `heading` card for a custom_cards entry's title. If the user's
- * card is a `conditional` card (or carries its own `visibility:` block),
- * the same conditions are mirrored onto the heading so the heading
- * hides/shows together with the user's card — otherwise a hidden
- * conditional leaves an orphaned title visible (original analysis:
- * upstream simon42#224).
- */
-function buildTitleHeading(title: string, parsedConfig: unknown): LovelaceCardConfig {
-  const heading: LovelaceCardConfig = { type: 'heading', heading: title };
-  const inherited = inheritVisibilityFromCard(parsedConfig);
-  if (inherited) (heading as { visibility?: unknown }).visibility = inherited;
-  return heading;
-}
-
-/**
- * Returns the condition list a custom card uses to gate its own visibility:
- *   - `conditional` cards: their `conditions:` array
- *   - any card with an explicit `visibility:` array
- * Otherwise undefined (no gating to mirror).
- */
-function inheritVisibilityFromCard(parsedConfig: unknown): unknown[] | undefined {
-  if (!parsedConfig || typeof parsedConfig !== 'object') return undefined;
-  const pc = parsedConfig as { type?: string; conditions?: unknown; visibility?: unknown };
-  if (pc.type === 'conditional' && Array.isArray(pc.conditions)) return pc.conditions;
-  if (Array.isArray(pc.visibility)) return pc.visibility;
-  return undefined;
 }
