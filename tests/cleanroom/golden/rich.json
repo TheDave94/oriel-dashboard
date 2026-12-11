@@ -1,0 +1,3689 @@
+{
+  "dashboard": {
+    "title": "Dynamic Dashboard",
+    "views": [
+      {
+        "title": "Overview",
+        "path": "home",
+        "icon": "mdi:home",
+        "type": "sections",
+        "max_columns": 3,
+        "dense_section_placement": true,
+        "badges": [
+          {
+            "type": "entity",
+            "entity": "person.alex",
+            "name": "Alex",
+            "show_entity_picture": true,
+            "show_state": true,
+            "state_content": "state",
+            "show_name": true,
+            "show_icon": true,
+            "tap_action": {
+              "action": "more-info"
+            }
+          },
+          {
+            "type": "entity",
+            "entity": "person.sam",
+            "name": "Sam",
+            "show_entity_picture": true,
+            "show_state": true,
+            "state_content": "state",
+            "show_name": true,
+            "show_icon": true,
+            "tap_action": {
+              "action": "more-info"
+            }
+          }
+        ],
+        "header": {
+          "layout": "center",
+          "badges_position": "bottom",
+          "badges_wrap": "wrap"
+        },
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Overview",
+                "heading_style": "title",
+                "icon": "mdi:overscan"
+              },
+              {
+                "type": "clock",
+                "clock_size": "small",
+                "show_seconds": false,
+                "grid_options": {
+                  "columns": "full"
+                }
+              },
+              {
+                "type": "markdown",
+                "content": "### 🔍 Search anything\n\nPress **Cmd+E** (Mac) or **Ctrl+E** (Win/Linux) anywhere in Home Assistant to open the global quick-bar search. Find entities, run services, open settings — it's the fastest way around HA.",
+                "grid_options": {
+                  "columns": "full"
+                }
+              },
+              {
+                "type": "heading",
+                "heading": "Summaries"
+              },
+              {
+                "type": "horizontal-stack",
+                "cards": [
+                  {
+                    "type": "custom:oriel-summary-card",
+                    "summary_type": "batteries",
+                    "areas_options": {}
+                  },
+                  {
+                    "type": "custom:oriel-summary-card",
+                    "summary_type": "covers",
+                    "areas_options": {}
+                  },
+                  {
+                    "type": "custom:oriel-summary-card",
+                    "summary_type": "security",
+                    "areas_options": {}
+                  }
+                ]
+              },
+              {
+                "type": "horizontal-stack",
+                "cards": [
+                  {
+                    "type": "custom:oriel-summary-card",
+                    "summary_type": "lights",
+                    "areas_options": {}
+                  },
+                  {
+                    "type": "custom:oriel-summary-card",
+                    "summary_type": "climate",
+                    "areas_options": {}
+                  }
+                ]
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/overview",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "Overview#0",
+            "row_span": 5
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading_style": "title",
+                "heading": "Ground floor",
+                "icon": "mdi:home-floor-0"
+              },
+              {
+                "type": "area",
+                "area": "kitchen",
+                "display_type": "compact",
+                "features": [
+                  {
+                    "type": "area-controls",
+                    "controls": [
+                      "light"
+                    ]
+                  }
+                ],
+                "features_position": "inline",
+                "navigation_path": "kitchen",
+                "vertical": false,
+                "grid_options": {
+                  "columns": "full"
+                }
+              },
+              {
+                "type": "area",
+                "area": "living",
+                "display_type": "compact",
+                "features": [
+                  {
+                    "type": "area-controls",
+                    "controls": [
+                      "light",
+                      "cover-shutter"
+                    ]
+                  }
+                ],
+                "features_position": "inline",
+                "navigation_path": "living",
+                "vertical": false,
+                "grid_options": {
+                  "columns": "full"
+                }
+              }
+            ],
+            "oriel_section_key": "Ground floor#0",
+            "row_span": 3
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading_style": "title",
+                "heading": "Upper floor",
+                "icon": "mdi:home-floor-1"
+              },
+              {
+                "type": "area",
+                "area": "bath",
+                "display_type": "compact",
+                "features": [
+                  {
+                    "type": "area-controls",
+                    "controls": [
+                      "cover-shade"
+                    ]
+                  }
+                ],
+                "features_position": "inline",
+                "navigation_path": "bath",
+                "vertical": false,
+                "grid_options": {
+                  "columns": "full"
+                }
+              },
+              {
+                "type": "area",
+                "area": "bedroom",
+                "display_type": "compact",
+                "features": [
+                  {
+                    "type": "area-controls",
+                    "controls": [
+                      "light",
+                      "fan",
+                      "cover-window"
+                    ]
+                  }
+                ],
+                "features_position": "inline",
+                "navigation_path": "bedroom",
+                "vertical": false,
+                "grid_options": {
+                  "columns": "full"
+                }
+              }
+            ],
+            "oriel_section_key": "Upper floor#0",
+            "row_span": 3
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading_style": "title",
+                "heading": "Other Areas",
+                "icon": "mdi:home-outline"
+              },
+              {
+                "type": "custom:oriel-lazy-card",
+                "card": {
+                  "type": "area",
+                  "area": "garden",
+                  "display_type": "compact",
+                  "features": [],
+                  "features_position": "inline",
+                  "navigation_path": "garden",
+                  "vertical": false,
+                  "grid_options": {
+                    "columns": "full"
+                  }
+                }
+              }
+            ],
+            "oriel_section_key": "Other Areas#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Weather",
+                "heading_style": "title",
+                "icon": "mdi:weather-partly-cloudy"
+              },
+              {
+                "type": "custom:oriel-lazy-card",
+                "card": {
+                  "type": "weather-forecast",
+                  "entity": "weather.home",
+                  "forecast_type": "daily"
+                }
+              }
+            ],
+            "oriel_section_key": "Weather#0",
+            "row_span": 5
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Energy",
+                "heading_style": "title",
+                "icon": "mdi:lightning-bolt"
+              },
+              {
+                "type": "custom:oriel-lazy-card",
+                "card": {
+                  "type": "energy-distribution",
+                  "link_dashboard": true
+                }
+              }
+            ],
+            "oriel_section_key": "Energy#0",
+            "row_span": 7
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Routines",
+                "heading_style": "title",
+                "icon": "mdi:script-text-play"
+              },
+              {
+                "type": "custom:oriel-routines-card",
+                "max": 8,
+                "grid_options": {
+                  "columns": "full",
+                  "rows": "auto"
+                }
+              }
+            ],
+            "oriel_section_key": "Routines#0",
+            "row_span": 5
+          }
+        ]
+      },
+      {
+        "title": "Lights",
+        "path": "lights",
+        "icon": "mdi:lamps",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-lights-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "group_type": "on",
+                "group_by_floors": false,
+                "nested_groups": false,
+                "default_expanded": true,
+                "sort_by": "last_changed"
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/lights",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "custom:oriel-lights-group-card#0",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-lights-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "group_type": "off",
+                "group_by_floors": false,
+                "nested_groups": false,
+                "default_expanded": true,
+                "sort_by": "last_changed"
+              }
+            ],
+            "oriel_section_key": "custom:oriel-lights-group-card#1",
+            "row_span": 4
+          }
+        ]
+      },
+      {
+        "title": "Blinds & Covers",
+        "path": "covers",
+        "icon": "mdi:blinds-horizontal",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "blind",
+                  "curtain",
+                  "shade",
+                  "shutter"
+                ],
+                "group_type": "open",
+                "show_partially_open": true,
+                "group_by_floors": false
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/covers",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#0",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "blind",
+                  "curtain",
+                  "shade",
+                  "shutter"
+                ],
+                "group_type": "partially_open",
+                "show_partially_open": true,
+                "group_by_floors": false
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#1",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "blind",
+                  "curtain",
+                  "shade",
+                  "shutter"
+                ],
+                "group_type": "closed",
+                "show_partially_open": true,
+                "group_by_floors": false
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#2",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "awning"
+                ],
+                "heading_open": "Extended Awnings",
+                "heading_closed": "Retracted Awnings",
+                "heading_partial": "Partially Extended Awnings",
+                "batch_open_text": "Extend all",
+                "batch_close_text": "Retract all",
+                "icon_open": "mdi:storefront-outline",
+                "icon_closed": "mdi:storefront",
+                "icon_partial": "mdi:storefront-outline",
+                "group_type": "open",
+                "show_partially_open": true
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#3",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "awning"
+                ],
+                "heading_open": "Extended Awnings",
+                "heading_closed": "Retracted Awnings",
+                "heading_partial": "Partially Extended Awnings",
+                "batch_open_text": "Extend all",
+                "batch_close_text": "Retract all",
+                "icon_open": "mdi:storefront-outline",
+                "icon_closed": "mdi:storefront",
+                "icon_partial": "mdi:storefront-outline",
+                "group_type": "partially_open",
+                "show_partially_open": true
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#4",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "awning"
+                ],
+                "heading_open": "Extended Awnings",
+                "heading_closed": "Retracted Awnings",
+                "heading_partial": "Partially Extended Awnings",
+                "batch_open_text": "Extend all",
+                "batch_close_text": "Retract all",
+                "icon_open": "mdi:storefront-outline",
+                "icon_closed": "mdi:storefront",
+                "icon_partial": "mdi:storefront-outline",
+                "group_type": "closed",
+                "show_partially_open": true
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#5",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "window"
+                ],
+                "heading_open": "Open Windows",
+                "heading_closed": "Closed Windows",
+                "heading_partial": "Partially Open Windows",
+                "batch_open_text": "Open all",
+                "batch_close_text": "Close all",
+                "group_type": "open",
+                "show_partially_open": true
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#6",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "window"
+                ],
+                "heading_open": "Open Windows",
+                "heading_closed": "Closed Windows",
+                "heading_partial": "Partially Open Windows",
+                "batch_open_text": "Open all",
+                "batch_close_text": "Close all",
+                "group_type": "partially_open",
+                "show_partially_open": true
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#7",
+            "row_span": 4
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-covers-group-card",
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                },
+                "device_classes": [
+                  "window"
+                ],
+                "heading_open": "Open Windows",
+                "heading_closed": "Closed Windows",
+                "heading_partial": "Partially Open Windows",
+                "batch_open_text": "Open all",
+                "batch_close_text": "Close all",
+                "group_type": "closed",
+                "show_partially_open": true
+              }
+            ],
+            "oriel_section_key": "custom:oriel-covers-group-card#8",
+            "row_span": 4
+          }
+        ]
+      },
+      {
+        "title": "Security",
+        "path": "security",
+        "icon": "mdi:security",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Activity",
+                "heading_style": "title"
+              },
+              {
+                "type": "logbook",
+                "target": {
+                  "entity_id": [
+                    "lock.front_door",
+                    "cover.bedroom_window",
+                    "binary_sensor.kitchen_door",
+                    "person.alex",
+                    "person.sam"
+                  ]
+                },
+                "hours_to_show": 24,
+                "grid_options": {
+                  "columns": 12
+                }
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/security",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "Activity#0",
+            "row_span": 7
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Locks - Locked",
+                "heading_style": "subtitle",
+                "icon": "mdi:lock"
+              },
+              {
+                "type": "tile",
+                "entity": "lock.front_door",
+                "features": [
+                  {
+                    "type": "lock-commands"
+                  }
+                ],
+                "features_position": "inline",
+                "state_content": "last_changed"
+              }
+            ],
+            "oriel_section_key": "Locks - Locked#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Motorized Windows - Closed",
+                "heading_style": "subtitle",
+                "icon": "mdi:window-closed-variant"
+              },
+              {
+                "type": "tile",
+                "entity": "cover.bedroom_window",
+                "features": [
+                  {
+                    "type": "cover-open-close"
+                  }
+                ],
+                "features_position": "inline",
+                "state_content": "last_changed"
+              }
+            ],
+            "oriel_section_key": "Motorized Windows - Closed#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Door & Window Sensors - Closed",
+                "heading_style": "subtitle",
+                "icon": "mdi:window-closed"
+              },
+              {
+                "type": "tile",
+                "entity": "binary_sensor.kitchen_door",
+                "state_content": "last_changed"
+              }
+            ],
+            "oriel_section_key": "Door & Window Sensors - Closed#0",
+            "row_span": 2
+          }
+        ]
+      },
+      {
+        "title": "Batteries",
+        "path": "batteries",
+        "icon": "mdi:battery-alert",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "🔴 Critical (< 20%) - 1 battery",
+                "heading_style": "title"
+              },
+              {
+                "type": "tile",
+                "entity": "sensor.bed_sensor_battery",
+                "vertical": false,
+                "state_content": [
+                  "state",
+                  "last_changed"
+                ],
+                "color": "red"
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/batteries",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "🔴 Critical (< 20%) - 1 battery#0",
+            "row_span": 2
+          }
+        ]
+      },
+      {
+        "title": "Climate",
+        "path": "climate",
+        "icon": "mdi:thermostat",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Heating (1)",
+                "heading_style": "title",
+                "icon": "mdi:fire"
+              },
+              {
+                "type": "tile",
+                "entity": "climate.living",
+                "vertical": false,
+                "features": [
+                  {
+                    "type": "climate-hvac-modes"
+                  }
+                ],
+                "features_position": "inline",
+                "state_content": [
+                  "hvac_action",
+                  "current_temperature"
+                ]
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/climate",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "Heating (1)#0",
+            "row_span": 2
+          }
+        ]
+      },
+      {
+        "title": "Cameras",
+        "path": "cameras",
+        "icon": "mdi:cctv",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Garden",
+                "heading_style": "title",
+                "icon": "mdi:cctv"
+              },
+              {
+                "type": "picture-entity",
+                "entity": "camera.garden",
+                "camera_image": "camera.garden",
+                "camera_view": "auto",
+                "name": "Garden camera",
+                "show_name": true,
+                "show_state": false
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/cameras",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "Garden#0",
+            "row_span": 4
+          }
+        ]
+      },
+      {
+        "title": "Humidity",
+        "path": "humidity",
+        "icon": "mdi:water-percent",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "🔵 Humid (> 60%) - 1 sensor",
+                "heading_style": "title"
+              },
+              {
+                "type": "tile",
+                "entity": "sensor.bath_humidity",
+                "vertical": false,
+                "state_content": [
+                  "state"
+                ],
+                "color": "blue"
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/humidity",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "🔵 Humid (> 60%) - 1 sensor#0",
+            "row_span": 2
+          }
+        ]
+      },
+      {
+        "title": "Maintenance",
+        "path": "maintenance",
+        "icon": "mdi:wrench-clock",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "repairs",
+                "hide_empty": true,
+                "grid_options": {
+                  "columns": "full"
+                }
+              },
+              {
+                "type": "updates",
+                "hide_empty": true,
+                "grid_options": {
+                  "columns": "full"
+                }
+              },
+              {
+                "type": "discovered-devices",
+                "hide_empty": true,
+                "grid_options": {
+                  "columns": "full"
+                }
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/maintenance",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "repairs#0",
+            "row_span": 9
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Pending Updates (2)",
+                "heading_style": "title",
+                "icon": "mdi:update"
+              },
+              {
+                "type": "tile",
+                "entity": "update.core",
+                "vertical": false,
+                "state_content": [
+                  "state",
+                  "installed_version"
+                ],
+                "color": "orange"
+              },
+              {
+                "type": "tile",
+                "entity": "update.shelly_firmware",
+                "vertical": false,
+                "state_content": [
+                  "state",
+                  "installed_version"
+                ],
+                "color": "orange"
+              }
+            ],
+            "oriel_section_key": "Pending Updates (2)#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Critical Batteries (1)",
+                "heading_style": "title",
+                "icon": "mdi:battery-alert",
+                "tap_action": {
+                  "action": "navigate",
+                  "navigation_path": "batteries"
+                }
+              },
+              {
+                "type": "tile",
+                "entity": "sensor.bed_sensor_battery",
+                "vertical": false,
+                "state_content": [
+                  "state",
+                  "last_changed"
+                ],
+                "color": "red"
+              }
+            ],
+            "oriel_section_key": "Critical Batteries (1)#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Activity",
+                "heading_style": "title",
+                "icon": "mdi:history"
+              },
+              {
+                "type": "logbook",
+                "target": {
+                  "entity_id": [
+                    "update.core",
+                    "update.shelly_firmware",
+                    "sensor.bed_sensor_battery"
+                  ]
+                },
+                "hours_to_show": 24,
+                "grid_options": {
+                  "columns": 12
+                }
+              }
+            ],
+            "oriel_section_key": "Activity#0",
+            "row_span": 7
+          }
+        ]
+      },
+      {
+        "title": "Bathroom",
+        "path": "bath",
+        "icon": "mdi:floor-plan",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "header": {
+          "badges_position": "bottom"
+        },
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Blinds & Covers",
+                "heading_style": "title",
+                "icon": "mdi:window-shutter"
+              },
+              {
+                "type": "tile",
+                "entity": "cover.bath_blind",
+                "name": "Bath blind",
+                "features": [
+                  {
+                    "type": "cover-open-close"
+                  }
+                ],
+                "vertical": false,
+                "features_position": "inline",
+                "state_content": [
+                  "state",
+                  "current_position"
+                ],
+                "icon": "mdi:roller-shade",
+                "tap_action": {
+                  "action": "toggle"
+                }
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/room:bath",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "Blinds & Covers#0",
+            "row_span": 2
+          }
+        ],
+        "badges": []
+      },
+      {
+        "title": "Bedroom",
+        "path": "bedroom",
+        "icon": "mdi:floor-plan",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "header": {
+          "badges_position": "bottom"
+        },
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-lights-group-card",
+                "entities": [
+                  "light.bedside"
+                ],
+                "group_type": "all",
+                "heading_label": "Lighting",
+                "heading_icon": "mdi:lightbulb",
+                "area": {
+                  "area_id": "bedroom",
+                  "name": "Bedroom",
+                  "floor_id": "upper"
+                },
+                "default_expanded": true,
+                "nested_groups": false,
+                "sort_by": "last_changed"
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/room:bedroom",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "custom:oriel-lights-group-card#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Windows, Doors & Gates",
+                "heading_style": "title",
+                "icon": "mdi:window-open-variant"
+              },
+              {
+                "type": "tile",
+                "entity": "cover.bedroom_window",
+                "name": "window",
+                "features": [
+                  {
+                    "type": "cover-open-close"
+                  }
+                ],
+                "vertical": false,
+                "features_position": "inline",
+                "state_content": [
+                  "state",
+                  "current_position"
+                ],
+                "icon": "mdi:window-closed",
+                "tap_action": {
+                  "action": "toggle"
+                }
+              }
+            ],
+            "oriel_section_key": "Windows, Doors & Gates#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Miscellaneous",
+                "heading_style": "title",
+                "icon": "mdi:dots-horizontal"
+              },
+              {
+                "type": "tile",
+                "entity": "fan.bedroom",
+                "name": "fan",
+                "vertical": false,
+                "state_content": "last_changed",
+                "tap_action": {
+                  "action": "more-info"
+                }
+              }
+            ],
+            "oriel_section_key": "Miscellaneous#0",
+            "row_span": 2
+          }
+        ],
+        "badges": [
+          {
+            "type": "entity",
+            "entity": "sensor.bed_sensor_battery",
+            "color": "red",
+            "tap_action": {
+              "action": "more-info"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Garden",
+        "path": "garden",
+        "icon": "mdi:floor-plan",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "header": {
+          "badges_position": "bottom"
+        },
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Cameras",
+                "heading_style": "title",
+                "icon": "mdi:cctv"
+              },
+              {
+                "type": "custom:oriel-camera-card",
+                "entity": "camera.garden",
+                "name": "camera"
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/room:garden",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "Cameras#0",
+            "row_span": 5
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Miscellaneous",
+                "heading_style": "title",
+                "icon": "mdi:dots-horizontal"
+              },
+              {
+                "type": "tile",
+                "entity": "lawn_mower.garden",
+                "name": "Mower",
+                "features": [
+                  {
+                    "type": "lawn-mower-commands"
+                  }
+                ],
+                "features_position": "inline",
+                "vertical": false,
+                "state_content": "last_changed",
+                "tap_action": {
+                  "action": "more-info"
+                }
+              }
+            ],
+            "oriel_section_key": "Miscellaneous#0",
+            "row_span": 2
+          }
+        ],
+        "badges": []
+      },
+      {
+        "title": "Kitchen",
+        "path": "kitchen",
+        "icon": "mdi:floor-plan",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "header": {
+          "badges_position": "bottom"
+        },
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-lights-group-card",
+                "entities": [
+                  "light.ceiling"
+                ],
+                "group_type": "all",
+                "heading_label": "Lighting",
+                "heading_icon": "mdi:lightbulb",
+                "area": {
+                  "area_id": "kitchen",
+                  "name": "Kitchen",
+                  "floor_id": "ground"
+                },
+                "default_expanded": true,
+                "nested_groups": false,
+                "sort_by": "last_changed"
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/room:kitchen",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "custom:oriel-lights-group-card#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Miscellaneous",
+                "heading_style": "title",
+                "icon": "mdi:dots-horizontal"
+              },
+              {
+                "type": "tile",
+                "entity": "switch.coffee",
+                "name": "Coffee",
+                "vertical": false,
+                "state_content": "last_changed",
+                "tap_action": {
+                  "action": "navigate",
+                  "navigation_path": "/kitchen"
+                }
+              }
+            ],
+            "oriel_section_key": "Miscellaneous#0",
+            "row_span": 2
+          }
+        ],
+        "badges": [
+          {
+            "type": "entity",
+            "entity": "binary_sensor.kitchen_door",
+            "color": "teal",
+            "tap_action": {
+              "action": "more-info"
+            },
+            "show_name": true
+          }
+        ]
+      },
+      {
+        "title": "Living room",
+        "path": "living",
+        "icon": "mdi:sofa",
+        "subview": false,
+        "type": "sections",
+        "dense_section_placement": true,
+        "header": {
+          "badges_position": "bottom"
+        },
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "custom:oriel-lights-group-card",
+                "entities": [
+                  "light.floor_lamp",
+                  "light.disabled_lamp"
+                ],
+                "group_type": "all",
+                "heading_label": "Lighting",
+                "heading_icon": "mdi:lightbulb",
+                "area": {
+                  "area_id": "living",
+                  "name": "Living room",
+                  "floor_id": "ground",
+                  "icon": "mdi:sofa"
+                },
+                "default_expanded": true,
+                "nested_groups": false,
+                "sort_by": "last_changed"
+              },
+              {
+                "type": "custom:oriel-section-metrics",
+                "store_key": "oriel:section-heights:v1:default/room:living",
+                "grid_options": {
+                  "columns": "full",
+                  "rows": 0
+                }
+              }
+            ],
+            "oriel_section_key": "custom:oriel-lights-group-card#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Climate",
+                "heading_style": "title",
+                "icon": "mdi:thermostat"
+              },
+              {
+                "type": "tile",
+                "entity": "climate.living",
+                "name": "Living thermostat",
+                "features": [
+                  {
+                    "type": "climate-hvac-modes"
+                  }
+                ],
+                "features_position": "inline",
+                "vertical": false,
+                "state_content": [
+                  "hvac_action",
+                  "current_temperature"
+                ],
+                "tap_action": {
+                  "action": "more-info"
+                }
+              }
+            ],
+            "oriel_section_key": "Climate#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Blinds & Covers",
+                "heading_style": "title",
+                "icon": "mdi:window-shutter"
+              },
+              {
+                "type": "tile",
+                "entity": "cover.living_shutter",
+                "name": "Living shutter",
+                "features": [
+                  {
+                    "type": "cover-open-close"
+                  }
+                ],
+                "vertical": false,
+                "features_position": "inline",
+                "state_content": [
+                  "state",
+                  "current_position"
+                ],
+                "icon": "mdi:window-shutter-open",
+                "tap_action": {
+                  "action": "toggle"
+                }
+              }
+            ],
+            "oriel_section_key": "Blinds & Covers#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Media",
+                "heading_style": "title",
+                "icon": "mdi:speaker"
+              },
+              {
+                "type": "tile",
+                "entity": "media_player.living_tv",
+                "name": "Living TV",
+                "vertical": false,
+                "state_content": [
+                  "media_title",
+                  "media_artist"
+                ],
+                "tap_action": {
+                  "action": "more-info"
+                }
+              }
+            ],
+            "oriel_section_key": "Media#0",
+            "row_span": 2
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "heading",
+                "heading": "Miscellaneous",
+                "heading_style": "title",
+                "icon": "mdi:dots-horizontal"
+              },
+              {
+                "type": "tile",
+                "entity": "vacuum.robot",
+                "name": "Robot",
+                "features": [
+                  {
+                    "type": "vacuum-commands"
+                  }
+                ],
+                "features_position": "inline",
+                "vertical": false,
+                "state_content": "last_changed",
+                "tap_action": {
+                  "action": "more-info"
+                }
+              }
+            ],
+            "oriel_section_key": "Miscellaneous#0",
+            "row_span": 2
+          }
+        ],
+        "badges": [
+          {
+            "type": "entity",
+            "entity": "binary_sensor.hall_motion",
+            "color": "yellow",
+            "tap_action": {
+              "action": "more-info"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "overview": {
+    "title": "Overview",
+    "path": "home",
+    "icon": "mdi:home",
+    "type": "sections",
+    "max_columns": 3,
+    "dense_section_placement": true,
+    "badges": [
+      {
+        "type": "entity",
+        "entity": "person.alex",
+        "name": "Alex",
+        "show_entity_picture": true,
+        "show_state": true,
+        "state_content": "state",
+        "show_name": true,
+        "show_icon": true,
+        "tap_action": {
+          "action": "more-info"
+        }
+      },
+      {
+        "type": "entity",
+        "entity": "person.sam",
+        "name": "Sam",
+        "show_entity_picture": true,
+        "show_state": true,
+        "state_content": "state",
+        "show_name": true,
+        "show_icon": true,
+        "tap_action": {
+          "action": "more-info"
+        }
+      }
+    ],
+    "header": {
+      "layout": "center",
+      "badges_position": "bottom",
+      "badges_wrap": "wrap"
+    },
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Overview",
+            "heading_style": "title",
+            "icon": "mdi:overscan"
+          },
+          {
+            "type": "clock",
+            "clock_size": "small",
+            "show_seconds": false,
+            "grid_options": {
+              "columns": "full"
+            }
+          },
+          {
+            "type": "markdown",
+            "content": "### 🔍 Search anything\n\nPress **Cmd+E** (Mac) or **Ctrl+E** (Win/Linux) anywhere in Home Assistant to open the global quick-bar search. Find entities, run services, open settings — it's the fastest way around HA.",
+            "grid_options": {
+              "columns": "full"
+            }
+          },
+          {
+            "type": "heading",
+            "heading": "Summaries"
+          },
+          {
+            "type": "horizontal-stack",
+            "cards": [
+              {
+                "type": "custom:oriel-summary-card",
+                "summary_type": "batteries",
+                "areas_options": {}
+              },
+              {
+                "type": "custom:oriel-summary-card",
+                "summary_type": "covers",
+                "areas_options": {}
+              },
+              {
+                "type": "custom:oriel-summary-card",
+                "summary_type": "security",
+                "areas_options": {}
+              }
+            ]
+          },
+          {
+            "type": "horizontal-stack",
+            "cards": [
+              {
+                "type": "custom:oriel-summary-card",
+                "summary_type": "lights",
+                "areas_options": {}
+              },
+              {
+                "type": "custom:oriel-summary-card",
+                "summary_type": "climate",
+                "areas_options": {}
+              }
+            ]
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/overview",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "Overview#0",
+        "row_span": 5
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading_style": "title",
+            "heading": "Ground floor",
+            "icon": "mdi:home-floor-0"
+          },
+          {
+            "type": "area",
+            "area": "kitchen",
+            "display_type": "compact",
+            "features": [
+              {
+                "type": "area-controls",
+                "controls": [
+                  "light"
+                ]
+              }
+            ],
+            "features_position": "inline",
+            "navigation_path": "kitchen",
+            "vertical": false,
+            "grid_options": {
+              "columns": "full"
+            }
+          },
+          {
+            "type": "area",
+            "area": "living",
+            "display_type": "compact",
+            "features": [
+              {
+                "type": "area-controls",
+                "controls": [
+                  "light",
+                  "cover-shutter"
+                ]
+              }
+            ],
+            "features_position": "inline",
+            "navigation_path": "living",
+            "vertical": false,
+            "grid_options": {
+              "columns": "full"
+            }
+          }
+        ],
+        "oriel_section_key": "Ground floor#0",
+        "row_span": 3
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading_style": "title",
+            "heading": "Upper floor",
+            "icon": "mdi:home-floor-1"
+          },
+          {
+            "type": "area",
+            "area": "bath",
+            "display_type": "compact",
+            "features": [
+              {
+                "type": "area-controls",
+                "controls": [
+                  "cover-shade"
+                ]
+              }
+            ],
+            "features_position": "inline",
+            "navigation_path": "bath",
+            "vertical": false,
+            "grid_options": {
+              "columns": "full"
+            }
+          },
+          {
+            "type": "area",
+            "area": "bedroom",
+            "display_type": "compact",
+            "features": [
+              {
+                "type": "area-controls",
+                "controls": [
+                  "light",
+                  "fan",
+                  "cover-window"
+                ]
+              }
+            ],
+            "features_position": "inline",
+            "navigation_path": "bedroom",
+            "vertical": false,
+            "grid_options": {
+              "columns": "full"
+            }
+          }
+        ],
+        "oriel_section_key": "Upper floor#0",
+        "row_span": 3
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading_style": "title",
+            "heading": "Other Areas",
+            "icon": "mdi:home-outline"
+          },
+          {
+            "type": "custom:oriel-lazy-card",
+            "card": {
+              "type": "area",
+              "area": "garden",
+              "display_type": "compact",
+              "features": [],
+              "features_position": "inline",
+              "navigation_path": "garden",
+              "vertical": false,
+              "grid_options": {
+                "columns": "full"
+              }
+            }
+          }
+        ],
+        "oriel_section_key": "Other Areas#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Weather",
+            "heading_style": "title",
+            "icon": "mdi:weather-partly-cloudy"
+          },
+          {
+            "type": "custom:oriel-lazy-card",
+            "card": {
+              "type": "weather-forecast",
+              "entity": "weather.home",
+              "forecast_type": "daily"
+            }
+          }
+        ],
+        "oriel_section_key": "Weather#0",
+        "row_span": 5
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Energy",
+            "heading_style": "title",
+            "icon": "mdi:lightning-bolt"
+          },
+          {
+            "type": "custom:oriel-lazy-card",
+            "card": {
+              "type": "energy-distribution",
+              "link_dashboard": true
+            }
+          }
+        ],
+        "oriel_section_key": "Energy#0",
+        "row_span": 7
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Routines",
+            "heading_style": "title",
+            "icon": "mdi:script-text-play"
+          },
+          {
+            "type": "custom:oriel-routines-card",
+            "max": 8,
+            "grid_options": {
+              "columns": "full",
+              "rows": "auto"
+            }
+          }
+        ],
+        "oriel_section_key": "Routines#0",
+        "row_span": 5
+      }
+    ]
+  },
+  "room_living": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "header": {
+      "badges_position": "bottom"
+    },
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-lights-group-card",
+            "entities": [
+              "light.floor_lamp",
+              "light.disabled_lamp"
+            ],
+            "group_type": "all",
+            "heading_label": "Lighting",
+            "heading_icon": "mdi:lightbulb",
+            "area": {
+              "area_id": "living",
+              "name": "Living room",
+              "floor_id": "ground",
+              "icon": "mdi:sofa"
+            },
+            "default_expanded": true,
+            "nested_groups": false,
+            "sort_by": "last_changed"
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/room:living",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "custom:oriel-lights-group-card#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Climate",
+            "heading_style": "title",
+            "icon": "mdi:thermostat"
+          },
+          {
+            "type": "tile",
+            "entity": "climate.living",
+            "name": "Living thermostat",
+            "features": [
+              {
+                "type": "climate-hvac-modes"
+              }
+            ],
+            "features_position": "inline",
+            "vertical": false,
+            "state_content": [
+              "hvac_action",
+              "current_temperature"
+            ],
+            "tap_action": {
+              "action": "more-info"
+            }
+          }
+        ],
+        "oriel_section_key": "Climate#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Blinds & Covers",
+            "heading_style": "title",
+            "icon": "mdi:window-shutter"
+          },
+          {
+            "type": "tile",
+            "entity": "cover.living_shutter",
+            "name": "Living shutter",
+            "features": [
+              {
+                "type": "cover-open-close"
+              }
+            ],
+            "vertical": false,
+            "features_position": "inline",
+            "state_content": [
+              "state",
+              "current_position"
+            ],
+            "icon": "mdi:window-shutter-open",
+            "tap_action": {
+              "action": "toggle"
+            }
+          }
+        ],
+        "oriel_section_key": "Blinds & Covers#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Media",
+            "heading_style": "title",
+            "icon": "mdi:speaker"
+          },
+          {
+            "type": "tile",
+            "entity": "media_player.living_tv",
+            "name": "Living TV",
+            "vertical": false,
+            "state_content": [
+              "media_title",
+              "media_artist"
+            ],
+            "tap_action": {
+              "action": "more-info"
+            }
+          }
+        ],
+        "oriel_section_key": "Media#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Miscellaneous",
+            "heading_style": "title",
+            "icon": "mdi:dots-horizontal"
+          },
+          {
+            "type": "tile",
+            "entity": "vacuum.robot",
+            "name": "Robot",
+            "features": [
+              {
+                "type": "vacuum-commands"
+              }
+            ],
+            "features_position": "inline",
+            "vertical": false,
+            "state_content": "last_changed",
+            "tap_action": {
+              "action": "more-info"
+            }
+          }
+        ],
+        "oriel_section_key": "Miscellaneous#0",
+        "row_span": 2
+      }
+    ],
+    "badges": [
+      {
+        "type": "entity",
+        "entity": "binary_sensor.hall_motion",
+        "color": "yellow",
+        "tap_action": {
+          "action": "more-info"
+        }
+      }
+    ]
+  },
+  "room_garden": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "header": {
+      "badges_position": "bottom"
+    },
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Cameras",
+            "heading_style": "title",
+            "icon": "mdi:cctv"
+          },
+          {
+            "type": "custom:oriel-camera-card",
+            "entity": "camera.garden",
+            "name": "camera"
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/room:garden",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "Cameras#0",
+        "row_span": 5
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Miscellaneous",
+            "heading_style": "title",
+            "icon": "mdi:dots-horizontal"
+          },
+          {
+            "type": "tile",
+            "entity": "lawn_mower.garden",
+            "name": "Mower",
+            "features": [
+              {
+                "type": "lawn-mower-commands"
+              }
+            ],
+            "features_position": "inline",
+            "vertical": false,
+            "state_content": "last_changed",
+            "tap_action": {
+              "action": "more-info"
+            }
+          }
+        ],
+        "oriel_section_key": "Miscellaneous#0",
+        "row_span": 2
+      }
+    ],
+    "badges": []
+  },
+  "lights": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-lights-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "group_type": "on",
+            "group_by_floors": false,
+            "nested_groups": false,
+            "default_expanded": true,
+            "sort_by": "last_changed"
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/lights",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "custom:oriel-lights-group-card#0",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-lights-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "group_type": "off",
+            "group_by_floors": false,
+            "nested_groups": false,
+            "default_expanded": true,
+            "sort_by": "last_changed"
+          }
+        ],
+        "oriel_section_key": "custom:oriel-lights-group-card#1",
+        "row_span": 4
+      }
+    ]
+  },
+  "covers": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "blind",
+              "curtain",
+              "shade",
+              "shutter"
+            ],
+            "group_type": "open",
+            "show_partially_open": true,
+            "group_by_floors": false
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/covers",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#0",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "blind",
+              "curtain",
+              "shade",
+              "shutter"
+            ],
+            "group_type": "partially_open",
+            "show_partially_open": true,
+            "group_by_floors": false
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#1",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "blind",
+              "curtain",
+              "shade",
+              "shutter"
+            ],
+            "group_type": "closed",
+            "show_partially_open": true,
+            "group_by_floors": false
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#2",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "awning"
+            ],
+            "heading_open": "Extended Awnings",
+            "heading_closed": "Retracted Awnings",
+            "heading_partial": "Partially Extended Awnings",
+            "batch_open_text": "Extend all",
+            "batch_close_text": "Retract all",
+            "icon_open": "mdi:storefront-outline",
+            "icon_closed": "mdi:storefront",
+            "icon_partial": "mdi:storefront-outline",
+            "group_type": "open",
+            "show_partially_open": true
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#3",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "awning"
+            ],
+            "heading_open": "Extended Awnings",
+            "heading_closed": "Retracted Awnings",
+            "heading_partial": "Partially Extended Awnings",
+            "batch_open_text": "Extend all",
+            "batch_close_text": "Retract all",
+            "icon_open": "mdi:storefront-outline",
+            "icon_closed": "mdi:storefront",
+            "icon_partial": "mdi:storefront-outline",
+            "group_type": "partially_open",
+            "show_partially_open": true
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#4",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "awning"
+            ],
+            "heading_open": "Extended Awnings",
+            "heading_closed": "Retracted Awnings",
+            "heading_partial": "Partially Extended Awnings",
+            "batch_open_text": "Extend all",
+            "batch_close_text": "Retract all",
+            "icon_open": "mdi:storefront-outline",
+            "icon_closed": "mdi:storefront",
+            "icon_partial": "mdi:storefront-outline",
+            "group_type": "closed",
+            "show_partially_open": true
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#5",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "window"
+            ],
+            "heading_open": "Open Windows",
+            "heading_closed": "Closed Windows",
+            "heading_partial": "Partially Open Windows",
+            "batch_open_text": "Open all",
+            "batch_close_text": "Close all",
+            "group_type": "open",
+            "show_partially_open": true
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#6",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "window"
+            ],
+            "heading_open": "Open Windows",
+            "heading_closed": "Closed Windows",
+            "heading_partial": "Partially Open Windows",
+            "batch_open_text": "Open all",
+            "batch_close_text": "Close all",
+            "group_type": "partially_open",
+            "show_partially_open": true
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#7",
+        "row_span": 4
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "custom:oriel-covers-group-card",
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            },
+            "device_classes": [
+              "window"
+            ],
+            "heading_open": "Open Windows",
+            "heading_closed": "Closed Windows",
+            "heading_partial": "Partially Open Windows",
+            "batch_open_text": "Open all",
+            "batch_close_text": "Close all",
+            "group_type": "closed",
+            "show_partially_open": true
+          }
+        ],
+        "oriel_section_key": "custom:oriel-covers-group-card#8",
+        "row_span": 4
+      }
+    ]
+  },
+  "security": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Activity",
+            "heading_style": "title"
+          },
+          {
+            "type": "logbook",
+            "target": {
+              "entity_id": [
+                "lock.front_door",
+                "cover.bedroom_window",
+                "binary_sensor.kitchen_door",
+                "person.alex",
+                "person.sam"
+              ]
+            },
+            "hours_to_show": 24,
+            "grid_options": {
+              "columns": 12
+            }
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/security",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "Activity#0",
+        "row_span": 7
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Locks - Locked",
+            "heading_style": "subtitle",
+            "icon": "mdi:lock"
+          },
+          {
+            "type": "tile",
+            "entity": "lock.front_door",
+            "features": [
+              {
+                "type": "lock-commands"
+              }
+            ],
+            "features_position": "inline",
+            "state_content": "last_changed"
+          }
+        ],
+        "oriel_section_key": "Locks - Locked#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Motorized Windows - Closed",
+            "heading_style": "subtitle",
+            "icon": "mdi:window-closed-variant"
+          },
+          {
+            "type": "tile",
+            "entity": "cover.bedroom_window",
+            "features": [
+              {
+                "type": "cover-open-close"
+              }
+            ],
+            "features_position": "inline",
+            "state_content": "last_changed"
+          }
+        ],
+        "oriel_section_key": "Motorized Windows - Closed#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Door & Window Sensors - Closed",
+            "heading_style": "subtitle",
+            "icon": "mdi:window-closed"
+          },
+          {
+            "type": "tile",
+            "entity": "binary_sensor.kitchen_door",
+            "state_content": "last_changed"
+          }
+        ],
+        "oriel_section_key": "Door & Window Sensors - Closed#0",
+        "row_span": 2
+      }
+    ]
+  },
+  "batteries": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "🔴 Critical (< 20%) - 1 battery",
+            "heading_style": "title"
+          },
+          {
+            "type": "tile",
+            "entity": "sensor.bed_sensor_battery",
+            "vertical": false,
+            "state_content": [
+              "state",
+              "last_changed"
+            ],
+            "color": "red"
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/batteries",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "🔴 Critical (< 20%) - 1 battery#0",
+        "row_span": 2
+      }
+    ]
+  },
+  "climate": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Heating (1)",
+            "heading_style": "title",
+            "icon": "mdi:fire"
+          },
+          {
+            "type": "tile",
+            "entity": "climate.living",
+            "vertical": false,
+            "features": [
+              {
+                "type": "climate-hvac-modes"
+              }
+            ],
+            "features_position": "inline",
+            "state_content": [
+              "hvac_action",
+              "current_temperature"
+            ]
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/climate",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "Heating (1)#0",
+        "row_span": 2
+      }
+    ]
+  },
+  "camera": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Garden",
+            "heading_style": "title",
+            "icon": "mdi:cctv"
+          },
+          {
+            "type": "picture-entity",
+            "entity": "camera.garden",
+            "camera_image": "camera.garden",
+            "camera_view": "auto",
+            "name": "Garden camera",
+            "show_name": true,
+            "show_state": false
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/cameras",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "Garden#0",
+        "row_span": 4
+      }
+    ]
+  },
+  "humidity": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "🔵 Humid (> 60%) - 1 sensor",
+            "heading_style": "title"
+          },
+          {
+            "type": "tile",
+            "entity": "sensor.bath_humidity",
+            "vertical": false,
+            "state_content": [
+              "state"
+            ],
+            "color": "blue"
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/humidity",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "🔵 Humid (> 60%) - 1 sensor#0",
+        "row_span": 2
+      }
+    ]
+  },
+  "maintenance": {
+    "type": "sections",
+    "dense_section_placement": true,
+    "sections": [
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "repairs",
+            "hide_empty": true,
+            "grid_options": {
+              "columns": "full"
+            }
+          },
+          {
+            "type": "updates",
+            "hide_empty": true,
+            "grid_options": {
+              "columns": "full"
+            }
+          },
+          {
+            "type": "discovered-devices",
+            "hide_empty": true,
+            "grid_options": {
+              "columns": "full"
+            }
+          },
+          {
+            "type": "custom:oriel-section-metrics",
+            "store_key": "oriel:section-heights:v1:default/maintenance",
+            "grid_options": {
+              "columns": "full",
+              "rows": 0
+            }
+          }
+        ],
+        "oriel_section_key": "repairs#0",
+        "row_span": 9
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Pending Updates (2)",
+            "heading_style": "title",
+            "icon": "mdi:update"
+          },
+          {
+            "type": "tile",
+            "entity": "update.core",
+            "vertical": false,
+            "state_content": [
+              "state",
+              "installed_version"
+            ],
+            "color": "orange"
+          },
+          {
+            "type": "tile",
+            "entity": "update.shelly_firmware",
+            "vertical": false,
+            "state_content": [
+              "state",
+              "installed_version"
+            ],
+            "color": "orange"
+          }
+        ],
+        "oriel_section_key": "Pending Updates (2)#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Critical Batteries (1)",
+            "heading_style": "title",
+            "icon": "mdi:battery-alert",
+            "tap_action": {
+              "action": "navigate",
+              "navigation_path": "batteries"
+            }
+          },
+          {
+            "type": "tile",
+            "entity": "sensor.bed_sensor_battery",
+            "vertical": false,
+            "state_content": [
+              "state",
+              "last_changed"
+            ],
+            "color": "red"
+          }
+        ],
+        "oriel_section_key": "Critical Batteries (1)#0",
+        "row_span": 2
+      },
+      {
+        "type": "grid",
+        "cards": [
+          {
+            "type": "heading",
+            "heading": "Activity",
+            "heading_style": "title",
+            "icon": "mdi:history"
+          },
+          {
+            "type": "logbook",
+            "target": {
+              "entity_id": [
+                "update.core",
+                "update.shelly_firmware",
+                "sensor.bed_sensor_battery"
+              ]
+            },
+            "hours_to_show": 24,
+            "grid_options": {
+              "columns": 12
+            }
+          }
+        ],
+        "oriel_section_key": "Activity#0",
+        "row_span": 7
+      }
+    ]
+  }
+}
