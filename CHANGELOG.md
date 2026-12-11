@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.38.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.37.0...v4.38.0) (2026-12-11)
+
+
+### Features
+
+* **areas:** area cards can show the area picture ([#261](https://github.com/TheDave94/oriel-dashboard/issues/261)) ([788c87f](https://github.com/TheDave94/oriel-dashboard/commit/788c87f9bcf12bd134363f6a07b7c44a28277513))
+
 ## [4.37.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.36.0...v4.37.0) (2026-12-11)
 
 
