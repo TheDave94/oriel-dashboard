@@ -183,23 +183,36 @@ class OrielEditor extends LitElement {
     this._config = config;
   }
 
-  // -- Dependency check -------------------------------------------------
+  // ------------------------------------------------------------------
+  // Dependency checks
+  // ------------------------------------------------------------------
 
   private _checkSearchCardDependencies(): boolean {
-    const hasSearchCard = customElements.get('search-card') !== undefined;
-    const hasCardTools = customElements.get('card-tools') !== undefined;
-    return hasSearchCard && hasCardTools;
+    return (
+      customElements.get('search-card') !== undefined &&
+      customElements.get('card-tools') !== undefined
+    );
   }
 
-  // -- Entity helpers ---------------------------------------------------
+  // ------------------------------------------------------------------
+  // Entity lookup helpers
+  // ------------------------------------------------------------------
+
+  private _entityDisplayName(entityId: string): string {
+    const stateObj = this._hass?.states[entityId];
+    const friendly = stateObj?.attributes?.friendly_name;
+    if (typeof friendly === 'string' && friendly) return friendly;
+    const local = entityId.split('.')[1] ?? entityId;
+    return local.replace(/_/g, ' ');
+  }
 
   private _getAllEntitiesForSelect(): EntitySelectOption[] {
     if (!this._hass) return [];
-
     const hass = this._hass;
 
-    // Reuse the cached list while the snapshots it was built from are
-    // still current — repeated search keystrokes hit this per render.
+    // Return cached result if the underlying snapshots haven't changed.
+    // HA replaces hass.states / hass.entities objects on updates, so
+    // identity comparison is a cheap invalidation check.
     if (
       this._entitySelectCache &&
       this._entitySelectCacheStatesKey === hass.states &&
@@ -208,113 +221,98 @@ class OrielEditor extends LitElement {
       return this._entitySelectCache;
     }
 
-    const devices = Object.values(hass.devices);
+    // Map device → area for entities that inherit area from their device.
+    const deviceToArea = new Map<string, string>();
+    for (const device of Object.values(hass.devices)) {
+      if (device.area_id) deviceToArea.set(device.id, device.area_id);
+    }
 
-    // Build device-to-area lookup
-    const deviceAreaMap = new Map<string, string>();
-    devices.forEach((device) => {
-      if (device.area_id) {
-        deviceAreaMap.set(device.id, device.area_id);
+    const options: EntitySelectOption[] = Object.keys(hass.states).map((entityId) => {
+      const registryEntry = hass.entities[entityId];
+      let areaId = registryEntry?.area_id ?? null;
+      if (!areaId && registryEntry?.device_id) {
+        areaId = deviceToArea.get(registryEntry.device_id) ?? null;
       }
+      return {
+        entity_id: entityId,
+        name: this._entityDisplayName(entityId),
+        area_id: areaId,
+        device_area_id: areaId,
+      };
     });
+    options.sort((a, b) => a.name.localeCompare(b.name));
 
-    const result = Object.keys(hass.states)
-      .map((entityId) => {
-        const stateObj = hass.states[entityId];
-        const entity = hass.entities[entityId];
-
-        let areaId = entity?.area_id;
-        if (!areaId && entity?.device_id) {
-          areaId = deviceAreaMap.get(entity.device_id) ?? null;
-        }
-
-        return {
-          entity_id: entityId,
-          name: stateObj?.attributes?.friendly_name || (entityId.split('.')[1] ?? entityId).replace(/_/g, ' '),
-          area_id: areaId,
-          device_area_id: areaId,
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    this._entitySelectCache = result;
+    this._entitySelectCache = options;
     this._entitySelectCacheStatesKey = hass.states;
     this._entitySelectCacheEntitiesKey = hass.entities;
-    return result;
+    return options;
+  }
+
+  private _entitiesByDomainPrefix(prefix: string): AlarmEntityOption[] {
+    if (!this._hass) return [];
+    return Object.keys(this._hass.states)
+      .filter((id) => id.startsWith(prefix))
+      .map((entityId) => ({ entity_id: entityId, name: this._entityDisplayName(entityId) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   private _getAlarmEntities(): AlarmEntityOption[] {
-    if (!this._hass) return [];
-    return Object.keys(this._hass.states)
-      .filter((entityId) => entityId.startsWith('alarm_control_panel.'))
-      .map((entityId) => {
-        const stateObj = this._hass!.states[entityId];
-        return {
-          entity_id: entityId,
-          name: stateObj?.attributes?.friendly_name || (entityId.split('.')[1] ?? entityId).replace(/_/g, ' '),
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
+    return this._entitiesByDomainPrefix('alarm_control_panel.');
   }
 
   private _getWeatherEntities(): AlarmEntityOption[] {
-    if (!this._hass) return [];
-    return Object.keys(this._hass.states)
-      .filter((entityId) => entityId.startsWith('weather.'))
-      .map((entityId) => {
-        const stateObj = this._hass!.states[entityId];
-        return {
-          entity_id: entityId,
-          name: stateObj?.attributes?.friendly_name || (entityId.split('.')[1] ?? entityId).replace(/_/g, ' '),
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
+    return this._entitiesByDomainPrefix('weather.');
   }
 
-  /** Sensor entities reporting power (W / kW). For the optional live power badge. */
+  /** Power sensors (device_class=power or unit W/kW) for the optional power badge. */
   private _getPowerSensorEntities(): AlarmEntityOption[] {
     if (!this._hass) return [];
     return Object.keys(this._hass.states)
       .filter((entityId) => {
         if (!entityId.startsWith('sensor.')) return false;
-        const stateObj = this._hass!.states[entityId];
-        const dc = stateObj?.attributes?.device_class;
-        const unit = stateObj?.attributes?.unit_of_measurement;
-        return dc === 'power' || unit === 'W' || unit === 'kW';
+        const attrs = this._hass!.states[entityId]?.attributes;
+        return attrs?.device_class === 'power' || attrs?.unit_of_measurement === 'W' || attrs?.unit_of_measurement === 'kW';
       })
-      .map((entityId) => {
-        const stateObj = this._hass!.states[entityId];
-        return {
-          entity_id: entityId,
-          name: stateObj?.attributes?.friendly_name || (entityId.split('.')[1] ?? entityId).replace(/_/g, ' '),
-        };
-      })
+      .map((entityId) => ({ entity_id: entityId, name: this._entityDisplayName(entityId) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  private _getFilteredEntities(query: string, filterWithArea = false): EntitySelectOption[] {
+  private _getFilteredEntities(query: string, requireArea = false): EntitySelectOption[] {
     if (!this._hass || query.length < 2) return [];
-    const q = query.toLowerCase();
-    const all = this._getAllEntitiesForSelect();
-    const filtered = all.filter((entity) => {
-      if (filterWithArea && !entity.area_id && !entity.device_area_id) return false;
-      return entity.name.toLowerCase().includes(q) || entity.entity_id.toLowerCase().includes(q);
+    const needle = query.toLowerCase();
+
+    const matches = this._getAllEntitiesForSelect().filter((entity) => {
+      if (requireArea && !entity.area_id && !entity.device_area_id) return false;
+      const nameLower = entity.name.toLowerCase();
+      const idLower = entity.entity_id.toLowerCase();
+      return nameLower.includes(needle) || idLower.includes(needle);
     });
-    // Prioritize: exact match > starts-with > contains
-    filtered.sort((a, b) => {
+
+    // Rank: exact match first, then prefix match, then alphabetical.
+    matches.sort((a, b) => {
       const aName = a.name.toLowerCase();
       const bName = b.name.toLowerCase();
       const aId = a.entity_id.toLowerCase();
       const bId = b.entity_id.toLowerCase();
-      const aExact = aName === q || aId === q;
-      const bExact = bName === q || bId === q;
+
+      const aExact = aName === needle || aId === needle;
+      const bExact = bName === needle || bId === needle;
       if (aExact !== bExact) return aExact ? -1 : 1;
-      const aStarts = aName.startsWith(q) || aId.startsWith(q) || aId.split('.')[1]?.startsWith(q);
-      const bStarts = bName.startsWith(q) || bId.startsWith(q) || bId.split('.')[1]?.startsWith(q);
-      if (aStarts !== bStarts) return aStarts ? -1 : 1;
+
+      const aPrefix =
+        aName.startsWith(needle) ||
+        aId.startsWith(needle) ||
+        (aId.split('.')[1]?.startsWith(needle) ?? false);
+      const bPrefix =
+        bName.startsWith(needle) ||
+        bId.startsWith(needle) ||
+        (bId.split('.')[1]?.startsWith(needle) ?? false);
+      if (aPrefix !== bPrefix) return aPrefix ? -1 : 1;
+
       return aName.localeCompare(bName);
     });
-    return filtered.slice(0, 21);
+
+    return matches.slice(0, 21);
   }
 
   // -- Styles -----------------------------------------------------------
