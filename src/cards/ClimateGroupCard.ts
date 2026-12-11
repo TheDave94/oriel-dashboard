@@ -14,6 +14,9 @@
 // ====================================================================
 
 import type { HomeAssistant } from '../types/homeassistant';
+import { withBubbleTapAction } from '../utils/bubble-integration';
+import { joinAreaName, showAreaInSummaries } from '../utils/name-utils';
+import type { OrielConfig } from '../types/strategy';
 
 type ClimateBucket = 'heating' | 'cooling' | 'idle' | 'off';
 
@@ -23,6 +26,10 @@ interface ClimateCardConfig {
   entities: string[];
   /** Heading text per bucket; falls back to the English label. */
   headings?: Partial<Record<ClimateBucket, string>>;
+  /** Rewire taps to the Bubble Card pop-up, exactly as the static tiles do. */
+  bubble_drawers?: boolean;
+  /** Strategy config, for the area-context naming the static tiles got. */
+  config?: OrielConfig;
 }
 
 type CardHost = HTMLElement & { hass?: HomeAssistant; setConfig?: (c: unknown) => void };
@@ -108,14 +115,30 @@ class OrielClimateGroupCard extends HTMLElement {
     let tile = this._tiles.get(id);
     if (!tile) {
       tile = document.createElement('hui-tile-card') as CardHost;
-      tile.setConfig?.({
+      let cfg: Record<string, unknown> = {
         type: 'tile',
         entity: id,
         vertical: false,
         features: [{ type: 'climate-hvac-modes' }],
         features_position: 'inline',
         state_content: ['hvac_action', 'current_temperature'],
-      });
+      };
+
+      // Parity with the static sections this card replaces, in both
+      // directions: the area-qualified name when the dashboard asks for it,
+      // and the Bubble Card tap rewiring when drawers are on. Dropping
+      // either would make the reactive layout a silent downgrade.
+      if (showAreaInSummaries((this._config?.config ?? {}) as never)) {
+        const areaId = this._hass?.entities?.[id]?.area_id;
+        const areaName = areaId ? this._hass?.areas?.[areaId]?.name : undefined;
+        const base = (this._hass?.states[id]?.attributes?.friendly_name as string | undefined) ?? id;
+        cfg = { ...cfg, name: joinAreaName(areaName, base) };
+      }
+      if (this._config?.bubble_drawers === true) {
+        cfg = withBubbleTapAction(cfg, id);
+      }
+
+      tile.setConfig?.(cfg);
       this._tiles.set(id, tile);
     }
     tile.hass = this._hass;

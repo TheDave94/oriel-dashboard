@@ -47,8 +47,18 @@ async function headings(config: Record<string, unknown>): Promise<string[]> {
 }
 
 describe('climate area grouping', () => {
-  it('groups by activity by default', async () => {
-    const found = await headings({});
+  it('emits the reactive climate card by default (D17)', async () => {
+    Registry.resetForTesting();
+    const h = hass();
+    const strategy = customElements.get('ll-strategy-view-oriel-climate') as any;
+    const view = await strategy.generate({ config: {} }, h);
+    const cards = ((view.sections as any[]) ?? []).flatMap((s) => s.cards ?? []);
+    expect(cards.some((c: any) => c.type === 'custom:oriel-climate-group-card')).toBe(true);
+    expect(cards.filter((c: any) => c.type === 'heading')).toHaveLength(0);
+  });
+
+  it('groups by activity when the reactive card is switched off', async () => {
+    const found = await headings({ climate_reactive_grouping: false });
     expect(found.some((h) => h.startsWith(localize('climate.heating')))).toBe(true);
     expect(found.some((h) => h.startsWith(localize('climate.cooling')))).toBe(true);
   });

@@ -568,25 +568,15 @@
             "type": "grid",
             "cards": [
               {
-                "type": "heading",
-                "heading": "Heizt (1)",
-                "heading_style": "title",
-                "icon": "mdi:fire"
-              },
-              {
-                "type": "tile",
-                "entity": "climate.living",
-                "vertical": false,
-                "features": [
-                  {
-                    "type": "climate-hvac-modes"
-                  }
+                "type": "custom:oriel-climate-group-card",
+                "entities": [
+                  "climate.living"
                 ],
-                "features_position": "inline",
-                "state_content": [
-                  "hvac_action",
-                  "current_temperature"
-                ]
+                "config": {
+                  "show_summary_views": true,
+                  "show_climate_summary": true,
+                  "summaries_columns": 3
+                }
               }
             ]
           }
@@ -1724,25 +1714,15 @@
         "type": "grid",
         "cards": [
           {
-            "type": "heading",
-            "heading": "Heizt (1)",
-            "heading_style": "title",
-            "icon": "mdi:fire"
-          },
-          {
-            "type": "tile",
-            "entity": "climate.living",
-            "vertical": false,
-            "features": [
-              {
-                "type": "climate-hvac-modes"
-              }
+            "type": "custom:oriel-climate-group-card",
+            "entities": [
+              "climate.living"
             ],
-            "features_position": "inline",
-            "state_content": [
-              "hvac_action",
-              "current_temperature"
-            ]
+            "config": {
+              "show_summary_views": true,
+              "show_climate_summary": true,
+              "summaries_columns": 3
+            }
           }
         ]
       }

@@ -206,7 +206,11 @@ async function generate(tag: string, hassSpec: any, config: any): Promise<any> {
   const hass = makeHass(hassSpec);
   Registry.resetForTesting();
   const strategy = customElements.get(tag) as any;
-  return strategy.generate({ config }, hass);
+  // The climate view now renders a reactive card by default, and this suite
+  // inspects emitted *tile configs*; opting out keeps it testing the static
+  // naming path it was written for. The card's naming has its own test.
+  const cfg = tag.includes('climate') ? { climate_reactive_grouping: false, ...config } : config;
+  return strategy.generate({ config: cfg }, hass);
 }
 
 describe('summary views apply area context under the flag', () => {
