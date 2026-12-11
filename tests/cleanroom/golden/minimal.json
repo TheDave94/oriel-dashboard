@@ -1,6 +1,6 @@
 {
   "dashboard": {
-    "title": "Dynamic Dashboard",
+    "title": "Oriel dashboard",
     "views": [
       {
         "title": "Overview",
@@ -270,7 +270,7 @@
         ]
       },
       {
-        "title": "Blinds & Covers",
+        "title": "Shades & Blinds",
         "path": "covers",
         "icon": "mdi:blinds-horizontal",
         "subview": true,
@@ -321,9 +321,9 @@
                 "device_classes": [
                   "awning"
                 ],
-                "heading_open": "Extended Awnings",
-                "heading_closed": "Retracted Awnings",
-                "heading_partial": "Partially Extended Awnings",
+                "heading_open": "Extended awnings",
+                "heading_closed": "Retracted awnings",
+                "heading_partial": "Half-extended awnings",
                 "batch_open_text": "Extend all",
                 "batch_close_text": "Retract all",
                 "icon_open": "mdi:storefront-outline",
@@ -343,9 +343,9 @@
                 "device_classes": [
                   "awning"
                 ],
-                "heading_open": "Extended Awnings",
-                "heading_closed": "Retracted Awnings",
-                "heading_partial": "Partially Extended Awnings",
+                "heading_open": "Extended awnings",
+                "heading_closed": "Retracted awnings",
+                "heading_partial": "Half-extended awnings",
                 "batch_open_text": "Extend all",
                 "batch_close_text": "Retract all",
                 "icon_open": "mdi:storefront-outline",
@@ -365,9 +365,9 @@
                 "device_classes": [
                   "window"
                 ],
-                "heading_open": "Open Windows",
-                "heading_closed": "Closed Windows",
-                "heading_partial": "Partially Open Windows",
+                "heading_open": "Open windows",
+                "heading_closed": "Closed windows",
+                "heading_partial": "Partly open windows",
                 "batch_open_text": "Open all",
                 "batch_close_text": "Close all",
                 "group_type": "open",
@@ -384,9 +384,9 @@
                 "device_classes": [
                   "window"
                 ],
-                "heading_open": "Open Windows",
-                "heading_closed": "Closed Windows",
-                "heading_partial": "Partially Open Windows",
+                "heading_open": "Open windows",
+                "heading_closed": "Closed windows",
+                "heading_partial": "Partly open windows",
                 "batch_open_text": "Open all",
                 "batch_close_text": "Close all",
                 "group_type": "closed",
@@ -434,7 +434,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Locks - Locked",
+                "heading": "Locks (locked)",
                 "heading_style": "subtitle",
                 "icon": "mdi:lock"
               },
@@ -456,7 +456,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Motorized Windows - Closed",
+                "heading": "Motorized windows (closed)",
                 "heading_style": "subtitle",
                 "icon": "mdi:window-closed-variant"
               },
@@ -478,7 +478,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Door & Window Sensors - Closed",
+                "heading": "Door & window sensors (closed)",
                 "heading_style": "subtitle",
                 "icon": "mdi:window-closed"
               },
@@ -535,7 +535,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Blinds & Covers",
+                "heading": "Shades & Blinds",
                 "heading_style": "title",
                 "icon": "mdi:window-shutter"
               },
@@ -598,7 +598,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Windows, Doors & Gates",
+                "heading": "Windows & doors",
                 "heading_style": "title",
                 "icon": "mdi:window-open-variant"
               },
@@ -626,7 +626,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Miscellaneous",
+                "heading": "Other",
                 "heading_style": "title",
                 "icon": "mdi:dots-horizontal"
               },
@@ -682,7 +682,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Miscellaneous",
+                "heading": "Other",
                 "heading_style": "title",
                 "icon": "mdi:dots-horizontal"
               },
@@ -741,7 +741,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Miscellaneous",
+                "heading": "Other",
                 "heading_style": "title",
                 "icon": "mdi:dots-horizontal"
               },
@@ -833,7 +833,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Blinds & Covers",
+                "heading": "Shades & Blinds",
                 "heading_style": "title",
                 "icon": "mdi:window-shutter"
               },
@@ -882,7 +882,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Miscellaneous",
+                "heading": "Other",
                 "heading_style": "title",
                 "icon": "mdi:dots-horizontal"
               },
@@ -1207,7 +1207,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Blinds & Covers",
+            "heading": "Shades & Blinds",
             "heading_style": "title",
             "icon": "mdi:window-shutter"
           },
@@ -1256,7 +1256,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Miscellaneous",
+            "heading": "Other",
             "heading_style": "title",
             "icon": "mdi:dots-horizontal"
           },
@@ -1314,7 +1314,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Miscellaneous",
+            "heading": "Other",
             "heading_style": "title",
             "icon": "mdi:dots-horizontal"
           },
@@ -1417,9 +1417,9 @@
             "device_classes": [
               "awning"
             ],
-            "heading_open": "Extended Awnings",
-            "heading_closed": "Retracted Awnings",
-            "heading_partial": "Partially Extended Awnings",
+            "heading_open": "Extended awnings",
+            "heading_closed": "Retracted awnings",
+            "heading_partial": "Half-extended awnings",
             "batch_open_text": "Extend all",
             "batch_close_text": "Retract all",
             "icon_open": "mdi:storefront-outline",
@@ -1439,9 +1439,9 @@
             "device_classes": [
               "awning"
             ],
-            "heading_open": "Extended Awnings",
-            "heading_closed": "Retracted Awnings",
-            "heading_partial": "Partially Extended Awnings",
+            "heading_open": "Extended awnings",
+            "heading_closed": "Retracted awnings",
+            "heading_partial": "Half-extended awnings",
             "batch_open_text": "Extend all",
             "batch_close_text": "Retract all",
             "icon_open": "mdi:storefront-outline",
@@ -1461,9 +1461,9 @@
             "device_classes": [
               "window"
             ],
-            "heading_open": "Open Windows",
-            "heading_closed": "Closed Windows",
-            "heading_partial": "Partially Open Windows",
+            "heading_open": "Open windows",
+            "heading_closed": "Closed windows",
+            "heading_partial": "Partly open windows",
             "batch_open_text": "Open all",
             "batch_close_text": "Close all",
             "group_type": "open",
@@ -1480,9 +1480,9 @@
             "device_classes": [
               "window"
             ],
-            "heading_open": "Open Windows",
-            "heading_closed": "Closed Windows",
-            "heading_partial": "Partially Open Windows",
+            "heading_open": "Open windows",
+            "heading_closed": "Closed windows",
+            "heading_partial": "Partly open windows",
             "batch_open_text": "Open all",
             "batch_close_text": "Close all",
             "group_type": "closed",
@@ -1526,7 +1526,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Locks - Locked",
+            "heading": "Locks (locked)",
             "heading_style": "subtitle",
             "icon": "mdi:lock"
           },
@@ -1548,7 +1548,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Motorized Windows - Closed",
+            "heading": "Motorized windows (closed)",
             "heading_style": "subtitle",
             "icon": "mdi:window-closed-variant"
           },
@@ -1570,7 +1570,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Door & Window Sensors - Closed",
+            "heading": "Door & window sensors (closed)",
             "heading_style": "subtitle",
             "icon": "mdi:window-closed"
           },
@@ -1722,7 +1722,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Pending Updates (2)",
+            "heading": "Available updates (2)",
             "heading_style": "title",
             "icon": "mdi:update"
           },
@@ -1753,7 +1753,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Critical Batteries (1)",
+            "heading": "Critical batteries (1)",
             "heading_style": "title",
             "icon": "mdi:battery-alert",
             "tap_action": {

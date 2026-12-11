@@ -107,7 +107,7 @@ describe('oriel-pollen-card — threshold provenance marker', () => {
       const marker = root.querySelector('.provenance-marker');
       expect(marker).not.toBeNull();
       expect(marker?.getAttribute('aria-label')).toBe(
-        "Threshold inherited from EAACI's defined family group, not species-specific.",
+        "Threshold taken from the EAACI family group, not measured for this species.",
       );
       expect(marker?.getAttribute('title')).toBe(
         marker?.getAttribute('aria-label'),
@@ -121,7 +121,7 @@ describe('oriel-pollen-card — threshold provenance marker', () => {
       const marker = root.querySelector('.provenance-marker');
       expect(marker).not.toBeNull();
       expect(marker?.getAttribute('aria-label')).toBe(
-        'Estimated bracket; no per-species threshold published.',
+        'Estimated bracket; no official per-species threshold exists.',
       );
     });
 
@@ -143,7 +143,7 @@ describe('oriel-pollen-card — threshold provenance marker', () => {
       expect(marker).not.toBeNull();
       expect(marker?.getAttribute('icon')).toBe('mdi:information-outline');
       expect(marker?.getAttribute('aria-label')).toBe(
-        "Threshold inherited from EAACI's defined family group, not species-specific.",
+        "Threshold taken from the EAACI family group, not measured for this species.",
       );
       expect(marker?.getAttribute('title')).toBe(
         marker?.getAttribute('aria-label'),
@@ -157,7 +157,7 @@ describe('oriel-pollen-card — threshold provenance marker', () => {
       const marker = root.querySelector('.provenance-marker-chip');
       expect(marker).not.toBeNull();
       expect(marker?.getAttribute('aria-label')).toBe(
-        'Estimated bracket; no per-species threshold published.',
+        'Estimated bracket; no official per-species threshold exists.',
       );
     });
 
@@ -178,7 +178,7 @@ describe('oriel-pollen-card — threshold provenance marker', () => {
       const marker = root.querySelector('.provenance-marker');
       expect(marker).not.toBeNull();
       expect(marker?.getAttribute('aria-label')).toBe(
-        "Threshold inherited from EAACI's defined family group, not species-specific.",
+        "Threshold taken from the EAACI family group, not measured for this species.",
       );
     });
 
