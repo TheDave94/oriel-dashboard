@@ -9,16 +9,21 @@ import babel, { defineRolldownBabelPreset } from '@rolldown/plugin-babel';
 // with `SyntaxError: Invalid or unexpected token`.
 //
 // Recommended workaround (Vite discussion #21891): keep OXC as the
-// primary transformer and bolt Babel onto the pipeline solely for
-// files that actually contain decorators. The `rolldown.filter.code`
-// hook narrows Babel's input to files containing `@` so the fast OXC
-// path still handles everything else.
+// primary transformer and bolt Babel onto the pipeline for files that
+// actually contain decorators. Babel also strips TypeScript from those
+// files so OXC doesn't receive decorator-generated initializers attached
+// to definite-assignment assertions. The `rolldown.filter.code` hook
+// narrows Babel's input to files containing `@` so the fast OXC path
+// still handles everything else.
 //
 // Drop this plugin (and the @rolldown/plugin-babel + Babel devDeps)
 // once oxc#9170 lands and OXC lowers Stage-3 decorators natively.
 const decoratorsPreset = defineRolldownBabelPreset({
   preset: () => ({
-    plugins: [['@babel/plugin-proposal-decorators', { version: '2023-11' }]],
+    plugins: [
+      '@babel/plugin-transform-typescript',
+      ['@babel/plugin-proposal-decorators', { version: '2023-11' }],
+    ],
   }),
   rolldown: {
     filter: { code: /@/ },
