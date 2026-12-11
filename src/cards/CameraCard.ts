@@ -1,218 +1,274 @@
-// ====================================================================
-// ORIEL CAMERA CARD — on-demand live-stream wrapper
-// ====================================================================
-// Wraps HA's native picture-glance / picture-entity card and overlays a
-// play/stop button: the camera renders as a still image ('auto') until
-// the user explicitly starts the live stream, and can stop it again.
-// Battery cams stay cheap by default; snapshot-less cams (e.g. Aqara)
-// become usable via one tap — or start live with `live_default: true`
-// (a vendor-neutral config knob; the strategy never auto-detects
-// vendors, per the camera-companions design decision).
+// Camera tile with an opt-in live view (`oriel-camera-card`).
 //
-// NOT a LitElement: this wrapper never re-renders on state changes — it
-// only forwards `hass` to the wrapped native card (a property assign),
-// so the reactive willUpdate pattern used by Oriel's data-driven cards
-// doesn't apply here. DOM is built once per config.
+// A camera tile normally presents either a still frame or a rolling
+// stream. For battery-backed cameras the rolling stream is the
+// expensive option, so this element starts from the still frame and
+// leaves the choice to the viewer: a round button in the corner
+// flips between the still and the live stream. Setting
+// `live_default: true` skips the still frame entirely, for cameras
+// that never produce a usable snapshot.
 //
-// Deliberately NOT registered in window.customCards: the card relies on
-// the strategy lifecycle (localize) and must not appear in the dashboard
-// card picker. Ported from upstream simon42 #338 / community #326.
-// ====================================================================
+// The element is a plain HTMLElement rather than a LitElement on
+// purpose. Its content does not depend on entity state changes — HA
+// pushes a fresh `hass` object many times a minute, and all this
+// element needs to do with each one is hand it through to the native
+// picture card inside. Rebuilding the subtree on every push would
+// restart streams for no benefit.
+//
+// Strategy-generated room views are the only intended home for this
+// element, so it is deliberately absent from `window.customCards`
+// (the card picker registry): users meet it as part of a generated
+// room view, not as a card they place by hand.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig } from '../types/lovelace';
 import { localize } from '../utils/localize';
 
+/** How the inner picture card crops the camera frame. */
+type PictureFitMode = 'cover' | 'contain' | 'fill';
+
+/** Config accepted by `setConfig` — the shape room views emit. */
 interface CameraCardConfig extends LovelaceCardConfig {
   entity: string;
   name?: string;
-  /** Companion entities → renders as picture-glance instead of picture-entity. */
-  entities?: Array<{ entity: string }>;
-  fit_mode?: 'cover' | 'contain' | 'fill';
+  /**
+   * Companion entities (motion sensor, light, …). Their presence
+   * switches the inner card to a picture-glance card that can show
+   * the companions underneath the camera image.
+   */
+  entities?: { entity: string }[];
+  fit_mode?: PictureFitMode;
   aspect_ratio?: string;
-  /** Start in live mode (cameras without snapshot support, e.g. Aqara). */
+  /** Begin in the live stream instead of showing the still frame. */
   live_default?: boolean;
 }
 
-type NativeCameraCard = HTMLElement & {
+/** The parts of HA's native picture cards this element drives. */
+type NativePictureElement = HTMLElement & {
   hass?: HomeAssistant;
   setConfig?: (config: LovelaceCardConfig) => void;
   getCardSize?: () => number;
 };
 
-interface CameraWindow extends Window {
+interface CardHelperHost extends Window {
   loadCardHelpers?: () => Promise<{
-    createCardElement(config: LovelaceCardConfig): NativeCameraCard;
+    createCardElement(config: LovelaceCardConfig): NativePictureElement;
   }>;
 }
 
-class OrielCameraCard extends HTMLElement {
-  private _hass?: HomeAssistant;
-  private _config?: CameraCardConfig;
-  private _card?: NativeCameraCard;
-  private _streamButton?: HTMLButtonElement;
-  private _liveRequested = false;
-  // Guards against a stale async card-create resolving after a newer
-  // setConfig / disconnect (last-write-wins token).
-  private _renderToken = 0;
+/** Appearance of the round play/stop button overlaid on the picture. */
+const TOGGLE_BUTTON_STYLE: Partial<CSSStyleDeclaration> = {
+  position: 'absolute',
+  top: '8px',
+  right: '8px',
+  zIndex: '2',
+  width: '40px',
+  height: '40px',
+  border: '0',
+  borderRadius: '50%',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'pointer',
+  color: 'white',
+  background: 'rgba(0,0,0,.55)',
+  backdropFilter: 'blur(4px)',
+};
 
-  set hass(hass: HomeAssistant | undefined) {
-    this._hass = hass;
-    if (this._card) this._card.hass = hass;
+/** A tap that asks HA to open the entity's more-info dialog. */
+function moreInfoTapAction(): { action: string } {
+  return { action: 'more-info' };
+}
+
+/** True when the config carries companion entities for a glance card. */
+function hasCompanionEntities(config: CameraCardConfig): boolean {
+  return (config.entities?.length ?? 0) > 0;
+}
+
+/** Fields shared by both inner picture cards, from wrapper config + stream state. */
+function sharedPictureFields(config: CameraCardConfig, streamingLive: boolean): Record<string, unknown> {
+  const fields: Record<string, unknown> = {
+    camera_image: config.entity,
+    camera_view: streamingLive ? 'live' : 'auto',
+    fit_mode: config.fit_mode ?? 'cover',
+  };
+  if (config.aspect_ratio) fields.aspect_ratio = config.aspect_ratio;
+  return fields;
+}
+
+/** The native picture-card config for a wrapper config in a given stream state. */
+function innerConfigFor(config: CameraCardConfig, streamingLive: boolean): LovelaceCardConfig {
+  const shared = sharedPictureFields(config, streamingLive);
+  if (hasCompanionEntities(config)) {
+    return {
+      type: 'picture-glance',
+      title: config.name,
+      entities: config.entities,
+      tap_action: moreInfoTapAction(),
+      ...shared,
+    };
+  }
+  return {
+    type: 'picture-entity',
+    entity: config.entity,
+    name: config.name,
+    show_name: true,
+    show_state: false,
+    tap_action: moreInfoTapAction(),
+    ...shared,
+  };
+}
+
+/** Create a native picture element directly, waiting for its registration first. */
+async function instantiateDirectly(
+  tagName: 'hui-picture-glance-card' | 'hui-picture-entity-card',
+  config: LovelaceCardConfig
+): Promise<NativePictureElement> {
+  await customElements.whenDefined(tagName);
+  const element = document.createElement(tagName) as NativePictureElement;
+  element.setConfig?.(config);
+  return element;
+}
+
+/**
+ * Create the inner native card for `config`, using HA's card-helper
+ * loader when the host provides one and direct element creation
+ * as the fallback.
+ */
+function createInnerPicture(config: LovelaceCardConfig): Promise<NativePictureElement> {
+  const host = window as CardHelperHost;
+  if (host.loadCardHelpers) {
+    return host.loadCardHelpers().then((helpers) => helpers.createCardElement(config));
+  }
+  const tagName = config.type === 'picture-glance' ? 'hui-picture-glance-card' : 'hui-picture-entity-card';
+  return instantiateDirectly(tagName, config);
+}
+
+/** Round corner button that toggles the stream; `onPressed` runs on each click. */
+function buildToggleButton(onPressed: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  Object.assign(button.style, TOGGLE_BUTTON_STYLE);
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onPressed();
+  });
+  return button;
+}
+
+/** Point a toggle button at the correct icon and tooltip for the stream state. */
+function paintToggleButton(button: HTMLButtonElement, streamingLive: boolean): void {
+  const icon = document.createElement('ha-icon');
+  icon.setAttribute('icon', streamingLive ? 'mdi:stop' : 'mdi:play');
+  button.replaceChildren(icon);
+  const label = localize(streamingLive ? 'room.stop_camera_stream' : 'room.start_camera_stream');
+  button.title = label;
+  button.setAttribute('aria-label', label);
+}
+
+class OrielCameraCardElement extends HTMLElement {
+  private currentHass?: HomeAssistant;
+  private currentConfig?: CameraCardConfig;
+  private innerCard?: NativePictureElement;
+  private toggleButton?: HTMLButtonElement;
+  private streamingLive = false;
+  // Bumped whenever a build starts or the element disconnects; an
+  // async creation that settles with an outdated generation number
+  // is dropped instead of being mounted.
+  private buildGeneration = 0;
+
+  set hass(incoming: HomeAssistant | undefined) {
+    this.currentHass = incoming;
+    if (this.innerCard) this.innerCard.hass = incoming;
   }
 
   get hass(): HomeAssistant | undefined {
-    return this._hass;
+    return this.currentHass;
   }
 
   setConfig(config: CameraCardConfig): void {
-    if (!config.entity) throw new Error('Camera entity must be specified');
-    this._config = config;
-    this._liveRequested = config.live_default === true;
-    this._ensureCard();
+    if (!config.entity) {
+      throw new Error('Camera entity must be specified');
+    }
+    this.currentConfig = config;
+    this.streamingLive = config.live_default === true;
+    this.refreshOrCreate();
   }
 
   connectedCallback(): void {
-    this.style.display = 'block';
-    this.style.position = 'relative';
-    this._ensureCard();
+    Object.assign(this.style, { display: 'block', position: 'relative' });
+    this.refreshOrCreate();
   }
 
   disconnectedCallback(): void {
-    this._renderToken++;
-    this._card = undefined;
-    this._streamButton = undefined;
+    this.buildGeneration++;
+    this.innerCard = undefined;
+    this.toggleButton = undefined;
   }
 
   getCardSize(): number {
-    return this._card?.getCardSize?.() ?? 3;
+    return this.innerCard?.getCardSize?.() ?? 3;
   }
 
-  private _ensureCard(): void {
-    if (!this._config || !this.isConnected) return;
-
-    if (this._card) {
-      this._updateNativeCard();
-      this._renderContents();
+  /** Reconfigure the mounted inner card, or start creating one if needed. */
+  private refreshOrCreate(): void {
+    if (!this.currentConfig || !this.isConnected) return;
+    if (this.innerCard) {
+      this.syncInnerCard();
+      this.mountInner();
       return;
     }
+    this.beginCreation();
+  }
 
-    const token = ++this._renderToken;
-    void this._createNativeCard(this._createNativeConfig())
+  /** Asynchronously create the inner card and mount it, unless superseded. */
+  private beginCreation(): void {
+    const config = this.currentConfig;
+    if (!config) return;
+    const generation = ++this.buildGeneration;
+    void createInnerPicture(innerConfigFor(config, this.streamingLive))
       .then((card) => {
-        if (this._renderToken > token) return;
-        this._card = card;
-        this._updateNativeCard();
-        this._renderContents();
+        if (this.buildGeneration !== generation) return;
+        this.innerCard = card;
+        this.syncInnerCard();
+        this.mountInner();
       })
       .catch(() => {
-        if (this._renderToken <= token) this._card = undefined;
+        if (this.buildGeneration === generation) this.innerCard = undefined;
       });
   }
 
-  private async _createNativeCard(config: LovelaceCardConfig): Promise<NativeCameraCard> {
-    const cameraWindow = window as CameraWindow;
-    if (cameraWindow.loadCardHelpers) {
-      const helpers = await cameraWindow.loadCardHelpers();
-      return helpers.createCardElement(config);
+  /** Push the current config (and latest hass, if any) into the inner card. */
+  private syncInnerCard(): void {
+    if (!this.innerCard || !this.currentConfig) return;
+    this.innerCard.setConfig?.(innerConfigFor(this.currentConfig, this.streamingLive));
+    if (this.currentHass) this.innerCard.hass = this.currentHass;
+    this.paintToggle();
+  }
+
+  /** Put the inner card and its toggle button into the host element. */
+  private mountInner(): void {
+    if (!this.innerCard) return;
+    if (!this.toggleButton) {
+      this.toggleButton = buildToggleButton(() => this.flipStream());
     }
-    return config.type === 'picture-glance'
-      ? this._createFallbackCard('hui-picture-glance-card', config)
-      : this._createFallbackCard('hui-picture-entity-card', config);
+    this.replaceChildren(this.innerCard, this.toggleButton);
+    this.paintToggle();
   }
 
-  private async _createFallbackCard(
-    tagName: 'hui-picture-glance-card' | 'hui-picture-entity-card',
-    config: LovelaceCardConfig,
-  ): Promise<NativeCameraCard> {
-    await customElements.whenDefined(tagName);
-    const card = document.createElement(tagName) as NativeCameraCard;
-    card.setConfig?.(config);
-    return card;
+  /** Flip between still frame and live stream, then reconfigure the inner card. */
+  private flipStream(): void {
+    this.streamingLive = !this.streamingLive;
+    this.syncInnerCard();
   }
 
-  private _createNativeConfig(): LovelaceCardConfig {
-    const config = this._config;
-    if (!config) throw new Error('Camera card config is missing');
-    const common = {
-      camera_image: config.entity,
-      camera_view: this._liveRequested ? 'live' : 'auto',
-      fit_mode: config.fit_mode ?? 'cover',
-      // No forced aspect ratio — keep the native card's natural sizing.
-      ...(config.aspect_ratio ? { aspect_ratio: config.aspect_ratio } : {}),
-    };
-
-    if (config.entities?.length) {
-      return {
-        type: 'picture-glance',
-        title: config.name,
-        entities: config.entities,
-        tap_action: { action: 'more-info' },
-        ...common,
-      };
+  /** Refresh the toggle button's icon and labels for the current stream state. */
+  private paintToggle(): void {
+    if (this.toggleButton) {
+      paintToggleButton(this.toggleButton, this.streamingLive);
     }
-
-    return {
-      type: 'picture-entity',
-      entity: config.entity,
-      name: config.name,
-      show_name: true,
-      show_state: false,
-      tap_action: { action: 'more-info' },
-      ...common,
-    };
-  }
-
-  private _updateNativeCard(): void {
-    if (!this._card || !this._config) return;
-    this._card.setConfig?.(this._createNativeConfig());
-    if (this._hass) this._card.hass = this._hass;
-    this._updateStreamButton();
-  }
-
-  private _renderContents(): void {
-    if (!this._card) return;
-    this._streamButton = undefined;
-    this.replaceChildren(this._card);
-
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.style.position = 'absolute';
-    button.style.top = '8px';
-    button.style.right = '8px';
-    button.style.zIndex = '2';
-    button.style.width = '40px';
-    button.style.height = '40px';
-    button.style.border = '0';
-    button.style.borderRadius = '50%';
-    button.style.display = 'flex';
-    button.style.alignItems = 'center';
-    button.style.justifyContent = 'center';
-    button.style.cursor = 'pointer';
-    button.style.color = 'white';
-    button.style.background = 'rgba(0,0,0,.55)';
-    button.style.backdropFilter = 'blur(4px)';
-    button.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      this._liveRequested = !this._liveRequested;
-      this._updateNativeCard();
-    });
-    this._streamButton = button;
-    this.appendChild(button);
-    this._updateStreamButton();
-  }
-
-  private _updateStreamButton(): void {
-    if (!this._streamButton) return;
-    const icon = document.createElement('ha-icon');
-    icon.setAttribute('icon', this._liveRequested ? 'mdi:stop' : 'mdi:play');
-    this._streamButton.replaceChildren(icon);
-    this._streamButton.title = localize(
-      this._liveRequested ? 'room.stop_camera_stream' : 'room.start_camera_stream',
-    );
-    this._streamButton.setAttribute('aria-label', this._streamButton.title);
   }
 }
 
-customElements.define('oriel-camera-card', OrielCameraCard);
+customElements.define('oriel-camera-card', OrielCameraCardElement);

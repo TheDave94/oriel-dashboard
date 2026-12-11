@@ -1,69 +1,80 @@
-// ====================================================================
-// Vacuums Section Builder
-// ====================================================================
-// Renders vacuum.* and lawn_mower.* entities as tiles. Auto-hides when
-// none exist.
-// ====================================================================
-
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
-import { findKnownCard, isCardInstalled } from '../utils/section-card-registry';
+import { findKnownCard, isCardInstalled, type KnownCard } from '../utils/section-card-registry';
+
+// Overview section for floor-care robots: vacuum.* entities first,
+// then lawn_mower.* ones. Each shown entity gets a tile with its
+// state and last-changed time — or, when the user picked a known
+// third-party card for this section and it is installed, one card
+// from that card's registry entry per entity.
+
+/** Ids of one robot domain that are registry-visible and have a live state here. */
+function listedRobotIds(hass: HomeAssistant, domain: string): string[] {
+  return Registry.getVisibleEntityIdsForDomain(domain).filter((entityId) => hass.states[entityId] !== undefined);
+}
+
+/** The section title card, unless the caller asked for it to be omitted. */
+function titleCard(hideHeading: boolean): LovelaceCardConfig[] {
+  if (hideHeading) return [];
+  return [
+    {
+      type: 'heading',
+      heading_style: 'title',
+      heading: localize('sections.vacuums'),
+      icon: 'mdi:robot-vacuum',
+    },
+  ];
+}
+
+/**
+ * Cards built by a registry-known presentation, one per robot — or
+ * null when the default tiles should be used instead: no presentation
+ * requested, the requested id unknown or belonging to another
+ * section, or the owning plugin not installed (warned about first).
+ */
+function presentedCards(robotIds: string[], presentation: string | undefined): LovelaceCardConfig[] | null {
+  if (!presentation) return null;
+
+  const entry: KnownCard | null = findKnownCard(presentation);
+  if (!entry || entry.section !== 'vacuums') return null;
+
+  if (!isCardInstalled(entry.elementTag)) {
+    console.warn(
+      `[oriel] vacuums_presentation="${presentation}" requires HACS plugin '${entry.hacs?.name ?? entry.elementTag}' which isn't installed. Falling back to default tile-per-vacuum layout.`
+    );
+    return null;
+  }
+
+  return robotIds.map((entityId) => entry.buildConfig(entityId) as LovelaceCardConfig);
+}
+
+/** Default presentation: one tile per robot, with state and last-changed lines. */
+function defaultTiles(robotIds: string[]): LovelaceCardConfig[] {
+  return robotIds.map(
+    (entityId): LovelaceCardConfig => ({
+      type: 'tile',
+      entity: entityId,
+      vertical: false,
+      state_content: ['state', 'last_changed'],
+    })
+  );
+}
 
 export function createVacuumsSection(
   hass: HomeAssistant,
   enabled: boolean,
   hideHeading: boolean = false,
-  presentation?: string,
+  presentation?: string
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const vacuumIds = Registry.getVisibleEntityIdsForDomain('vacuum').filter(
-    (id) => hass.states[id] !== undefined
-  );
-  const mowerIds = Registry.getVisibleEntityIdsForDomain('lawn_mower').filter(
-    (id) => hass.states[id] !== undefined
-  );
-  const entities = [...vacuumIds, ...mowerIds];
-  if (entities.length === 0) return null;
+  const robotIds = [...listedRobotIds(hass, 'vacuum'), ...listedRobotIds(hass, 'lawn_mower')];
+  if (robotIds.length === 0) return null;
 
-  const cards: LovelaceCardConfig[] = [];
-  if (!hideHeading) {
-    cards.push({
-      type: 'heading',
-      heading_style: 'title',
-      heading: localize('sections.vacuums'),
-      icon: 'mdi:robot-vacuum',
-    });
-  }
-
-  // Registry swap — emit one HACS card per vacuum entity. Graceful
-  // fallback: keep the default tile layout when the plugin isn't
-  // installed.
-  const known = presentation ? findKnownCard(presentation) : null;
-  if (known && known.section === 'vacuums') {
-    if (isCardInstalled(known.elementTag)) {
-      for (const entityId of entities) {
-        cards.push(known.buildConfig(entityId) as LovelaceCardConfig);
-      }
-      return { type: 'grid', cards };
-    }
-    console.warn(
-      `[oriel] vacuums_presentation="${presentation}" requires HACS plugin ` +
-      `'${known.hacs?.name ?? known.elementTag}' which isn't installed. ` +
-      `Falling back to default tile-per-vacuum layout.`,
-    );
-  }
-
-  for (const entityId of entities) {
-    cards.push({
-      type: 'tile',
-      entity: entityId,
-      vertical: false,
-      state_content: ['state', 'last_changed'],
-    });
-  }
-
-  return { type: 'grid', cards };
+  return {
+    type: 'grid',
+    cards: [...titleCard(hideHeading), ...(presentedCards(robotIds, presentation) ?? defaultTiles(robotIds))],
+  };
 }

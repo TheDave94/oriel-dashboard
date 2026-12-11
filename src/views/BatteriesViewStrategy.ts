@@ -1,6 +1,20 @@
-// ====================================================================
-// VIEW STRATEGY — BATTERIES (Battery Status Overview)
-// ====================================================================
+// Batteries view: every battery-reporting entity sorted into three
+// urgency tiers and shown worst-first.
+//
+// A sensor lands in a tier by its reported percentage: below the
+// critical limit, between the two limits, or above the low limit.
+// Binary `battery` sensors have no percentage, so `on` (meaning "low")
+// counts as critical and anything else as healthy. Sensors in volts
+// are left out altogether — a 3 V cell is not a 3 % cell, and comparing
+// raw voltage against percentage limits would condemn every healthy
+// button cell.
+//
+// Entities that cannot be read right now (unavailable, unknown,
+// restarting, or a non-numeric state) go wherever the
+// `unavailable_batteries_bucket` option says. The default sends them
+// to the healthy tier: on a typical install the critical tier would
+// otherwise fill up with offline devices that need a different kind of
+// attention, drowning out the batteries that are actually running out.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import { densePlacement } from '../utils/view-builder';
@@ -17,127 +31,153 @@ interface BatteriesViewStrategyParams {
   config?: OrielConfig;
 }
 
-function createBatterySection(
-  entities: string[],
-  status: 'critical' | 'low' | 'good',
-  rangeText: string,
-): LovelaceSectionConfig | null {
-  if (entities.length === 0) return null;
+type TierName = 'critical' | 'low' | 'good';
 
-  const emoji = status === 'critical' ? '🔴' : status === 'low' ? '🟡' : '🟢';
-  const color = status === 'critical' ? 'red' : status === 'low' ? 'yellow' : 'green';
+interface TierLimits {
+  critical: number;
+  low: number;
+}
+
+/** States that say nothing about charge either way. */
+const NO_SIGNAL = new Set(['unavailable', 'unknown', 'none', 'restarting']);
+
+/**
+ * Static dressing for each tier, in display order. The range label is
+ * derived from the configured limits when a section is built, because
+ * the limits are dashboard options rather than constants.
+ */
+const TIERS: {
+  name: TierName;
+  marker: string;
+  colour: string;
+  rangeLabel: (limits: TierLimits) => string;
+}[] = [
+  {
+    name: 'critical',
+    marker: '🔴',
+    colour: 'red',
+    rangeLabel: ({ critical }) => `< ${critical}%`,
+  },
+  {
+    name: 'low',
+    marker: '🟡',
+    colour: 'yellow',
+    rangeLabel: ({ critical, low }) => `${critical}% - ${low}%`,
+  },
+  {
+    name: 'good',
+    marker: '🟢',
+    colour: 'green',
+    rangeLabel: ({ low }) => `> ${low}%`,
+  },
+];
+
+/**
+ * Tier for one battery entity, or null when the entity is skipped
+ * entirely (non-percentage sensors). `fallback` is the tier chosen
+ * for entities whose reading cannot be evaluated.
+ */
+function tierFor(
+  entityId: string,
+  reading: string,
+  unit: string | undefined,
+  limits: TierLimits,
+  fallback: 'critical' | 'good'
+): TierName | null {
+  if (entityId.startsWith('binary_sensor.')) {
+    if (NO_SIGNAL.has(reading)) return fallback;
+    return reading === 'on' ? 'critical' : 'good';
+  }
+  if (unit && unit !== '%') return null;
+  const level = parseFloat(reading);
+  if (Number.isNaN(level)) return fallback;
+  if (level < limits.critical) return 'critical';
+  return level <= limits.low ? 'low' : 'good';
+}
+
+/** Numeric charge of an entity, NaN when it has no numeric state. */
+function chargeOf(hass: HomeAssistant, entityId: string): number {
+  return parseFloat(hass.states[entityId]?.state ?? '');
+}
+
+/**
+ * Ordering within a tier: emptiest first. Entities without a numeric
+ * reading sort ahead of numbered ones, and two unreadable entities
+ * compare equal so their relative order stays where it was.
+ */
+function emptiestFirst(hass: HomeAssistant): (a: string, b: string) => number {
+  return (a, b) => {
+    const chargeA = chargeOf(hass, a);
+    const chargeB = chargeOf(hass, b);
+    const aUnreadable = Number.isNaN(chargeA);
+    const bUnreadable = Number.isNaN(chargeB);
+    if (aUnreadable && bUnreadable) return 0;
+    if (aUnreadable) return -1;
+    if (bUnreadable) return 1;
+    return chargeA - chargeB;
+  };
+}
+
+function sectionForTier(
+  tier: (typeof TIERS)[number],
+  entityIds: string[],
+  limits: TierLimits
+): LovelaceSectionConfig | null {
+  if (entityIds.length === 0) return null;
+
+  const nounKey = entityIds.length === 1 ? 'batteries.battery_one' : 'batteries.battery_many';
+  const label =
+    `${tier.marker} ${localize(`batteries.${tier.name}`)} ` +
+    `(${tier.rangeLabel(limits)}) - ${entityIds.length} ${localize(nounKey)}`;
+
+  const tiles = entityIds.map((entity) => ({
+    type: 'tile',
+    entity,
+    vertical: false,
+    state_content: ['state', 'last_changed'],
+    color: tier.colour,
+    ...phoneFullWidth(),
+  }));
 
   return {
     type: 'grid',
-    cards: [
-      {
-        type: 'heading',
-        heading: `${emoji} ${localize('batteries.' + status)} (${rangeText}) - ${entities.length} ${
-          localize(entities.length === 1 ? 'batteries.battery_one' : 'batteries.battery_many')
-        }`,
-        heading_style: 'title',
-      },
-      ...entities.map((e) => ({
-        type: 'tile',
-        entity: e,
-        vertical: false,
-        state_content: ['state', 'last_changed'],
-        color,
-        ...phoneFullWidth(),
-      })),
-    ],
+    cards: [{ type: 'heading', heading: label, heading_style: 'title' }, ...tiles],
   };
 }
 
 class OrielViewBatteries extends HTMLElement {
-  static async generate(
-    config: BatteriesViewStrategyParams,
-    hass: HomeAssistant,
-  ): Promise<LovelaceViewConfig> {
-    // Ensure Registry is initialized (idempotent — no-op if already done)
-    Registry.initialize(hass, config.config || {});
+  static async generate(config: BatteriesViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
+    const dashboard = config.config || {};
+    Registry.initialize(hass, dashboard);
 
-    const strategyConfig = config.config || {};
-    const batteryEntities = getBatteryEntities(hass, strategyConfig);
-    const criticalThreshold = strategyConfig.battery_critical_threshold ?? 20;
-    const lowThreshold = strategyConfig.battery_low_threshold ?? 50;
-    const showArea = showAreaInSummaries(strategyConfig);
-    // Where to bucket sensors whose state can't be evaluated (unavailable,
-    // unknown, restarting, non-numeric). Default 'good': in a survey of
-    // typical HA installs, the Critical bucket otherwise gets flooded with
-    // offline / never-pressed entities that aren't actionable as low
-    // batteries. Users who want to surface broken sensors as critical can
-    // flip the radio in the editor. Both buckets are defensible defaults;
-    // 'good' keeps the count meaningful for at-a-glance scanning.
-    const unavailableBucket: 'critical' | 'good' =
-      strategyConfig.unavailable_batteries_bucket === 'critical' ? 'critical' : 'good';
-    const critical: string[] = [];
-    const low: string[] = [];
-    const good: string[] = [];
+    const limits: TierLimits = {
+      critical: dashboard.battery_critical_threshold ?? 20,
+      low: dashboard.battery_low_threshold ?? 50,
+    };
+    const fallback: 'critical' | 'good' = dashboard.unavailable_batteries_bucket === 'critical' ? 'critical' : 'good';
 
-    const UNAVAILABLE_STATES = new Set(['unavailable', 'unknown', 'none', 'restarting']);
-
-    for (const entityId of batteryEntities) {
+    const grouped: Record<TierName, string[]> = { critical: [], low: [], good: [] };
+    for (const entityId of getBatteryEntities(hass, dashboard)) {
       const state = hass.states[entityId];
       if (!state) continue;
-      if (entityId.startsWith('binary_sensor.')) {
-        // Unavailable binary battery sensors aren't reporting; mirror the
-        // sensor.* path and respect the user's chosen bucket.
-        if (UNAVAILABLE_STATES.has(state.state)) {
-          (unavailableBucket === 'critical' ? critical : good).push(entityId);
-          continue;
-        }
-        // For device_class === 'battery' binary sensors, state 'on' === low.
-        (state.state === 'on' ? critical : good).push(entityId);
-        continue;
-      }
-      const value = parseFloat(state.state);
-      const unit = state.attributes?.unit_of_measurement;
-      // Only apply percentage thresholds to %-based sensors.
-      // Voltage sensors (V, mV) have device-specific ranges and cannot be
-      // meaningfully compared against percentage thresholds (e.g. 3V would
-      // be "critical" at < 20 which is wrong). Skip them entirely.
-      if (unit && unit !== '%') continue;
-      if (isNaN(value)) {
-        (unavailableBucket === 'critical' ? critical : good).push(entityId);
-        continue;
-      }
-      if (value < criticalThreshold) critical.push(entityId);
-      else if (value <= lowThreshold) low.push(entityId);
-      else good.push(entityId);
+      const tier = tierFor(entityId, state.state, state.attributes?.unit_of_measurement, limits, fallback);
+      if (tier) grouped[tier].push(entityId);
     }
 
-    // Sort each group by battery level (lowest first)
-    const sortByLevel = (a: string, b: string): number => {
-      const valA = parseFloat(hass.states[a]?.state ?? '');
-      const valB = parseFloat(hass.states[b]?.state ?? '');
-      // Both non-numeric → equal, keeping the comparator antisymmetric
-      // (a broken comparator makes sort order engine-dependent).
-      if (isNaN(valA) && isNaN(valB)) return 0;
-      if (isNaN(valA)) return -1;
-      if (isNaN(valB)) return 1;
-      return valA - valB;
-    };
-    critical.sort(sortByLevel);
-    low.sort(sortByLevel);
-    good.sort(sortByLevel);
-
+    const ordering = emptiestFirst(hass);
     const sections: LovelaceSectionConfig[] = [];
+    for (const tier of TIERS) {
+      const ids = grouped[tier.name];
+      ids.sort(ordering);
+      const section = sectionForTier(tier, ids, limits);
+      if (section) sections.push(section);
+    }
 
-    const criticalSection = createBatterySection(critical, 'critical', `< ${criticalThreshold}%`);
-    if (criticalSection) sections.push(criticalSection);
-
-    const lowSection = createBatterySection(low, 'low', `${criticalThreshold}% - ${lowThreshold}%`);
-    if (lowSection) sections.push(lowSection);
-
-    const goodSection = createBatterySection(good, 'good', `> ${lowThreshold}%`);
-    if (goodSection) sections.push(goodSection);
-
-    const finalSections = showArea ? applyAreaContextToSections(sections, hass) : sections;
+    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(sections, hass) : sections;
     return {
       type: 'sections',
-      ...densePlacement(strategyConfig),
-      sections: packSections(strategyConfig, finalSections, 'batteries'),
+      ...densePlacement(dashboard),
+      sections: packSections(dashboard, placed, 'batteries'),
     };
   }
 }

@@ -1,11 +1,18 @@
-## Summary
+## What this changes
 
-<!-- Was wurde geaendert und warum? -->
+<!-- One paragraph. Name the user-visible effect, not the file list. -->
 
-## Test plan
+## Why
 
-- [ ] `npm run build` laeuft ohne Errors/Warnings
-- [ ] Dashboard laedt fehlerfrei (kein Timeout, keine Console-Errors)
-- [ ] Strategy-Editor oeffnet sich und Einstellungen sind funktional
-- [ ] Smoke Test: Alle Views kurz pruefen (Overview, Lichter, Rollos, Raum-Detail)
-- [ ] Betroffene Views/Cards ausfuehrlich getestet
+<!-- Link the issue, or explain the failure this prevents. -->
+
+## How it was checked
+
+- [ ] `npm test` (state the counts)
+- [ ] `npm run lint`, `npx tsc --noEmit`
+- [ ] For a visible change: screenshot or a rendered comparison
+- [ ] For a behaviour change: `tests/cleanroom` diff is either empty (parity) or cited as a delta ID in `docs/rewrite-decisions.md`
+
+## Notes for the reviewer
+
+<!-- Anything you are unsure about, or deliberately left out. -->

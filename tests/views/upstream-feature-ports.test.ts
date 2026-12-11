@@ -99,7 +99,7 @@ describe('#301/#330 — room section keys', () => {
     });
     const hs = headings(view);
     const pinIdx = hs.findIndex((h) => /pin/i.test(h));
-    const miscIdx = hs.findIndex((h) => /misc|sonstig/i.test(h));
+    const miscIdx = hs.findIndex((h) => /misc|sonstig|other/i.test(h));
     expect(miscIdx).toBeGreaterThanOrEqual(0);
     expect(pinIdx).toBeGreaterThan(miscIdx);
   });

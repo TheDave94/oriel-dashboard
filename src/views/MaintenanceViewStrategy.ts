@@ -1,26 +1,17 @@
-// ====================================================================
-// VIEW STRATEGY — MAINTENANCE (Updates, Critical Batteries, Unavailable Devices)
-// ====================================================================
-// Opt-in admin-flavoured view (show_maintenance_view). Ported from
-// upstream simon42 #344, adapted to Oriel's Registry + section-packing
-// architecture (the upstream video-tips subsystem is deliberately not
-// ported — simon42-branded content). Main content:
-//   1. Pending updates as tiles (category-inclusive — Shelly firmware
-//      updates ship as config/diagnostic entities)
-//   2. Critical batteries (mirrors the Batteries view's critical bucket;
-//      heading deep-links there when that view is enabled)
-//   3. Unavailable devices — one tile per DEVICE where ALL visible
-//      entities are unavailable (single broken entities on otherwise
-//      healthy devices deliberately don't count); last, it's usually
-//      the longest list
-//   4. HA's built-in repairs / updates / discovered-devices cards —
-//      the card types only exist since HA 2026.3 (an unknown type
-//      renders as a red error card), so they're version-gated; older
-//      frontends simply get nothing extra (the update tiles already
-//      cover updates)
-//   5. 24h activity logbook scoped to exactly the entities this view
-//      reported (show_maintenance_activity, default on)
-// ====================================================================
+// Maintenance view: the admin-flavoured checklist of things that need
+// attention, gated by `show_maintenance_view`. In order:
+//
+//   1. HA's own repairs / updates / discovered-devices cards — only on
+//      frontends new enough to know them (2026.3+); older ones would
+//      render an unknown card type as a red error.
+//   2. Pending updates as tiles, including firmware updates that
+//      arrive as config-category entities (Shelly does this).
+//   3. Batteries below the critical limit, using the same rule as the
+//      Batteries view so the two never disagree about "critical".
+//   4. Devices that are wholly unreachable — rolled up to one tile per
+//      device, and only when every visible entity of the device is
+//      unavailable. Deliberately last: usually the longest list.
+//   5. A 24-hour logbook over exactly the entities listed above.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import { densePlacement } from '../utils/view-builder';
@@ -38,236 +29,134 @@ interface MaintenanceViewStrategyParams {
 }
 
 /**
- * Numeric HA-version gate ('2026.3.1' → major 2026, minor 3). String
- * comparison would get '2026.10' < '2026.3' wrong, so parse the two
- * leading components as integers. Missing/unparsable versions fail
- * closed (false) — better no built-in cards than red error cards.
- * Exported for tests.
+ * Whether the running HA version is at least `major.minor`. The two
+ * leading numeric components are compared as numbers — a string
+ * compare would judge '2026.10' older than '2026.3'. An absent or
+ * unparsable version counts as too old: better to omit the built-in
+ * cards than to emit cards the frontend cannot render. Exported for
+ * tests.
  */
 export function haVersionAtLeast(hass: HomeAssistant, major: number, minor: number): boolean {
-  const raw = hass.config?.version;
-  if (typeof raw !== 'string') return false;
-  const match = raw.match(/^(\d+)\.(\d+)/);
-  if (!match || !match[1] || !match[2]) return false;
-  const maj = parseInt(match[1], 10);
-  const min = parseInt(match[2], 10);
-  return maj > major || (maj === major && min >= minor);
+  const version = hass.config?.version;
+  if (typeof version !== 'string') return false;
+  const parsed = version.match(/^(\d+)\.(\d+)/);
+  if (!parsed?.[1] || !parsed?.[2]) return false;
+  const foundMajor = Number(parsed[1]);
+  const foundMinor = Number(parsed[2]);
+  return foundMajor > major || (foundMajor === major && foundMinor >= minor);
 }
 
-/** Pending update entities — category-inclusive, state 'on' only. */
-function collectPendingUpdates(hass: HomeAssistant): string[] {
-  return Registry.getUpdateEntityIds().filter((id) => hass.states[id]?.state === 'on');
+// -- Shared tile/section construction -----------------------------------
+
+interface TileOptions {
+  contents: string | string[];
+  colour?: string;
+  label?: string;
 }
 
-const UNAVAILABLE_STATES = new Set(['unavailable', 'unknown', 'none', 'restarting']);
+function maintenanceTile(entityId: string, options: TileOptions): LovelaceCardConfig {
+  return {
+    type: 'tile',
+    entity: entityId,
+    ...(options.label !== undefined ? { name: options.label } : {}),
+    vertical: false,
+    state_content: options.contents,
+    ...(options.colour ? { color: options.colour } : {}),
+    ...phoneFullWidth(),
+  };
+}
 
-/**
- * Critical batteries — mirrors the Batteries view's critical bucket
- * exactly (same thresholds, same unavailable_batteries_bucket handling,
- * same voltage-sensor skip) so both views always agree on what's
- * critical. Sorted lowest level first.
- */
-function collectCriticalBatteries(hass: HomeAssistant, config: OrielConfig): string[] {
-  const criticalThreshold = config.battery_critical_threshold ?? 20;
-  const unavailableIsCritical = config.unavailable_batteries_bucket === 'critical';
-  const critical: string[] = [];
-
-  for (const entityId of getBatteryEntities(hass, config)) {
-    const state = hass.states[entityId];
-    if (!state) continue;
-    if (entityId.startsWith('binary_sensor.')) {
-      if (UNAVAILABLE_STATES.has(state.state)) {
-        if (unavailableIsCritical) critical.push(entityId);
-        continue;
-      }
-      // device_class 'battery' binary sensors: 'on' === low.
-      if (state.state === 'on') critical.push(entityId);
-      continue;
-    }
-    const value = parseFloat(state.state);
-    const unit = state.attributes?.unit_of_measurement;
-    // Percentage thresholds only apply to %-based sensors (see
-    // BatteriesViewStrategy for the voltage-sensor rationale).
-    if (unit && unit !== '%') continue;
-    if (isNaN(value)) {
-      if (unavailableIsCritical) critical.push(entityId);
-      continue;
-    }
-    if (value < criticalThreshold) critical.push(entityId);
+/** A titled heading whose text carries the number of things listed. */
+function countedHeading(textKey: string, icon: string, count: number, navigatePath?: string): LovelaceCardConfig {
+  const heading: LovelaceCardConfig = {
+    type: 'heading',
+    heading: `${localize(textKey)} (${count})`,
+    heading_style: 'title',
+    icon,
+  };
+  if (navigatePath) {
+    heading.tap_action = { action: 'navigate', navigation_path: navigatePath };
   }
+  return heading;
+}
 
-  critical.sort((a, b) => {
-    const valA = parseFloat(hass.states[a]?.state ?? '');
-    const valB = parseFloat(hass.states[b]?.state ?? '');
-    if (isNaN(valA)) return -1;
-    if (isNaN(valB)) return 1;
-    return valA - valB;
-  });
-  return critical;
+function titledSection(heading: LovelaceCardConfig, tiles: LovelaceCardConfig[]): LovelaceSectionConfig | null {
+  if (tiles.length === 0) return null;
+  return { type: 'grid', cards: [heading, ...tiles] };
+}
+
+// -- Section builders (exported for unit tests) --------------------------
+
+/** Pending updates as orange tiles. */
+export function buildUpdatesSection(pendingIds: string[]): LovelaceSectionConfig | null {
+  const tiles = pendingIds.map((entityId) =>
+    maintenanceTile(entityId, { contents: ['state', 'installed_version'], colour: 'orange' })
+  );
+  return titledSection(countedHeading('maintenance.updates', 'mdi:update', tiles.length), tiles);
+}
+
+/** Critical batteries as red tiles; heading links to the Batteries view. */
+export function buildCriticalBatteriesSection(
+  criticalIds: string[],
+  config: OrielConfig
+): LovelaceSectionConfig | null {
+  const tiles = criticalIds.map((entityId) =>
+    maintenanceTile(entityId, { contents: ['state', 'last_changed'], colour: 'red' })
+  );
+  const linksToBatteries = config.show_battery_summary !== false ? 'batteries' : undefined;
+  return titledSection(
+    countedHeading('maintenance.critical_batteries', 'mdi:battery-alert', tiles.length, linksToBatteries),
+    tiles
+  );
 }
 
 interface UnavailableDevice {
-  /** First visible entity — the tile rides on it. */
+  /** First visible entity of the device — the tile rides on it. */
   representativeId: string;
-  /** Device display name (name_by_user beats integration name). */
+  /** Device display name (a user-given name beats the integration's). */
   name: string;
 }
 
-/**
- * Devices where ALL visible entities are 'unavailable'. A single broken
- * entity on an otherwise healthy device deliberately doesn't count —
- * that's an entity problem, not a device outage. Devices with zero
- * visible entities are skipped (nothing to represent them with).
- */
-function collectUnavailableDevices(hass: HomeAssistant): UnavailableDevice[] {
-  const out: UnavailableDevice[] = [];
-  for (const deviceId of Object.keys(hass.devices ?? {})) {
-    const visibleIds = Registry.getEntityIdsForDevice(deviceId).filter(
-      (id) => !Registry.isEntityExcluded(id) && hass.states[id] !== undefined,
-    );
-    const representativeId = visibleIds[0];
-    if (!representativeId) continue;
-    if (!visibleIds.every((id) => hass.states[id]?.state === 'unavailable')) continue;
-
-    const device = Registry.getDevice(deviceId);
-    out.push({
-      representativeId,
-      name: device?.name_by_user || device?.name || representativeId,
-    });
-  }
-  out.sort((a, b) => a.name.localeCompare(b.name));
-  return out;
-}
-
-// -- Section builders (exported for unit tests) ------------------------
-
-/** Pending updates as tiles — same construction as the overview's maintenance section. */
-export function buildUpdatesSection(pendingIds: string[]): LovelaceSectionConfig | null {
-  if (pendingIds.length === 0) return null;
-  return {
-    type: 'grid',
-    cards: [
-      {
-        type: 'heading',
-        heading: `${localize('maintenance.updates')} (${pendingIds.length})`,
-        heading_style: 'title',
-        icon: 'mdi:update',
-      },
-      ...pendingIds.map((entityId) => ({
-        type: 'tile',
-        entity: entityId,
-        vertical: false,
-        state_content: ['state', 'installed_version'],
-        color: 'orange',
-        ...phoneFullWidth(),
-      })),
-    ],
-  };
-}
-
-/** Critical batteries; heading deep-links to the Batteries view when it's enabled. */
-export function buildCriticalBatteriesSection(
-  criticalIds: string[],
-  config: OrielConfig,
-): LovelaceSectionConfig | null {
-  if (criticalIds.length === 0) return null;
-  const batteriesViewEnabled = config.show_battery_summary !== false;
-  return {
-    type: 'grid',
-    cards: [
-      {
-        type: 'heading',
-        heading: `${localize('maintenance.critical_batteries')} (${criticalIds.length})`,
-        heading_style: 'title',
-        icon: 'mdi:battery-alert',
-        ...(batteriesViewEnabled
-          ? { tap_action: { action: 'navigate', navigation_path: 'batteries' } }
-          : {}),
-      },
-      ...criticalIds.map((entityId) => ({
-        type: 'tile',
-        entity: entityId,
-        vertical: false,
-        state_content: ['state', 'last_changed'],
-        color: 'red',
-        ...phoneFullWidth(),
-      })),
-    ],
-  };
-}
-
-/** Unavailable devices — one tile per device, riding its first visible entity. */
-export function buildUnavailableDevicesSection(
-  devices: UnavailableDevice[],
-): LovelaceSectionConfig | null {
-  if (devices.length === 0) return null;
-  return {
-    type: 'grid',
-    cards: [
-      {
-        type: 'heading',
-        heading: `${localize('maintenance.unavailable_devices')} (${devices.length})`,
-        heading_style: 'title',
-        icon: 'mdi:lan-disconnect',
-      },
-      ...devices.map((device) => ({
-        type: 'tile',
-        entity: device.representativeId,
-        name: device.name,
-        vertical: false,
-        state_content: 'last_changed',
-        ...phoneFullWidth(),
-      })),
-    ],
-  };
+/** One plain tile per wholly-unavailable device, named after the device. */
+export function buildUnavailableDevicesSection(devices: UnavailableDevice[]): LovelaceSectionConfig | null {
+  const tiles = devices.map((device) =>
+    maintenanceTile(device.representativeId, { contents: 'last_changed', label: device.name })
+  );
+  return titledSection(countedHeading('maintenance.unavailable_devices', 'mdi:lan-disconnect', tiles.length), tiles);
 }
 
 /**
- * HA's built-in repairs / updates / discovered-devices cards. The card
- * types only exist since HA 2026.3 — on older frontends an unknown card
- * type renders as a red error card, so this degrades to nothing there
- * (the update tiles already cover updates). The cards gate themselves
- * to admins and hide when empty. Exported for tests.
+ * HA's built-in repairs, updates and discovered-devices cards. These
+ * card types exist only since 2026.3, hence the version gate; the
+ * cards hide themselves when empty and stay admin-only. Exported for
+ * tests.
  */
 export function buildNativeMaintenanceSection(hass: HomeAssistant): LovelaceSectionConfig | null {
   if (!haVersionAtLeast(hass, 2026, 3)) return null;
-  const cards: LovelaceCardConfig[] = [
-    {
-      type: 'repairs',
-      hide_empty: true,
-      grid_options: { columns: 'full' },
-    },
-    {
-      type: 'updates',
-      hide_empty: true,
-      grid_options: { columns: 'full' },
-    },
-    {
-      type: 'discovered-devices',
-      hide_empty: true,
-      grid_options: { columns: 'full' },
-    },
-  ];
+  const kinds = ['repairs', 'updates', 'discovered-devices'];
+  const cards: LovelaceCardConfig[] = kinds.map((kind) => ({
+    type: kind,
+    hide_empty: true,
+    grid_options: { columns: 'full' },
+  }));
   return { type: 'grid', cards };
 }
 
-/** Logbook queries get heavy with long entity lists — bound the target. */
-const MAX_ACTIVITY_ENTITIES = 50;
+/** Logbook queries get heavy with long lists — cap the target size. */
+const ACTIVITY_TARGET_LIMIT = 50;
 
 /**
- * 24h logbook scoped to exactly the entities this view reported
- * (pending updates, critical batteries, unavailable-device
- * representatives). Opt-out via show_maintenance_activity; auto-hides
- * without the logbook integration or when nothing was reported.
- * Exported for tests.
+ * The 24-hour logbook over exactly what this view reported. Off when
+ * `show_maintenance_activity` is false, when the logbook integration
+ * is absent, or when nothing was reported. Exported for tests.
  */
 export function buildMaintenanceActivitySection(
   hass: HomeAssistant,
   config: OrielConfig,
-  reportedEntityIds: string[],
+  reportedEntityIds: string[]
 ): LovelaceSectionConfig | null {
   if (config.show_maintenance_activity === false) return null;
-  if (!hass.config?.components?.includes('logbook')) return null;
+  if (hass.config?.components?.includes('logbook') !== true) return null;
   if (reportedEntityIds.length === 0) return null;
 
   return {
@@ -281,7 +170,7 @@ export function buildMaintenanceActivitySection(
       },
       {
         type: 'logbook',
-        target: { entity_id: reportedEntityIds.slice(0, MAX_ACTIVITY_ENTITIES) },
+        target: { entity_id: reportedEntityIds.slice(0, ACTIVITY_TARGET_LIMIT) },
         hours_to_show: 24,
         grid_options: { columns: 12 },
       },
@@ -289,49 +178,118 @@ export function buildMaintenanceActivitySection(
   };
 }
 
+// -- Collecting what belongs on the view ---------------------------------
+
+/** Update entities currently offering an update (state `on`). */
+function pendingUpdateIds(hass: HomeAssistant): string[] {
+  return Registry.getUpdateEntityIds().filter((id) => hass.states[id]?.state === 'on');
+}
+
+const UNREADABLE_BATTERY_STATES = new Set(['unavailable', 'unknown', 'none', 'restarting']);
+
+/**
+ * Is this battery past the critical limit? Binary battery sensors
+ * signal low with `on`; percentage sensors compare numerically
+ * against `floor`. Voltage-reporting sensors never qualify (their
+ * numbers are not percentages). Readings that cannot be evaluated
+ * count only when the user assigns them to the critical tier.
+ */
+function pastCritical(
+  entityId: string,
+  reading: string,
+  unit: string | undefined,
+  floor: number,
+  unreadableCounts: boolean
+): boolean {
+  if (entityId.startsWith('binary_sensor.')) {
+    if (UNREADABLE_BATTERY_STATES.has(reading)) return unreadableCounts;
+    return reading === 'on';
+  }
+  if (unit && unit !== '%') return false;
+  const level = parseFloat(reading);
+  if (Number.isNaN(level)) return unreadableCounts;
+  return level < floor;
+}
+
+/** Batteries below the critical limit, emptiest first. */
+function criticalBatteryIds(hass: HomeAssistant, config: OrielConfig): string[] {
+  const floor = config.battery_critical_threshold ?? 20;
+  const unreadableCounts = config.unavailable_batteries_bucket === 'critical';
+
+  const found = getBatteryEntities(hass, config).filter((entityId) => {
+    const state = hass.states[entityId];
+    if (!state) return false;
+    return pastCritical(entityId, state.state, state.attributes?.unit_of_measurement, floor, unreadableCounts);
+  });
+
+  const charge = (entityId: string): number => parseFloat(hass.states[entityId]?.state ?? '');
+  found.sort((a, b) => {
+    const chargeA = charge(a);
+    const chargeB = charge(b);
+    if (Number.isNaN(chargeA)) return -1;
+    if (Number.isNaN(chargeB)) return 1;
+    return chargeA - chargeB;
+  });
+  return found;
+}
+
+/**
+ * Devices whose visible entities are unavailable without exception.
+ * One broken entity on an otherwise reachable device is an entity
+ * problem, not a device outage, so partial failures do not qualify;
+ * devices with no visible entities cannot be represented at all.
+ */
+function fullyUnavailableDevices(hass: HomeAssistant): UnavailableDevice[] {
+  const rollups: UnavailableDevice[] = [];
+
+  for (const deviceId of Object.keys(hass.devices ?? {})) {
+    const visibleIds = Registry.getEntityIdsForDevice(deviceId).filter(
+      (entityId) => !Registry.isEntityExcluded(entityId) && hass.states[entityId] !== undefined
+    );
+    if (visibleIds.length === 0) continue;
+    if (!visibleIds.every((entityId) => hass.states[entityId]?.state === 'unavailable')) {
+      continue;
+    }
+
+    const representativeId = visibleIds[0];
+    if (!representativeId) continue;
+    const device = Registry.getDevice(deviceId);
+    rollups.push({
+      representativeId,
+      name: device?.name_by_user || device?.name || representativeId,
+    });
+  }
+
+  return rollups.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 class OrielViewMaintenance extends HTMLElement {
-  static async generate(
-    config: MaintenanceViewStrategyParams,
-    hass: HomeAssistant,
-  ): Promise<LovelaceViewConfig> {
-    // Ensure Registry is initialized (idempotent — no-op if already done)
-    Registry.initialize(hass, config.config || {});
+  static async generate(config: MaintenanceViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
+    const dashboard = config.config || {};
+    Registry.initialize(hass, dashboard);
 
-    const strategyConfig = config.config || {};
+    const pending = pendingUpdateIds(hass);
+    const critical = criticalBatteryIds(hass, dashboard);
+    const unavailable = fullyUnavailableDevices(hass);
 
-    const pendingUpdates = collectPendingUpdates(hass);
-    const criticalBatteries = collectCriticalBatteries(hass, strategyConfig);
-    const unavailableDevices = collectUnavailableDevices(hass);
+    const candidates: (LovelaceSectionConfig | null)[] = [
+      buildNativeMaintenanceSection(hass),
+      buildUpdatesSection(pending),
+      buildCriticalBatteriesSection(critical, dashboard),
+      buildUnavailableDevicesSection(unavailable),
+      buildMaintenanceActivitySection(hass, dashboard, [
+        ...pending,
+        ...critical,
+        ...unavailable.map((device) => device.representativeId),
+      ]),
+    ];
+    const sections = candidates.filter((section): section is LovelaceSectionConfig => section !== null);
 
-    const sections: LovelaceSectionConfig[] = [];
-
-    const nativeSection = buildNativeMaintenanceSection(hass);
-    if (nativeSection) sections.push(nativeSection);
-
-    const updatesSection = buildUpdatesSection(pendingUpdates);
-    if (updatesSection) sections.push(updatesSection);
-
-    const batteriesSection = buildCriticalBatteriesSection(criticalBatteries, strategyConfig);
-    if (batteriesSection) sections.push(batteriesSection);
-
-    // Unavailable devices deliberately last — usually the longest list.
-    const unavailableSection = buildUnavailableDevicesSection(unavailableDevices);
-    if (unavailableSection) sections.push(unavailableSection);
-
-    const activitySection = buildMaintenanceActivitySection(hass, strategyConfig, [
-      ...pendingUpdates,
-      ...criticalBatteries,
-      ...unavailableDevices.map((device) => device.representativeId),
-    ]);
-    if (activitySection) sections.push(activitySection);
-
-    const finalSections = showAreaInSummaries(strategyConfig)
-      ? applyAreaContextToSections(sections, hass)
-      : sections;
+    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(sections, hass) : sections;
     return {
       type: 'sections',
-      ...densePlacement(strategyConfig),
-      sections: packSections(strategyConfig, finalSections, 'maintenance'),
+      ...densePlacement(dashboard),
+      sections: packSections(dashboard, placed, 'maintenance'),
     };
   }
 }

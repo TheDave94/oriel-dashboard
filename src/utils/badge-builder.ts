@@ -1,64 +1,62 @@
-// ====================================================================
-// Badge Builder - Person Badges
-// ====================================================================
-// Ported from dist/utils/oriel-badge-builder.js with full TypeScript types.
-// Creates entity badges for person presence (home / away).
-// ====================================================================
+// Header badges for people, for the overview view.
+//
+// Home Assistant reports a person entity's current zone as its state
+// ("home" at home, otherwise the zone name), so surfacing `state` in the
+// badge is enough to show where someone is. Each badge is a plain entity
+// badge: the person's picture, their first name, and — depending on the
+// chosen layout — their state and/or when it last changed.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceBadgeConfig } from '../types/lovelace';
 import type { PersonData } from '../types/strategy';
 
+/** How much a person badge shows beyond picture and name. */
 export type PersonBadgeLayout = 'minimal' | 'with_state' | 'with_state_and_time';
 
 /**
- * Creates Lovelace entity badges for a list of persons.
+ * The `state_content` values each layout asks Home Assistant to render
+ * inside the badge. An empty list means the badge shows no state line.
+ */
+const STATE_FIELDS_BY_LAYOUT: Record<PersonBadgeLayout, readonly string[]> = {
+  minimal: [],
+  with_state: ['state'],
+  with_state_and_time: ['state', 'last_changed'],
+};
+
+/**
+ * Build one entity badge per person who has a state and is not hidden in
+ * the entity registry. Anyone else is simply left out.
  *
- * - Home → green badge (default entity color)
- * - Away → accent/orange badge
- * - Zone-aware: HA's person.state is the zone name when in a non-home
- *   zone (e.g. "Work"), so `state_content: 'state'` surfaces it
- *   automatically — no extra wiring needed
- * - Hidden entities (registry hidden === true) are excluded
- * - Name is trimmed to first name only
- *
- * @param layout 'minimal' = name/picture only; 'with_state' = adds state
- *               (zone or home/away, default); 'with_state_and_time' adds
- *               last_changed too
+ * The badge carries a single state field as a bare string and several
+ * fields as a list — that is the shape Home Assistant's entity badge
+ * expects for `state_content`.
  */
 export function createPersonBadges(
   persons: PersonData[],
   hass: HomeAssistant,
-  layout: PersonBadgeLayout = 'with_state',
+  layout: PersonBadgeLayout = 'with_state'
 ): LovelaceBadgeConfig[] {
-  const badges: LovelaceBadgeConfig[] = [];
+  // Copy the layout's field list so every badge handed out from this call
+  // shares the one list this call created. An unrecognised layout (only
+  // reachable from untyped config) falls back to showing no state.
+  const stateFields: readonly string[] = STATE_FIELDS_BY_LAYOUT[layout] ?? [];
+  const showState = stateFields.length > 0;
+  const stateContent = !showState ? undefined : stateFields.length === 1 ? stateFields[0] : [...stateFields];
 
-  const stateContent: string[] = [];
-  if (layout === 'with_state' || layout === 'with_state_and_time') stateContent.push('state');
-  if (layout === 'with_state_and_time') stateContent.push('last_changed');
-
-  for (const person of persons) {
-    const state = hass.states[person.entity_id];
-    if (!state) continue;
-
-    // Registry check: skip if entity is hidden
-    const registryEntry = hass.entities[person.entity_id];
-    if (registryEntry?.hidden === true) continue;
-
-    const firstName = person.name.split(' ')[0];
-
-    badges.push({
+  return persons
+    .filter((person) => {
+      if (!hass.states[person.entity_id]) return false;
+      return hass.entities[person.entity_id]?.hidden !== true;
+    })
+    .map((person) => ({
       type: 'entity',
       entity: person.entity_id,
-      name: firstName,
+      name: person.name.split(' ')[0],
       show_entity_picture: true,
-      show_state: stateContent.length > 0,
-      ...(stateContent.length > 0 ? { state_content: stateContent.length === 1 ? stateContent[0] : stateContent } : {}),
+      show_state: showState,
+      ...(showState ? { state_content: stateContent } : {}),
       show_name: true,
       show_icon: true,
       tap_action: { action: 'more-info' },
-    } as LovelaceBadgeConfig);
-  }
-
-  return badges;
+    }));
 }

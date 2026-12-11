@@ -1,10 +1,4 @@
-// ====================================================================
-// Areas Section Builder
-// ====================================================================
-// Ported from dist/utils/oriel-section-builder.js (createAreasSection)
-// with full TypeScript types.
-// Creates area cards grouped by floor or as a single flat section.
-// ====================================================================
+// Areas section builder: creates area cards either flat or grouped by floor.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
@@ -14,8 +8,9 @@ import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
 import { getOrderedFloorIds, roomViewPath } from '../utils/name-utils';
 
-// Area control domains to check (same as HA, with optional 'switch')
-const CONTROL_DOMAINS = [
+// Control types that can appear as shortcut features on area cards.
+// Order matters: this defines the canonical display order.
+const SHORTCUT_CONTROLS = [
   'light',
   'fan',
   'switch',
@@ -31,99 +26,96 @@ const CONTROL_DOMAINS = [
   'cover-damper',
 ] as const;
 
-type ControlDomain = (typeof CONTROL_DOMAINS)[number];
+type ShortcutControl = (typeof SHORTCUT_CONTROLS)[number];
 
-/**
- * Pre-computes which area-controls actually have entities in this area.
- * This avoids the area card having to scan all entities at render time.
- * Same approach as HA's areas-overview-view-strategy.
- */
-function getAreaControls(areaId: string, hass: HomeAssistant): ControlDomain[] {
-  const areaEntities = Registry.getVisibleEntitiesForArea(areaId);
-  if (areaEntities.length === 0) return [];
+// Binary sensor classes indicating active alerts (motion, safety issues, etc.)
+// Excludes informational classes like battery level or connectivity.
+const ALERT_CLASSES = new Set([
+  'motion', 'occupancy', 'sound',
+  'moisture',
+  'smoke', 'gas', 'heat', 'cold', 'safety', 'tamper', 'vibration',
+]);
 
-  const found = new Set<ControlDomain>();
+// Opening sensors gated separately because they are often always-present.
+const OPENING_CLASSES = new Set(['window', 'door', 'opening', 'garage_door']);
 
-  for (const entity of areaEntities) {
+// Scan entities in an area to find which control types are present.
+// Returns controls in canonical order regardless of entity iteration order.
+function detectAreaControls(areaId: string, hass: HomeAssistant): ShortcutControl[] {
+  const entities = Registry.getVisibleEntitiesForArea(areaId);
+  if (entities.length === 0) return [];
+
+  const present = new Set<ShortcutControl>();
+
+  for (const entity of entities) {
     const state = hass.states[entity.entity_id];
     if (!state) continue;
 
     const domain = entity.entity_id.split('.')[0];
     const deviceClass = state.attributes?.device_class as string | undefined;
 
-    if (domain === 'light') found.add('light');
-    else if (domain === 'fan') found.add('fan');
-    else if (domain === 'switch' && Registry.config.show_switches_on_areas) found.add('switch');
-    else if (domain === 'cover' && deviceClass) {
-      const key = `cover-${deviceClass}` as ControlDomain;
-      if (CONTROL_DOMAINS.includes(key)) found.add(key);
+    if (domain === 'light') {
+      present.add('light');
+    } else if (domain === 'fan') {
+      present.add('fan');
+    } else if (domain === 'switch' && Registry.config.show_switches_on_areas) {
+      present.add('switch');
+    } else if (domain === 'cover' && deviceClass) {
+      const controlKey = `cover-${deviceClass}` as ShortcutControl;
+      if (SHORTCUT_CONTROLS.includes(controlKey)) {
+        present.add(controlKey);
+      }
     }
   }
 
-  // Return in canonical CONTROL_DOMAINS order, not entity-iteration order.
-  // Set preserves insertion order in JS, which depends on the order entities
-  // happened to be added — that varies between areas (because the entity
-  // registry returns entities in registration order), so without an explicit
-  // sort, two areas with the same control mix could produce shortcut icons
-  // in different orders. Original analysis: upstream simon42#201.
-  return CONTROL_DOMAINS.filter((d) => found.has(d));
+  return SHORTCUT_CONTROLS.filter((control) => present.has(control));
 }
 
-// Alert-relevant binary sensor device classes.
-// Excludes noisy classes like light, connectivity, battery, plug, power, running, problem.
-const ALERT_DEVICE_CLASSES = new Set([
-  'motion', 'occupancy', 'sound',
-  'moisture',
-  'smoke', 'gas', 'heat', 'cold', 'safety', 'tamper', 'vibration',
-]);
-
-// Window/door alerts are gated by a separate toggle (show_window_alerts_on_areas)
-// because they're less universally desired — many users have permanent contact
-// sensors on doors that they don't want as constant "alerts" on the overview.
-const WINDOW_ALERT_DEVICE_CLASSES = new Set(['window', 'door', 'opening', 'garage_door']);
-
-/**
- * Pre-computes which binary sensor alert classes exist in this area.
- * Only returns device classes from the allowlist that have at least one
- * binary_sensor entity, so the area card doesn't scan all entities at render time.
- */
-function getAreaAlertClasses(
+// Find which alert-indicating binary sensor classes exist in an area.
+// Standard alerts and opening alerts are toggled independently.
+function detectAreaAlerts(
   areaId: string,
   hass: HomeAssistant,
-  includeStandardAlerts: boolean,
-  includeWindowAlerts: boolean
+  includeStandard: boolean,
+  includeOpenings: boolean,
 ): string[] {
-  const areaEntities = Registry.getVisibleEntitiesForArea(areaId);
-  if (areaEntities.length === 0) return [];
+  const entities = Registry.getVisibleEntitiesForArea(areaId);
+  if (entities.length === 0) return [];
 
   const found = new Set<string>();
 
-  for (const entity of areaEntities) {
-    const domain = entity.entity_id.split('.')[0];
-    if (domain !== 'binary_sensor') continue;
+  for (const entity of entities) {
+    if (!entity.entity_id.startsWith('binary_sensor.')) continue;
 
     const state = hass.states[entity.entity_id];
     const deviceClass = state?.attributes?.device_class as string | undefined;
     if (!deviceClass) continue;
-    if (includeStandardAlerts && ALERT_DEVICE_CLASSES.has(deviceClass)) found.add(deviceClass);
-    else if (includeWindowAlerts && WINDOW_ALERT_DEVICE_CLASSES.has(deviceClass)) found.add(deviceClass);
+
+    if (includeStandard && ALERT_CLASSES.has(deviceClass)) {
+      found.add(deviceClass);
+    } else if (includeOpenings && OPENING_CLASSES.has(deviceClass)) {
+      found.add(deviceClass);
+    }
   }
 
-  // Canonical order, not entity-iteration order — same reasoning as the
-  // controls sort above (simon42#201): identical alert mixes must render
-  // identical badge order on every area card.
-  return [...ALERT_DEVICE_CLASSES, ...WINDOW_ALERT_DEVICE_CLASSES].filter((c) => found.has(c));
+  // Maintain canonical ordering: standard alerts first, then openings.
+  return [...ALERT_CLASSES, ...OPENING_CLASSES].filter((cls) => found.has(cls));
 }
 
-/**
- * Builds a single area card config for use in area sections.
- * Pre-filters controls and sensor_classes like HA does — the card
- * only gets what actually exists, avoiding expensive entity scanning at render.
- */
-function buildAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCardConfig {
-  const controls = getAreaControls(area.area_id, hass);
+// Default floor icons when the floor registry has no icon set.
+// Basement (-1), ground through third floor (0-3), generic fallback otherwise.
+function defaultFloorIcon(level: number | null | undefined): string {
+  if (level == null) return 'mdi:floor-plan';
+  if (level === -1) return 'mdi:home-floor-negative-1';
+  if (level >= 0 && level <= 3) return `mdi:home-floor-${level}`;
+  return 'mdi:floor-plan';
+}
 
-  // Only include sensor_classes that are configured on the area (like HA does)
+// Build a single area card with pre-filtered controls and sensor classes.
+// Pre-filtering avoids the card scanning entities at render time.
+function makeAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCardConfig {
+  const controls = detectAreaControls(area.area_id, hass);
+
   const sensorClasses: string[] = [];
   if (area.temperature_entity_id && hass.states[area.temperature_entity_id]) {
     sensorClasses.push('temperature');
@@ -132,15 +124,14 @@ function buildAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCa
     sensorClasses.push('humidity');
   }
 
-  // Pre-filter alert classes if enabled. Window/door classes are gated by a
-  // separate toggle so users can opt into open-window badges independently.
-  const showAlerts = Registry.config.show_alerts_on_areas === true;
-  const showWindowAlerts = Registry.config.show_window_alerts_on_areas === true;
-  const alertClasses = showAlerts || showWindowAlerts
-    ? getAreaAlertClasses(area.area_id, hass, showAlerts, showWindowAlerts)
-    : undefined;
+  const wantAlerts = Registry.config.show_alerts_on_areas === true;
+  const wantOpenings = Registry.config.show_window_alerts_on_areas === true;
+  const alertClasses =
+    wantAlerts || wantOpenings
+      ? detectAreaAlerts(area.area_id, hass, wantAlerts, wantOpenings)
+      : undefined;
 
-  const native: LovelaceCardConfig = {
+  const baseCard: LovelaceCardConfig = {
     type: 'area',
     area: area.area_id,
     display_type: 'compact',
@@ -153,62 +144,44 @@ function buildAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCa
     grid_options: { columns: 'full' },
   };
 
-  // #150: long-press → scene menu. HA's area card has no hold_action, so
-  // when enabled AND the area has scenes, wrap the native card in
-  // oriel-area-card (which owns the hold gesture). Otherwise emit the
-  // native card unchanged — zero overhead when the feature is off.
+  // Long-press scene menu: when enabled and scenes exist, wrap the card.
+  // The wrapper handles tap (navigate) and hold (scene picker) gestures.
+  // With the feature off, emit the native card directly.
   if (Registry.config.area_hold_shows_scenes === true) {
-    const scenes = Registry.getVisibleEntitiesForArea(area.area_id)
-      .map((e) => e.entity_id)
+    const sceneIds = Registry.getVisibleEntitiesForArea(area.area_id)
+      .map((entity) => entity.entity_id)
       .filter((id) => id.startsWith('scene.'));
-    if (scenes.length > 0) {
-      // Disable the inner card's own tap so the gesture bubbles to the
-      // wrapper (which owns tap → navigate and hold → scene menu). The
-      // wrapper carries navigation_path to replicate the tap navigation.
-      const inner: LovelaceCardConfig = { ...native, tap_action: { action: 'none' } };
-      delete (inner as { navigation_path?: string }).navigation_path;
+
+    if (sceneIds.length > 0) {
+      const wrappedInner: LovelaceCardConfig = {
+        ...baseCard,
+        tap_action: { action: 'none' },
+      };
+      delete (wrappedInner as { navigation_path?: string }).navigation_path;
+
       return {
         type: 'custom:oriel-area-card',
-        area_card_config: inner,
-        scenes,
+        area_card_config: wrappedInner,
+        scenes: sceneIds,
         navigation_path: roomViewPath(area.area_id),
       };
     }
   }
 
-  return native;
+  return baseCard;
 }
 
-/**
- * Fallback floor icons based on HA's floor icons (mdi:home-floor-0 to mdi:home-floor-3, mdi:home-floor-negative-1).
- * HA doesn't provide a default icon for floors, but these are commonly used in custom floor plans.
- */
-function getFloorIcon(level: number | null | undefined): string {
-  if (level == null) return 'mdi:floor-plan';
-  if (level === -1) return 'mdi:home-floor-negative-1';
-  if (level >= 0 && level <= 3) return `mdi:home-floor-${level}`;
-  return 'mdi:floor-plan';
-}
-
-/**
- * Creates the areas section(s).
- *
- * - Without floor grouping: returns a single section with all areas.
- * - With floor grouping: returns an array of sections, one per floor,
- *   plus an optional "Weitere Bereiche" section for areas without a floor.
- */
 export function createAreasSection(
   visibleAreas: AreaRegistryEntry[],
   groupByFloors: boolean,
   hass: HomeAssistant,
   hideAreasHeading: boolean = false,
   hideAreasOtherHeading: boolean = false,
-  floorsDisplay?: FloorsDisplay
+  floorsDisplay?: FloorsDisplay,
 ): LovelaceSectionConfig | LovelaceSectionConfig[] | null {
-  // Auto-hide: no visible areas → no section at all (not a lonely heading)
   if (visibleAreas.length === 0) return null;
 
-  // No floor grouping: flat list
+  // Flat layout: single section with all areas.
   if (!groupByFloors) {
     const cards: LovelaceCardConfig[] = [];
     if (!hideAreasHeading) {
@@ -218,39 +191,35 @@ export function createAreasSection(
         heading: localize('sections.areas'),
       });
     }
-    for (const area of visibleAreas) cards.push(buildAreaCard(area, hass));
+    for (const area of visibleAreas) {
+      cards.push(makeAreaCard(area, hass));
+    }
     return { type: 'grid', cards };
   }
 
-  // Group areas by floor
-  const areasByFloor = new Map<string, AreaRegistryEntry[]>();
-  const areasWithoutFloor: AreaRegistryEntry[] = [];
+  // Grouped by floor: bucket areas by floor_id.
+  const byFloor = new Map<string, AreaRegistryEntry[]>();
+  const unfloored: AreaRegistryEntry[] = [];
 
   for (const area of visibleAreas) {
     if (area.floor_id) {
-      if (!areasByFloor.has(area.floor_id)) {
-        areasByFloor.set(area.floor_id, []);
-      }
-      areasByFloor.get(area.floor_id)?.push(area);
+      const bucket = byFloor.get(area.floor_id) ?? [];
+      bucket.push(area);
+      byFloor.set(area.floor_id, bucket);
     } else {
-      areasWithoutFloor.push(area);
+      unfloored.push(area);
     }
   }
 
-  // Build sections per floor
   const sections: LovelaceSectionConfig[] = [];
+  const orderedFloorIds = getOrderedFloorIds(hass, floorsDisplay);
+  const floorsWithAreas = orderedFloorIds.filter((id) => byFloor.has(id));
 
-  // Floor order: user-configured (floors_display.order) falling back to HA's
-  // registry order. getOrderedFloorIds is the shared source of truth so the
-  // overview, lights, and covers views never disagree. (#129)
-  const floorOrder = getOrderedFloorIds(hass, floorsDisplay);
-  const sortedFloors = floorOrder.filter((id) => areasByFloor.has(id));
-
-  for (const floorId of sortedFloors) {
-    const areas = areasByFloor.get(floorId) ?? [];
-    const floor = hass.floors[floorId] as (typeof hass.floors)[string] | undefined;
-    const floorName = floor?.name || floorId;
-    const floorIcon = floor?.icon || getFloorIcon(floor?.level);
+  for (const floorId of floorsWithAreas) {
+    const floorAreas = byFloor.get(floorId) ?? [];
+    const floorEntry = hass.floors[floorId] as (typeof hass.floors)[string] | undefined;
+    const displayName = floorEntry?.name || floorId;
+    const displayIcon = floorEntry?.icon || defaultFloorIcon(floorEntry?.level);
 
     sections.push({
       type: 'grid',
@@ -258,16 +227,15 @@ export function createAreasSection(
         {
           type: 'heading',
           heading_style: 'title',
-          heading: floorName,
-          icon: floorIcon,
+          heading: displayName,
+          icon: displayIcon,
         },
-        ...areas.map((area) => buildAreaCard(area, hass)),
+        ...floorAreas.map((area) => makeAreaCard(area, hass)),
       ],
     });
   }
 
-  // Areas without a floor
-  if (areasWithoutFloor.length > 0) {
+  if (unfloored.length > 0) {
     const cards: LovelaceCardConfig[] = [];
     if (!hideAreasOtherHeading) {
       cards.push({
@@ -277,7 +245,9 @@ export function createAreasSection(
         icon: 'mdi:home-outline',
       });
     }
-    for (const area of areasWithoutFloor) cards.push(buildAreaCard(area, hass));
+    for (const area of unfloored) {
+      cards.push(makeAreaCard(area, hass));
+    }
     sections.push({ type: 'grid', cards });
   }
 

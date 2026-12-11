@@ -13,9 +13,9 @@ import { showAreaInSummaries, joinAreaName, getOrderedFloorIds } from '../utils/
 import { withBubbleTapAction } from '../utils/bubble-integration';
 import { coverStateContent } from '../utils/tile-actions';
 
-interface LovelaceCardElement extends HTMLElement {
+interface CardHost extends HTMLElement {
   hass?: HomeAssistant;
-  setConfig(config: Record<string, unknown>): void;
+  setConfig(cfg: Record<string, unknown>): void;
 }
 
 declare global {
@@ -24,8 +24,8 @@ declare global {
   }
 }
 
-interface CoversGroupConfig {
-  config?: any;
+interface CoversPanelConfig {
+  config?: unknown;
   group_type: 'open' | 'closed' | 'partially_open';
   show_partially_open?: boolean;
   device_classes?: string[];
@@ -38,26 +38,18 @@ interface CoversGroupConfig {
   icon_closed?: string;
   icon_partial?: string;
   group_by_floors?: boolean;
-  /** Density variant — drives the --oriel-* CSS tokens. */
   density?: 'comfortable' | 'compact';
-  /**
-   * Set by the parent strategy after gating on
-   * `use_bubble_drawers && isBubbleCardInstalled()`. When true, the
-   * card rewrites each emitted tile's tap_action to navigate to the
-   * matching Bubble Card pop-up hash.
-   */
   bubble_drawers?: boolean;
 }
 
-interface CoversFloorGroup {
+interface CoverFloorBucket {
   floorId: string | null;
   floorName: string;
   floorIcon: string;
-  covers: string[];
+  members: string[];
 }
 
-// Pre-compiled RegExps for cover type name stripping
-const COVER_TERMS = [
+const STRIP_WORDS = [
   'Rollo',
   'Rollladen',
   'Jalousie',
@@ -76,35 +68,29 @@ const COVER_TERMS = [
   'Markise',
   'Awning',
 ];
-const COVER_TERM_REGEXPS = COVER_TERMS.map((term) => new RegExp(`^${term}\\s+|\\s+${term}$`, 'gi'));
+const STRIP_PATTERNS = STRIP_WORDS.map((w) => new RegExp(`^${w}\\s+|\\s+${w}$`, 'gi'));
 
-const DEFAULT_DEVICE_CLASSES = ['awning', 'blind', 'curtain', 'shade', 'shutter', 'window'];
+const FALLBACK_CLASSES = ['awning', 'blind', 'curtain', 'shade', 'shutter', 'window'];
 
-/**
- * HA's HassEntity.attributes is typed `Record<string, any>` upstream;
- * narrow it locally for the cover-specific fields we read. Replaces
- * three `(state.attributes as any)?.foo` sites with one typed helper.
- */
-interface CoverAttrs {
+interface CoverFields {
   device_class?: string;
   current_position?: number;
 }
-const coverAttrs = (state: { attributes?: Record<string, unknown> } | undefined): CoverAttrs =>
-  (state?.attributes ?? {}) as CoverAttrs;
+const fieldsOf = (st: { attributes?: Record<string, unknown> } | undefined): CoverFields =>
+  (st?.attributes ?? {}) as CoverFields;
 
 class OrielCoversGroupCard extends LitElement {
   @property({ attribute: false }) accessor hass: HomeAssistant | undefined;
 
-  private _config!: CoversGroupConfig;
-  private _deviceClasses!: string[];
-  private _cachedFilteredIds: Set<string> | null = null;
-  private _cachedAreaForEntity: Map<string, string | null> | null = null;
-  private _lastCoversList = '';
+  private panelCfg!: CoversPanelConfig;
+  private classFilter!: string[];
+  private poolSet: Set<string> | null = null;
+  private areaMemo: Map<string, string | null> | null = null;
+  private lastSig = '';
 
-  // Reusable card pool
-  private _tileCards: Map<string, any> = new Map();
-  private _headingCard: any = null;
-  private _floorHeadingCards: Map<string, LovelaceCardElement> = new Map();
+  private _tileCards: Map<string, CardHost> = new Map();
+  private topHeading: CardHost | null = null;
+  private _floorHeadingCards: Map<string, CardHost> = new Map();
 
   static styles = css`
     :host {
@@ -131,27 +117,27 @@ class OrielCoversGroupCard extends LitElement {
     :host([hidden]) {
       display: none;
     }
-    .covers-section {
+    .veil-stack {
       display: flex;
       flex-direction: column;
       gap: var(--oriel-gap);
       width: 100%;
     }
-    .cover-grid {
+    .veil-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(var(--oriel-tile-min), 1fr));
       gap: var(--oriel-gap);
     }
-    .floor-section {
+    .floor-wrap {
       display: flex;
       flex-direction: column;
       gap: var(--oriel-gap);
     }
   `;
 
-  setConfig(config: CoversGroupConfig): void {
-    this._config = config;
-    this._deviceClasses = config.device_classes || DEFAULT_DEVICE_CLASSES;
+  setConfig(config: CoversPanelConfig): void {
+    this.panelCfg = config;
+    this.classFilter = config.device_classes || FALLBACK_CLASSES;
     if (config.density === 'compact') {
       this.setAttribute('density', 'compact');
     } else {
@@ -159,9 +145,6 @@ class OrielCoversGroupCard extends LitElement {
     }
   }
 
-  // Full-width, content-measured — see LightsGroupCard.getGridOptions. Two
-  // half-width (columns:6) group cards overlap horizontally in HA's sections
-  // grid, so the covers buckets stack full-width.
   getGridOptions(): {
     columns: number | 'full';
     rows: number | 'auto';
@@ -172,316 +155,296 @@ class OrielCoversGroupCard extends LitElement {
     return { columns: 'full', rows: 'auto' };
   }
 
-  protected willUpdate(changedProps: PropertyValues): void {
-    if (!changedProps.has('hass') || !this.hass) return;
-
+  protected willUpdate(changed: PropertyValues): void {
+    if (!changed.has('hass') || !this.hass) return;
     trackHassUpdate('covers-group');
-    const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+    const prev = changed.get('hass') as HomeAssistant | undefined;
 
-    if (!oldHass || oldHass.entities !== this.hass.entities) {
-      this._cachedFilteredIds = null;
-      this._cachedAreaForEntity = null;
-      // Registry changes can rename entities / reassign areas — both baked
-      // into tile configs at creation time. Rare event, so a full pool
-      // rebuild here is cheap; state changes never reach this branch.
-      this._invalidateTilePool();
+    if (!prev || prev.entities !== this.hass.entities) {
+      this.poolSet = null;
+      this.areaMemo = null;
+      this.flushPool();
     }
 
-    // Build cache if needed
-    if (!this._cachedFilteredIds) {
+    if (!this.poolSet) {
       if (!Registry.initialized) return;
-      this._cachedFilteredIds = new Set(this._getFilteredCoverEntities(this.hass));
+      this.poolSet = new Set(this.seedPool(this.hass));
     }
 
-    // Always propagate hass to child cards
-    this._propagateHass(this.hass);
+    this.pushHass(this.hass);
   }
 
-  private _propagateHass(hass: HomeAssistant): void {
-    if (this._headingCard) this._headingCard.hass = hass;
-    for (const card of this._tileCards.values()) {
-      card.hass = hass;
-    }
-    // Floor heading badges carry state-based behaviour — keep them fresh
-    // even when floor membership doesn't change.
-    for (const card of this._floorHeadingCards.values()) {
-      card.hass = hass;
-    }
-  }
-
-  /** Drop all pooled tiles so they rebuild with fresh configs. */
-  private _invalidateTilePool(): void {
-    if (this._tileCards.size === 0) return;
-    for (const card of this._tileCards.values()) {
-      if (card.parentNode) card.parentNode.removeChild(card);
-    }
-    this._tileCards.clear();
-    // Force the next updated() pass to reconcile even if the rendered
-    // covers key is unchanged (its dedup key would otherwise skip it).
-    this._lastCoversList = '';
-  }
-
-  private _getFilteredCoverEntities(hass: HomeAssistant): string[] {
-    return Registry.getVisibleEntityIdsForDomain('cover').filter((id) => {
-      const state = hass.states[id];
-      if (!state) return false;
-      const deviceClass = coverAttrs(state).device_class;
-      // Covers without device_class only match the main group (multiple classes), not specialized groups like awnings/windows
-      if (!deviceClass) return this._deviceClasses.length > 1;
-      return this._deviceClasses.includes(deviceClass);
+  private pushHass(hass: HomeAssistant): void {
+    if (this.topHeading) this.topHeading.hass = hass;
+    this._tileCards.forEach((host) => {
+      host.hass = hass;
+    });
+    this._floorHeadingCards.forEach((host) => {
+      host.hass = hass;
     });
   }
 
-  private _getRelevantCovers(): string[] {
-    if (!this.hass || !this._cachedFilteredIds) return [];
-    const groupType = this._config.group_type;
-    const showPartiallyOpen = this._config.show_partially_open === true;
+  private flushPool(): void {
+    if (this._tileCards.size === 0) return;
+    this._tileCards.forEach((host) => {
+      if (host.parentNode) host.parentNode.removeChild(host);
+    });
+    this._tileCards.clear();
+    this.lastSig = '';
+  }
 
-    const relevant: string[] = [];
-    for (const id of this._cachedFilteredIds) {
-      const state = this.hass.states[id];
-      if (!state) continue;
+  private seedPool(hass: HomeAssistant): string[] {
+    return Registry.getVisibleEntityIdsForDomain('cover').filter((id) => {
+      const st = hass.states[id];
+      if (!st) return false;
+      const dc = fieldsOf(st).device_class;
+      if (!dc) return this.classFilter.length > 1;
+      return this.classFilter.includes(dc);
+    });
+  }
 
-      const position = coverAttrs(state).current_position;
-      const hasPosition = typeof position === 'number';
-      const isMoving = state.state === 'opening' || state.state === 'closing';
+  private matchingCovers(): string[] {
+    if (!this.hass || !this.poolSet) return [];
+    const kind = this.panelCfg.group_type;
+    const partialSeparate = this.panelCfg.show_partially_open === true;
 
-      if (groupType === 'partially_open') {
-        // Partially open: position between 0 and 100 (open or currently moving)
-        if (state.state === 'open' || isMoving) {
-          if (hasPosition && position > 0 && position < 100) {
-            relevant.push(id);
-          }
+    const matched: string[] = [];
+    for (const id of this.poolSet) {
+      const st = this.hass.states[id];
+      if (!st) continue;
+
+      const pos = fieldsOf(st).current_position;
+      const hasPos = typeof pos === 'number';
+      const moving = st.state === 'opening' || st.state === 'closing';
+
+      if (kind === 'partially_open') {
+        if (st.state === 'open' || moving) {
+          if (hasPos && pos > 0 && pos < 100) matched.push(id);
         }
-      } else if (groupType === 'open') {
-        if (state.state === 'open' || state.state === 'opening') {
-          if (showPartiallyOpen) {
-            // Only fully open (100%) or covers without position attribute
-            if (!hasPosition || position >= 100) {
-              relevant.push(id);
-            }
+      } else if (kind === 'open') {
+        if (st.state === 'open' || st.state === 'opening') {
+          if (partialSeparate) {
+            if (!hasPos || pos >= 100) matched.push(id);
           } else {
-            relevant.push(id);
+            matched.push(id);
           }
         }
       } else {
-        if (state.state === 'closed') {
-          relevant.push(id);
-        } else if (state.state === 'closing') {
-          // When partially_open is active, closing covers with position > 0 belong to partially_open
-          if (showPartiallyOpen && hasPosition && position > 0) continue;
-          relevant.push(id);
+        if (st.state === 'closed') {
+          matched.push(id);
+        } else if (st.state === 'closing') {
+          if (partialSeparate && hasPos && pos > 0) continue;
+          matched.push(id);
         }
       }
     }
 
-    relevant.sort((a, b) => {
-      const stateA = this.hass?.states[a];
-      const stateB = this.hass?.states[b];
-      if (!stateA || !stateB) return 0;
-      return new Date(stateB.last_changed).getTime() - new Date(stateA.last_changed).getTime();
+    matched.sort((a, b) => {
+      const sa = this.hass?.states[a];
+      const sb = this.hass?.states[b];
+      if (!sa || !sb) return 0;
+      return new Date(sb.last_changed).getTime() - new Date(sa.last_changed).getTime();
     });
 
-    return relevant;
+    return matched;
   }
 
-  private _getAreaForEntity(entityId: string): string | null {
-    if (!this._cachedAreaForEntity) this._cachedAreaForEntity = new Map();
-    if (this._cachedAreaForEntity.has(entityId)) {
-      return this._cachedAreaForEntity.get(entityId) ?? null;
+  private areaFor(id: string): string | null {
+    if (!this.areaMemo) this.areaMemo = new Map();
+    if (this.areaMemo.has(id)) return this.areaMemo.get(id) ?? null;
+    const entry = Registry.getEntity(id);
+    let areaId: string | null = entry?.area_id ?? null;
+    if (!areaId && entry?.device_id) {
+      const dev = Registry.getDevice(entry.device_id);
+      areaId = dev?.area_id ?? null;
     }
-    const entity = Registry.getEntity(entityId);
-    let areaId: string | null = entity?.area_id ?? null;
-    if (!areaId && entity?.device_id) {
-      const device = Registry.getDevice(entity.device_id);
-      areaId = device?.area_id ?? null;
-    }
-    this._cachedAreaForEntity.set(entityId, areaId);
+    this.areaMemo.set(id, areaId);
     return areaId;
   }
 
-  private _groupByFloors(covers: string[]): CoversFloorGroup[] {
+  private bucketByFloor(ids: string[]): CoverFloorBucket[] {
     if (!this.hass) return [];
 
-    const areas: AreaRegistryEntry[] = Object.values(this.hass.areas);
-    const areaFloorMap = new Map<string, string | null>();
-    for (const area of areas) {
-      areaFloorMap.set(area.area_id, area.floor_id ?? null);
+    const areaToFloor = new Map<string, string | null>();
+    Object.values(this.hass.areas).forEach((area: AreaRegistryEntry) => {
+      areaToFloor.set(area.area_id, area.floor_id ?? null);
+    });
+
+    const buckets = new Map<string | null, string[]>();
+    for (const id of ids) {
+      const areaId = this.areaFor(id);
+      const floorId = areaId ? (areaToFloor.get(areaId) ?? null) : null;
+      const list = buckets.get(floorId);
+      if (list) list.push(id);
+      else buckets.set(floorId, [id]);
     }
 
-    const floorMap = new Map<string | null, string[]>();
-    for (const id of covers) {
-      const areaId = this._getAreaForEntity(id);
-      const floorId = areaId ? (areaFloorMap.get(areaId) ?? null) : null;
-      if (!floorMap.has(floorId)) floorMap.set(floorId, []);
-      floorMap.get(floorId)?.push(id);
-    }
-
-    // Floor order: user-configured (floors_display.order) → HA registry order,
-    // via the shared helper so this matches the overview + lights views. (#129)
     const floors = this.hass.floors;
-    const floorOrder = getOrderedFloorIds(this.hass, this._config.config?.floors_display);
-    const sortedKeys: (string | null)[] = [
-      ...floorOrder.filter((id) => floorMap.has(id)),
-      ...(floorMap.has(null) ? [null] : []),
+    const displayCfg = (this.panelCfg.config as { floors_display?: unknown } | undefined)?.floors_display;
+    const ordered = getOrderedFloorIds(this.hass, displayCfg as never);
+    const keys: (string | null)[] = [
+      ...ordered.filter((fid) => buckets.has(fid)),
+      ...(buckets.has(null) ? [null] : []),
     ];
 
-    return sortedKeys.map((floorId) => {
-      const floor = floorId ? floors[floorId] : null;
+    return keys.map((fid) => {
+      const floor = fid ? floors[fid] : null;
       return {
-        floorId,
+        floorId: fid,
         floorName: floor?.name || localize('lights.floor_other'),
         floorIcon: floor?.icon || 'mdi:home-outline',
-        covers: floorMap.get(floorId) ?? [],
+        members: buckets.get(fid) ?? [],
       };
     });
   }
 
-  private _getFloorDomKey(floorId: string | null): string {
-    return floorId ?? '_none';
+  private domKey(fid: string | null): string {
+    return fid ?? '_none';
   }
 
-  private _stripCoverType(entityId: string): string {
-    const state = this.hass?.states[entityId];
-    if (!state) return entityId;
-
-    let name = state.attributes.friendly_name || entityId;
-
-    for (const regex of COVER_TERM_REGEXPS) {
-      regex.lastIndex = 0;
-      name = name.replace(regex, '');
+  private shortName(id: string): string {
+    const st = this.hass?.states[id];
+    if (!st) return id;
+    let label = (st.attributes.friendly_name as string | undefined) || id;
+    for (const pat of STRIP_PATTERNS) {
+      pat.lastIndex = 0;
+      label = label.replace(pat, '');
     }
-
-    return name.trim() || state.attributes.friendly_name || entityId;
+    return label.trim() || (st.attributes.friendly_name as string) || id;
   }
 
-  private _buildHeadingConfig(covers: string[], floorLabel?: string, floorIcon?: string): Record<string, unknown> {
-    const groupType = this._config.group_type;
-    const openText = this._config.batch_open_text || localize('covers.open_all');
-    const closeText = this._config.batch_close_text || localize('covers.close_all');
+  private headingFor(
+    ids: string[],
+    floorLabel?: string,
+    floorIcon?: string
+  ): Record<string, unknown> {
+    const kind = this.panelCfg.group_type;
+    const openTxt = this.panelCfg.batch_open_text || localize('covers.open_all');
+    const closeTxt = this.panelCfg.batch_close_text || localize('covers.close_all');
 
-    if (groupType === 'partially_open') {
-      const headingLabel = floorLabel || this._config.heading_partial || localize('covers.partially_open');
+    if (kind === 'partially_open') {
+      const head = floorLabel || this.panelCfg.heading_partial || localize('covers.partially_open');
       return {
         type: 'heading',
-        heading: `${headingLabel} (${covers.length})`,
-        icon: floorIcon || this._config.icon_partial || 'mdi:blinds-horizontal',
+        heading: `${head} (${ids.length})`,
+        icon: floorIcon || this.panelCfg.icon_partial || 'mdi:blinds-horizontal',
         badges: [
           {
             type: 'button',
             icon: 'mdi:arrow-up',
-            text: openText,
+            text: openTxt,
             tap_action: {
               action: 'perform-action',
               perform_action: 'cover.open_cover',
-              target: { entity_id: covers },
+              target: { entity_id: ids },
             },
           },
           {
             type: 'button',
             icon: 'mdi:arrow-down',
-            text: closeText,
+            text: closeTxt,
             tap_action: {
               action: 'perform-action',
               perform_action: 'cover.close_cover',
-              target: { entity_id: covers },
+              target: { entity_id: ids },
             },
           },
         ],
       };
     }
 
-    const isOpen = groupType === 'open';
-    const headingLabel = floorLabel || (isOpen
-      ? (this._config.heading_open || localize('covers.open'))
-      : (this._config.heading_closed || localize('covers.closed')));
-    const defaultIcon = isOpen ? 'mdi:blinds-horizontal' : 'mdi:blinds';
-    const headingIcon = floorIcon || (isOpen
-      ? (this._config.icon_open || defaultIcon)
-      : (this._config.icon_closed || defaultIcon));
+    const isOpen = kind === 'open';
+    const head = floorLabel || (isOpen
+      ? this.panelCfg.heading_open || localize('covers.open')
+      : this.panelCfg.heading_closed || localize('covers.closed'));
+    const fallbackIcon = isOpen ? 'mdi:blinds-horizontal' : 'mdi:blinds';
+    const headIcon = floorIcon || (isOpen
+      ? this.panelCfg.icon_open || fallbackIcon
+      : this.panelCfg.icon_closed || fallbackIcon);
+
     return {
       type: 'heading',
-      heading: `${headingLabel} (${covers.length})`,
-      icon: headingIcon,
+      heading: `${head} (${ids.length})`,
+      icon: headIcon,
       badges: [
         {
           type: 'button',
           icon: isOpen ? 'mdi:arrow-down' : 'mdi:arrow-up',
-          text: isOpen ? closeText : openText,
+          text: isOpen ? closeTxt : openTxt,
           tap_action: {
             action: 'perform-action',
             perform_action: isOpen ? 'cover.close_cover' : 'cover.open_cover',
-            target: { entity_id: covers },
+            target: { entity_id: ids },
           },
         },
       ],
     };
   }
 
-  private _getOrCreateTileCard(entityId: string): any {
-    let card = this._tileCards.get(entityId);
-    if (card) return card;
+  private _getOrCreateTileCard(id: string): CardHost {
+    const pooled = this._tileCards.get(id);
+    if (pooled) return pooled;
 
-    card = document.createElement('hui-tile-card');
-    card.hass = this.hass;
-    // The covers group card is summary-only (room covers render as inline tiles
-    // in RoomViewStrategy), so there's no single-area context to guard against —
-    // when the area-context capability is on, always prefix the entity's area.
-    // Cached area resolver keeps this tile-pooling friendly. See issue #131.
-    let name = this._stripCoverType(entityId);
-    if (showAreaInSummaries(this._config.config || {})) {
-      const areaId = this._getAreaForEntity(entityId);
+    const host = document.createElement('hui-tile-card') as CardHost;
+    host.hass = this.hass;
+
+    let label = this.shortName(id);
+    const globalCfg = (this.panelCfg.config as Record<string, unknown> | undefined) || {};
+    if (showAreaInSummaries(globalCfg as never)) {
+      const areaId = this.areaFor(id);
       const areaName = areaId ? this.hass?.areas?.[areaId]?.name : undefined;
-      name = joinAreaName(areaName, name);
+      label = joinAreaName(areaName, label);
     }
-    let tileConfig: Record<string, unknown> = {
+
+    let cfg: Record<string, unknown> = {
       type: 'tile',
-      entity: entityId,
-      name,
+      entity: id,
+      name: label,
       features: [{ type: 'cover-open-close' }],
       vertical: false,
       features_position: 'inline',
-      state_content: coverStateContent(this._config.config || {}),
+      state_content: coverStateContent(globalCfg as never),
     };
-    if (this._config.bubble_drawers === true) {
-      tileConfig = withBubbleTapAction(tileConfig, entityId);
+    if (this.panelCfg.bubble_drawers === true) {
+      cfg = withBubbleTapAction(cfg, id);
     }
-    card.setConfig(tileConfig);
-    this._tileCards.set(entityId, card);
-    return card;
+    host.setConfig(cfg);
+    this._tileCards.set(id, host);
+    return host;
   }
 
-  private _calculateRenderKey(covers: string[]): string {
-    return covers
-      .map((id) => {
-        const state = this.hass?.states[id];
-        if (!state) return id;
-        const position = coverAttrs(state).current_position;
-        if (typeof position === 'number') {
-          return `${id}:${state.state}:${position}`;
-        }
-        return `${id}:${state.state}`;
-      })
-      .join(',');
+  private sigOf(ids: string[]): string {
+    const parts: string[] = [];
+    for (const id of ids) {
+      const st = this.hass?.states[id];
+      if (!st) {
+        parts.push(id);
+        continue;
+      }
+      const pos = fieldsOf(st).current_position;
+      if (typeof pos === 'number') parts.push(`${id}:${st.state}:${pos}`);
+      else parts.push(`${id}:${st.state}`);
+    }
+    return parts.join(',');
   }
 
   protected render() {
-    if (!this.hass || !this._cachedFilteredIds) return nothing;
+    if (!this.hass || !this.poolSet) return nothing;
 
-    const covers = this._getRelevantCovers();
-    this.hidden = covers.length === 0;
+    const matched = this.matchingCovers();
+    this.hidden = matched.length === 0;
 
-    if (this._config.group_by_floors && covers.length > 0) {
-      const floorGroups = this._groupByFloors(covers);
+    if (this.panelCfg.group_by_floors && matched.length > 0) {
+      const buckets = this.bucketByFloor(matched);
       return html`
-        <div class="covers-section">
+        <div class="veil-stack">
           <div id="heading"></div>
-          ${floorGroups.map((group) => {
-            const key = this._getFloorDomKey(group.floorId);
+          ${buckets.map((bucket) => {
+            const fk = this.domKey(bucket.floorId);
             return html`
-              <div class="floor-section">
-                <div id=${`floor-heading-${key}`}></div>
-                <div class="cover-grid" id=${`floor-grid-${key}`}></div>
+              <div class="floor-wrap">
+                <div id=${`floor-heading-${fk}`}></div>
+                <div class="veil-grid" id=${`floor-grid-${fk}`}></div>
               </div>
             `;
           })}
@@ -490,144 +453,130 @@ class OrielCoversGroupCard extends LitElement {
     }
 
     return html`
-      <div class="covers-section">
+      <div class="veil-stack">
         <div id="heading"></div>
-        <div class="cover-grid" id="grid"></div>
+        <div class="veil-grid" id="grid"></div>
       </div>
     `;
   }
 
-  private _getOrCreateFloorHeadingCard(key: string): LovelaceCardElement {
-    let card = this._floorHeadingCards.get(key);
-    if (card) return card;
-    card = document.createElement('hui-heading-card') as LovelaceCardElement;
-    this._floorHeadingCards.set(key, card);
-    return card;
+  private floorHeadingFor(key: string): CardHost {
+    let host = this._floorHeadingCards.get(key);
+    if (host) return host;
+    host = document.createElement('hui-heading-card') as CardHost;
+    this._floorHeadingCards.set(key, host);
+    return host;
   }
 
-  protected updated(changedProps: PropertyValues): void {
-    super.updated(changedProps);
-    if (!this.hass || !this._cachedFilteredIds) return;
+  private layOutRow(grid: HTMLElement, ids: string[]): void {
+    let anchor: ChildNode | null = null;
+    for (const id of ids) {
+      const tile = this._getOrCreateTileCard(id);
+      const ref: ChildNode | null = anchor ? anchor.nextSibling : grid.firstChild;
+      if ((tile as unknown as ChildNode) !== ref) grid.insertBefore(tile, ref);
+      anchor = tile as unknown as ChildNode;
+    }
+    while (anchor && anchor.nextSibling) {
+      grid.removeChild(anchor.nextSibling);
+    }
+  }
 
-    const covers = this._getRelevantCovers();
-    const coversKey = this._calculateRenderKey(covers);
-    if (this._lastCoversList === coversKey) return;
-    this._lastCoversList = coversKey;
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    if (!this.hass || !this.poolSet) return;
 
-    if (covers.length === 0) {
-      const headingSlot = this.shadowRoot?.getElementById('heading');
-      if (headingSlot) headingSlot.innerHTML = '';
-      const grid = this.shadowRoot?.getElementById('grid');
-      if (grid) grid.innerHTML = '';
-      this._headingCard = null;
+    const matched = this.matchingCovers();
+    const sig = this.sigOf(matched);
+    if (this.lastSig === sig) return;
+    this.lastSig = sig;
+
+    if (matched.length === 0) {
+      const headSlot = this.shadowRoot?.getElementById('heading');
+      if (headSlot) headSlot.innerHTML = '';
+      const gridEl = this.shadowRoot?.getElementById('grid');
+      if (gridEl) gridEl.innerHTML = '';
+      this.topHeading = null;
       this._floorHeadingCards.clear();
       this._tileCards.clear();
-      this._lastCoversList = '';
+      this.lastSig = '';
       return;
     }
 
-    if (this._config.group_by_floors) {
-      const floorGroups = this._groupByFloors(covers);
+    if (this.panelCfg.group_by_floors) {
+      const buckets = this.bucketByFloor(matched);
 
-      // Reconcile main heading (total count)
-      const headingSlot = this.shadowRoot?.getElementById('heading');
-      if (headingSlot) {
-        if (!this._headingCard) {
-          this._headingCard = document.createElement('hui-heading-card');
-          headingSlot.appendChild(this._headingCard);
+      const headSlot = this.shadowRoot?.getElementById('heading');
+      if (headSlot) {
+        if (!this.topHeading) {
+          this.topHeading = document.createElement('hui-heading-card') as CardHost;
+          headSlot.appendChild(this.topHeading);
         }
-        this._headingCard.hass = this.hass;
-        this._headingCard.setConfig(this._buildHeadingConfig(covers));
+        this.topHeading.hass = this.hass;
+        this.topHeading.setConfig(this.headingFor(matched));
       }
 
-      const activeIds = new Set(covers);
-      const activeFloorKeys = new Set<string>();
+      const liveIds = new Set(matched);
+      const liveFloors = new Set<string>();
 
-      // Reconcile per-floor sections
-      for (const group of floorGroups) {
-        const key = this._getFloorDomKey(group.floorId);
-        activeFloorKeys.add(key);
-        const floorHeadingSlot = this.shadowRoot?.getElementById(`floor-heading-${key}`);
-        if (floorHeadingSlot) {
-          const headingCard = this._getOrCreateFloorHeadingCard(key);
-          if (!headingCard.parentNode) floorHeadingSlot.appendChild(headingCard);
-          headingCard.hass = this.hass;
-          headingCard.setConfig(this._buildHeadingConfig(group.covers, group.floorName, group.floorIcon));
+      for (const bucket of buckets) {
+        const fk = this.domKey(bucket.floorId);
+        liveFloors.add(fk);
+
+        const fHeadSlot = this.shadowRoot?.getElementById(`floor-heading-${fk}`);
+        if (fHeadSlot) {
+          const fHead = this.floorHeadingFor(fk);
+          if (!fHead.parentNode) fHeadSlot.appendChild(fHead);
+          fHead.hass = this.hass;
+          fHead.setConfig(this.headingFor(bucket.members, bucket.floorName, bucket.floorIcon));
         }
 
-        const grid = this.shadowRoot?.getElementById(`floor-grid-${key}`);
-        if (!grid) continue;
-
-        let prevNode: Node | null = null;
-        for (const entityId of group.covers) {
-          const card = this._getOrCreateTileCard(entityId);
-          const nextSibling = prevNode ? prevNode.nextSibling : grid.firstChild;
-          if (card !== nextSibling) grid.insertBefore(card, nextSibling);
-          prevNode = card;
-        }
-        while (prevNode && prevNode.nextSibling) {
-          grid.removeChild(prevNode.nextSibling);
-        }
+        const gridEl = this.shadowRoot?.getElementById(`floor-grid-${fk}`);
+        if (!gridEl) continue;
+        this.layOutRow(gridEl, bucket.members);
       }
 
-      // Clean up tile cards no longer in any floor
-      for (const [id, card] of this._tileCards) {
-        if (!activeIds.has(id)) {
-          if (card.parentNode) card.parentNode.removeChild(card);
+      for (const [id, host] of this._tileCards) {
+        if (!liveIds.has(id)) {
+          if (host.parentNode) host.parentNode.removeChild(host);
           this._tileCards.delete(id);
         }
       }
-      // Clean up floor heading cards for floors no longer present
-      for (const [k, card] of this._floorHeadingCards) {
-        if (!activeFloorKeys.has(k)) {
-          if (card.parentNode) card.parentNode.removeChild(card);
-          this._floorHeadingCards.delete(k);
+      for (const [fk, host] of this._floorHeadingCards) {
+        if (!liveFloors.has(fk)) {
+          if (host.parentNode) host.parentNode.removeChild(host);
+          this._floorHeadingCards.delete(fk);
         }
       }
       return;
     }
 
-    // Flat mode (no floor grouping)
-    const headingSlot = this.shadowRoot?.getElementById('heading');
-    if (headingSlot) {
-      if (!this._headingCard) {
-        this._headingCard = document.createElement('hui-heading-card');
-        headingSlot.appendChild(this._headingCard);
+    const headSlot = this.shadowRoot?.getElementById('heading');
+    if (headSlot) {
+      if (!this.topHeading) {
+        this.topHeading = document.createElement('hui-heading-card') as CardHost;
+        headSlot.appendChild(this.topHeading);
       }
-      this._headingCard.hass = this.hass;
-      this._headingCard.setConfig(this._buildHeadingConfig(covers));
+      this.topHeading.hass = this.hass;
+      this.topHeading.setConfig(this.headingFor(matched));
     }
 
-    const grid = this.shadowRoot?.getElementById('grid');
-    if (!grid) return;
+    const gridEl = this.shadowRoot?.getElementById('grid');
+    if (!gridEl) return;
 
-    const activeIds = new Set(covers);
-
-    for (const [id, card] of this._tileCards) {
-      if (!activeIds.has(id)) {
-        if (card.parentNode === grid) grid.removeChild(card);
+    const liveIds = new Set(matched);
+    for (const [id, host] of this._tileCards) {
+      if (!liveIds.has(id)) {
+        if (host.parentNode === gridEl) gridEl.removeChild(host);
         this._tileCards.delete(id);
       }
     }
 
-    let prevNode: Node | null = null;
-    for (const entityId of covers) {
-      const card = this._getOrCreateTileCard(entityId);
-      const nextSibling = prevNode ? prevNode.nextSibling : grid.firstChild;
-      if (card !== nextSibling) {
-        grid.insertBefore(card, nextSibling);
-      }
-      prevNode = card;
-    }
-
-    while (prevNode && prevNode.nextSibling) {
-      grid.removeChild(prevNode.nextSibling);
-    }
+    this.layOutRow(gridEl, matched);
   }
 
   getCardSize(): number {
-    const covers = this._getRelevantCovers();
-    return Math.ceil(covers.length / 3) + 1;
+    const matched = this.matchingCovers();
+    return Math.ceil(matched.length / 3) + 1;
   }
 
   public static getStubConfig(): { group_type: 'open' | 'closed' | 'partially_open' } {
@@ -661,6 +610,3 @@ class OrielCoversGroupCard extends LitElement {
 }
 
 customElements.define('oriel-covers-group-card', OrielCoversGroupCard);
-
-// Deliberately NOT registered in window.customCards — Registry-coupled,
-// renders nothing standalone (see SummaryCard.ts for the rationale).

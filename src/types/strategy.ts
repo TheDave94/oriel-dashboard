@@ -1,19 +1,54 @@
 // ====================================================================
-// Oriel Types
+// Oriel types
 // ====================================================================
-// All configuration and data types specific to the oriel strategy.
-// These types cover the YAML config schema and internal data structures
-// used throughout the strategy codebase.
+// Two families of types live here:
+//
+//  1. `OrielConfig` — the strategy's YAML/option schema. Every key the
+//     strategy reads, grouped by feature so the file reads section by
+//     section. Defaults are noted per key; "auto-hide" means the
+//     feature renders nothing (and takes no space) when its entities
+//     are absent.
+//  2. Render-side data structures — what the strategy derives from
+//     registries at generate() time (`ResolvedArea`, `FloorGroup`,
+//     `RoomEntities`, …) and the dashboard shapes it emits.
+//
 // ====================================================================
 
-import type { LovelaceCardConfig } from './lovelace';
+import type {
+  LovelaceBadgeConfig,
+  LovelaceCardConfig,
+  LovelaceSectionConfig,
+  LovelaceStrategyConfig,
+  LovelaceViewHeaderConfig,
+} from './lovelace';
 
-// -- Section Ordering -------------------------------------------------
+// ====================================================================
+// Section ordering
+// ====================================================================
+// Three independent ordering vocabularies:
+// - SectionKey      — the sections of the OVERVIEW view.
+// - RoomSectionKey  — the entity-group sections INSIDE a room view.
+// - HeadingKey      — the heading cards that can be hidden.
+// Each ships a DEFAULT_* list that mirrors the emit order of the
+// corresponding view strategy, so an unconfigured dashboard renders
+// exactly the historical layout.
+// ====================================================================
 
+/**
+ * The sections of the overview view, plus two special card targets.
+ * The four orderable groups:
+ * - fixed core: `overview` (clock/search/summaries block)
+ * - `custom_cards` — user cards in their own section
+ * - feature sections: `areas` … `presence`
+ * The non-orderable targets `overview_top` (prepend a card above the
+ * overview core) and `summaries` (insert right after the summary
+ * tiles) exist only as custom_cards targets, never as sections_order
+ * entries.
+ */
 export type SectionKey =
   | 'overview'
-  | 'overview_top' // custom_cards target: prepend to the overview section (above clock/search) — #63
-  | 'summaries' // custom_cards target: insert right after the summary tiles — #153
+  | 'overview_top'
+  | 'summaries'
   | 'custom_cards'
   | 'areas'
   | 'weather'
@@ -27,13 +62,12 @@ export type SectionKey =
   | 'presence';
 
 /**
- * Every orderable overview section, in default order. This list is the
- * single source of truth for `normalizeSectionsOrder` (which drops keys
- * not listed here and appends listed keys the user omitted) — a section
- * key missing from it can NEVER render, no matter what its builder
- * produces. `overview_top` and `summaries` are custom-card targets
- * inside the overview section, not orderable sections, so they are
- * deliberately absent.
+ * Every orderable overview section, in default order — the single
+ * source of truth for the overview's order normalisation: keys absent
+ * from this list can never render, and listed keys the user omitted
+ * are appended at the end. `overview_top` and `summaries` are
+ * custom-card targets inside the overview section, not orderable
+ * sections, so they are deliberately absent.
  */
 export const DEFAULT_SECTIONS_ORDER: SectionKey[] = [
   'overview',
@@ -50,11 +84,13 @@ export const DEFAULT_SECTIONS_ORDER: SectionKey[] = [
   'presence',
 ];
 
-// Reorderable entity-group sections WITHIN a room view (#293). Specials
-// (camera-hero, cameras, room-mode, pins, zone-presence) keep fixed
-// positions and are NOT part of this list. Default order mirrors the
-// canonical RoomViewStrategy emit order — when room_section_order is
-// unset the room view renders exactly as before.
+/**
+ * The reorderable entity-group sections within a room view. The
+ * "specials" of a room view (camera hero, camera section, room-mode
+ * tile, pins, zone presence) keep their fixed positions and are not
+ * part of this vocabulary — except `pins`, which IS orderable when the
+ * user lists it explicitly (see VALID_ROOM_SECTION_KEYS).
+ */
 export type RoomSectionKey =
   | 'lights'
   | 'locks'
@@ -70,6 +106,7 @@ export type RoomSectionKey =
   | 'scripts'
   | 'pins';
 
+/** Default room-section order — mirrors the room view's canonical emit order. */
 export const DEFAULT_ROOM_SECTION_ORDER: RoomSectionKey[] = [
   'lights',
   'locks',
@@ -86,17 +123,22 @@ export const DEFAULT_ROOM_SECTION_ORDER: RoomSectionKey[] = [
 ];
 
 /**
- * Keys accepted in room_section_order. `pins` is orderable when the
- * user places it explicitly, but absent from the DEFAULT order so
- * unconfigured dashboards keep the legacy room_pins_position placement
- * (top, or bottom via that toggle).
+ * Keys accepted in room_section_order: the default order plus `pins`.
+ * `pins` is orderable when the user places it explicitly, but absent
+ * from the default so unconfigured dashboards keep the legacy
+ * room_pins_position placement (top, or bottom via that toggle).
  */
 export const VALID_ROOM_SECTION_KEYS: RoomSectionKey[] = [
   ...DEFAULT_ROOM_SECTION_ORDER,
   'pins',
 ];
 
-/** Keys for section headings that can be hidden via hidden_section_headings */
+/**
+ * Heading cards that can be hidden via hidden_section_headings. The
+ * union is a superset of ALL_HEADING_KEYS: `presence` is accepted in
+ * YAML but controls nothing — the presence section renders a single
+ * card with its own internal title, so there is no heading to hide.
+ */
 export type HeadingKey =
   | 'overview'
   | 'summaries'
@@ -115,10 +157,8 @@ export type HeadingKey =
   | 'presence';
 
 /**
- * Heading keys that actually control a rendered heading card. 'presence'
- * stays in the HeadingKey union for YAML tolerance but is absent here:
- * the presence section renders a single card with its own internal
- * title, so there is no heading to hide.
+ * Heading keys that actually control a rendered heading card. See
+ * HeadingKey for why `presence` is absent here.
  */
 export const ALL_HEADING_KEYS: HeadingKey[] = [
   'overview',
@@ -137,12 +177,17 @@ export const ALL_HEADING_KEYS: HeadingKey[] = [
   'maintenance',
 ];
 
-// -- Background customization (simon42#188) ---------------------------
-// Mirrors HA's native LovelaceViewBackgroundConfig (frontend
-// src/data/lovelace/config/view.ts) so it round-trips with HA's own
-// view-background editor, plus a `color` escape hatch (the native object
-// has no color field — solid color / gradient go via the string form).
+// ====================================================================
+// Dashboard background
+// ====================================================================
+// Structured background for generated views, mirroring HA's native
+// view-background config so it round-trips with HA's own editor. The
+// one addition is `color`: HA's native object has no colour field, so
+// solid colours / gradients go through the string form of the view's
+// `background` instead.
+// ====================================================================
 
+/** The nine CSS background positions HA's editor offers. */
 export type BackgroundAlignment =
   | 'top left' | 'top center' | 'top right'
   | 'center left' | 'center' | 'center right'
@@ -151,9 +196,9 @@ export type BackgroundAlignment =
 export interface OrielBackgroundConfig {
   /** Image URL, `/local/...` path, or HA MediaSelectorValue object. */
   image?: string | Record<string, unknown>;
-  /** CSS color or gradient — used (string form) when no image is set. */
+  /** CSS colour or gradient — used (string form) when no image is set. */
   color?: string;
-  /** 0–100 (percent); applies to the image layer only. */
+  /** Image-layer opacity, 0–100 percent. */
   opacity?: number;
   size?: 'auto' | 'cover' | 'contain';
   alignment?: BackgroundAlignment;
@@ -161,311 +206,588 @@ export interface OrielBackgroundConfig {
   attachment?: 'scroll' | 'fixed';
 }
 
-// -- Favorites (simon42#131) ------------------------------------------
-// A favorite can be a bare entity id (always shown) or an object that
-// carries a state condition, so it only appears when relevant (e.g.
-// washing machine only while running). Emitted as the tile's native HA
-// `visibility`, so HA shows/hides it reactively — no custom logic.
+// ====================================================================
+// Favorites
+// ====================================================================
+// A favorites-list entry is either a bare entity id (always shown) or
+// a config object that can make the tile state-conditional. Both forms
+// compile down to the tile's native HA `visibility` conditions, so HA
+// shows/hides the tile reactively — the strategy keeps no logic of its
+// own for this.
+// ====================================================================
 
 export interface FavoriteEntityConfig {
   entity: string;
-  /** Show only when the entity's OWN state matches this (string or any-of array). */
+  /**
+   * Show only when the entity's OWN state matches: a single state
+   * string, or an any-of array of states.
+   */
   show_when?: string | string[];
-  /** Raw HA card visibility conditions (advanced; allows cross-entity rules).
-   *  Takes precedence over show_when when set. */
+  /**
+   * Raw HA card visibility conditions (advanced; allows cross-entity
+   * rules). Takes precedence over show_when when both are set.
+   */
   visibility?: Array<Record<string, unknown>>;
 }
 
 /** A favorites list entry: a bare entity id, or a conditional config. */
 export type FavoriteEntityEntry = string | FavoriteEntityConfig;
 
-// -- Main Strategy Config ---------------------------------------------
+// ====================================================================
+// Main strategy config
+// ====================================================================
+// `OrielConfig` — the full option schema, grouped by feature. Groups
+// are comment banners; within a group, keys are alphabetical only
+// where it does not hurt readability.
+// ====================================================================
 
 export interface OrielConfig {
-  // Global toggles
-  show_weather?: boolean; // default: true
-  show_weather_forecast_card?: boolean; // (legacy) default: true — set false
-  // to keep the `weather` section + heading but omit the built-in card.
-  // Equivalent to `weather_presentation: 'none'`; superseded by it but still
-  // honoured for backwards-compatibility when no explicit weather_presentation
-  // is set.
-  weather_presentation?: WeatherPresentation; // default: 'forecast_daily'.
-  // Picks which built-in weather card the section renders. Use 'none' to omit
-  // the built-in card and supply your own via custom_cards target=weather
-  // (e.g. clock-weather-card, mini-weather, custom radar widget).
-  weather_sensors?: WeatherSensorConfig[]; // optional inline icon+value row
-  // rendered at the top of the weather section. Useful for displaying local
-  // outdoor sensors (temperature, humidity, wind, pressure...) alongside or
-  // in place of the built-in forecast card.
-  show_energy?: boolean; // default: true
-  show_energy_distribution_card?: boolean; // (legacy) default: true. Keeps the
-  // section so custom_cards can render here without the built-in
-  // energy-distribution card. Superseded by `energy_presentation` but still
-  // honoured for backwards-compat when no explicit `energy_presentation` is set.
+  // ------------------------------------------------------------------
+  // Sections, views & layout
+  // ------------------------------------------------------------------
+
+  /** Which overview sections render, in order. Default: DEFAULT_SECTIONS_ORDER. */
+  sections_order?: SectionKey[];
   /**
-   * Which kind of energy card to render in the energy section. Mirrors
-   * the weather_presentation pattern.
-   *
-   * - `distribution` (default) — HA's built-in `energy-distribution` card
-   * - `none`                    — omit the built-in card. Section keeps
-   *                               heading + slot for custom_cards
-   *                               targeting `energy` via `target_section`.
-   *
-   * Available since v4.2.
+   * Per-mode section-order overrides. Read at generate() time against
+   * the current value of the house-mode entity; keys match the
+   * lowercase option name (spaces and underscores both work, e.g.
+   * 'at home' / 'at_home'). Falls back to sections_order when no mode
+   * matches.
    */
-  energy_presentation?: EnergyPresentation;
+  sections_order_by_mode?: Record<string, string[]>;
+  /** Heading cards to hide (HeadingKey). Default: none hidden. */
+  hidden_section_headings?: HeadingKey[];
   /**
-   * Replace per-plant tiles with a single registry-known HACS card per
-   * plant entity. Picks from `src/utils/section-card-registry.ts`
-   * (currently: `flower-card`). When unset, the section renders the
-   * default tile-per-plant layout.
-   *
-   * Available since v4.2.
+   * Per-overview-section visibility gate, keyed by SectionKey: the
+   * section renders only while `hass.states[entity].state === state`.
    */
-  plants_presentation?: string;
+  section_visibility?: Record<string, { entity: string; state: string }>;
   /**
-   * Replace per-vacuum tiles with a single registry-known HACS card
-   * per vacuum entity (currently: `xiaomi-vacuum-map-card`,
-   * `vacuum-card`). When unset, the section renders the default
-   * tile-per-vacuum layout.
-   *
-   * Available since v4.2.
+   * Per-room visibility gate, keyed by area_id: the room view and its
+   * nav tab render only while the entity is in the given state. The
+   * overview's area cards are NOT affected.
    */
-  vacuums_presentation?: string;
-  show_search_card?: boolean; // default: false
+  room_visibility?: Record<string, { entity?: string; state?: string }>;
+  /** Column count of the summaries section. Default: 2. */
+  summaries_columns?: 2 | 3 | 4;
   /**
-   * Which kind of search affordance to render when show_search_card is true.
-   * - 'custom' (default): the existing custom:search-card from HACS — true
-   *   inline search input, but needs custom:search-card + card-tools installed.
-   * - 'tip': a small HA-native markdown card hinting the global search shortcut
-   *   (Cmd/Ctrl+E). No HACS dependency. Less powerful but works out of the box.
+   * Order of the summary tiles inside the summaries section. Listed
+   * kinds come first in the given order; the rest keep their default
+   * order after them; unknown/duplicate entries are ignored. Default:
+   * ['lights', 'covers', 'security', 'batteries', 'climate'].
    */
-  search_card_variant?: 'custom' | 'tip';
-  show_summary_views?: boolean; // default: false
-  show_room_views?: boolean; // default: false
-  group_by_floors?: boolean; // default: false
+  summaries_order?: SummaryType[];
+  /** Show the per-floor summary views (lights/covers/… tabs). Default: false. */
+  show_summary_views?: boolean;
+  /** Show auto-generated per-room views + nav tabs. Default: false. */
+  show_room_views?: boolean;
+  /** Group summary views (and the areas grid) by floor. Default: false. */
+  group_by_floors?: boolean;
   /**
-   * Opt-in dense masonry placement on every generated `sections` view
-   * (overview + all summary/room views). HA's sections view otherwise aligns
-   * each new row to the tallest section, leaving vertical gaps when sections
-   * differ in height (e.g. weather and energy stacking with a big gap). When
-   * true, sections pack into whatever column has room. Default false so
-   * existing dashboards keep their current layout. Applied via
-   * `densePlacement()` in utils/view-builder.
+   * Opt-in dense masonry placement on every generated sections view.
+   * HA otherwise aligns each grid row to its tallest section, leaving
+   * vertical gaps when sections differ in height; dense packing fills
+   * those gaps. Default false — existing dashboards keep their layout
+   * unless they opt in.
    */
-  dense_section_placement?: boolean; // default: false
-  show_covers_summary?: boolean; // default: true
-  show_partially_open_covers?: boolean; // default: false
-  group_covers_by_floors?: boolean; // default: false
-  awning_icon_open?: string;
-  awning_icon_closed?: string;
-  awning_icon_partial?: string;
-  show_clock_card?: boolean; // default: true
-  show_light_summary?: boolean; // default: true
-  group_lights_by_floors?: boolean; // default: false
-  nested_light_groups?: boolean; // default: false
+  dense_section_placement?: boolean;
   /**
-   * When nested_light_groups is true, whether group tiles start
-   * expanded (members visible) or collapsed (chevron-to-reveal) in
-   * the dedicated Lights view. Default true — matches the room
-   * view's behaviour and avoids the "tap-the-tile-does-nothing"
-   * surprise. Set false to keep group children collapsed by default.
-   */
-  light_groups_default_expanded?: boolean;
-  lights_sort_by?: 'last_changed' | 'name'; // default: 'last_changed'
-  show_security_summary?: boolean; // default: true
-  show_battery_summary?: boolean; // default: true
-  /** Batteries VIEW toggle, decoupled from the summary tile (#320).
-   *  Default: follows show_battery_summary. Explicit false hides the
-   *  tab but keeps the view reachable while the tile exists. */
-  show_battery_view?: boolean;
-  show_climate_summary?: boolean; // default: false
-  hide_mobile_app_batteries?: boolean; // default: false
-  hide_battery_notes_entities?: boolean; // default: false
-  battery_critical_threshold?: number; // default: 20
-  battery_low_threshold?: number; // default: 50
-  show_area_in_battery_view?: boolean; // default: false — legacy alias of show_area_in_summaries (#131)
-  show_area_in_summaries?: boolean; // default: false — area context across battery/security/climate summaries (#131)
-  unavailable_batteries_bucket?: 'critical' | 'good'; // default: 'good'
-  show_camera_view?: boolean; // default: false
-  show_humidity_summary?: boolean; // default: false
-  humidity_low_threshold?: number; // default: 30 (below = Dry)
-  humidity_high_threshold?: number; // default: 60 (above = Humid)
-  /**
-   * Adds a Maintenance view (/maintenance): pending updates
-   * (category-inclusive), critical batteries, devices whose visible
-   * entities are all unavailable, plus HA's built-in repairs / updates /
-   * discovered-devices cards on HA >= 2026.3. Default false — opt-in
-   * like the climate/camera/humidity views. Ported from upstream
-   * simon42 #344 (without the video-tips subsystem).
-   */
-  show_maintenance_view?: boolean;
-  /**
-   * 24h activity logbook at the end of the Maintenance view, scoped to
-   * exactly the entities the view reported. Default true; auto-hides
-   * without the logbook integration or when nothing is reported.
-   */
-  show_maintenance_activity?: boolean;
-  show_locks_in_rooms?: boolean; // default: false
-  /** Vacuums & mowers get their own room section instead of riding in
-   *  Misc (#330 upstream). Default false — matches HA's own areas
-   *  strategy, which groups them under "others". */
-  show_vacuums_section_in_rooms?: boolean; // default: false
-  show_automations_in_rooms?: boolean; // default: false
-  show_scripts_in_rooms?: boolean; // default: false
-  show_cameras_in_rooms?: boolean; // default: true
-  /**
-   * Which device-class companion entities should surface alongside a
-   * camera in its room view (as a picture-glance card). Default is
-   * all five — light, motion, siren, battery, doorbell — discovered
-   * via `extractCameraCompanions()` on the camera's HA device. Set
-   * to `[]` to never emit picture-glance (falls back to plain
-   * picture-entity).
-   *
-   * Available since v4.8 (replaces the Reolink/Aqara hardcoded
-   * branches in RoomViewStrategy).
-   */
-  room_camera_companions?: Array<'light' | 'motion' | 'siren' | 'battery' | 'doorbell'>;
-  show_window_contacts_in_rooms?: boolean; // default: true (opt-out — set false to hide window contact badges)
-  show_door_contacts_in_rooms?: boolean; // default: true (opt-out — set false to hide door contact badges)
-  area_hold_shows_scenes?: boolean; // default: false — long-press an area card to
-  // open a scene menu (wraps the native area card in oriel-area-card) (#150)
-  room_section_order?: RoomSectionKey[]; // default: DEFAULT_ROOM_SECTION_ORDER — order of
-  // reorderable entity-group sections within room views (#293)
-  use_entity_name?: boolean; // default: false — emit name:{type:entity} on
-  // room tiles so they show the entity name only, suppressing HA 2026.02's
-  // "Device › Entity" scheme. See issue #208.
-  show_switches_on_areas?: boolean; // default: false
-  show_alerts_on_areas?: boolean; // default: false
-  show_person_badges?: boolean; // default: true — set false to suppress the
-  // auto-generated person chip badges (useful when supplying replacement
-  // badges via custom_badges)
-  show_window_alerts_on_areas?: boolean; // default: false
-  energy_link_dashboard?: boolean; // default: true
-  show_plants_section?: boolean; // default: false (auto-hides anyway if no plants)
-  show_agenda_section?: boolean; // default: false (auto-hides when no calendars)
-  agenda_calendar_entities?: string[]; // default: [] → all visible calendars
-  show_todos_section?: boolean; // default: false (auto-hides when no todos)
-  todos_entities?: string[]; // default: [] → all visible todo.* entities
-  show_persons_section?: boolean; // default: false (auto-hides when no persons)
-  power_badge_entity?: string; // default: unset (no badge). Pick a sensor (e.g. main grid power in W).
-  /**
-   * Optional house-mode badge in the overview header. Typically an
-   * `input_select.house_mode` (At Home / Away / Holiday) so users can
-   * see and change it without opening a submenu. Auto-hides when the
-   * entity does not exist. Set `house_mode_icon` to override the
-   * default icon (`mdi:home-account`).
-   */
-  house_mode_entity?: string;
-  house_mode_icon?: string;
-  /**
-   * Icon used on the room-mode tile when it renders. The room-mode tile
-   * itself is opted into per-area via
-   * `areas_options.<area_id>.room_mode_entity`, or auto-detected when an
-   * area has exactly one `input_select.*` entity whose object_id
-   * contains "mode". There is intentionally no dashboard-wide
-   * `room_mode_entity` fallback: a global input_select shouldn't appear
-   * on every room view.
-   */
-  room_mode_icon?: string;
-  /**
-   * Density of the summary tiles (lights / covers / security / batteries /
-   * climate) on the overview. 'comfortable' (default) keeps the original
-   * stacked icon + label layout. 'compact' switches to a horizontal
-   * single-row layout for ~½ the vertical footprint.
-   */
-  /**
-   * Manual density override. By default, every custom card scales
-   * dynamically to its actual rendered width via CSS container
-   * queries — no flag needed. Set this to force `compact` or
-   * `comfortable` sizing regardless of the container width. HA
-   * built-in cards (tile, area, weather-forecast) are unaffected.
-   */
-  dashboard_density?: 'compact' | 'comfortable';
-  /**
-   * HA theme applied to every generated view (#74). Changes colors +
-   * background like HA's native per-dashboard theme. Unset → inherit
-   * the user's global theme. Value is an installed HA theme name.
-   */
-  theme?: string;
-  /**
-   * Dashboard-wide background, stamped onto every generated view's native
-   * HA `background` field (simon42#188). Emits the object form for images
-   * (round-trips with HA's own view-background editor) and the string form
-   * for solid color / gradient. Unset → inherit the theme's
-   * --lovelace-background. A per-view background still overrides this.
-   */
-  background?: OrielBackgroundConfig;
-  /**
-   * Strategy-wide layout density preset. Distinct from
-   * `dashboard_density` (which is the per-card token override):
-   * `density` controls the *grid sizing* the strategy emits —
-   * sections column count, gap between sections, minimum tile
-   * width. Three presets:
-   *
-   *   - `compact`     — 4 columns, tight gaps, 200px tile-min.
-   *                    Fits ~8 tiles on a phone in landscape.
-   *   - `cozy`        — 3 columns, medium gaps, 280px tile-min.
-   *                    Balanced; works well on tablets.
-   *   - `comfortable` — HA defaults; spacious, 360px+ tile-min.
-   *
-   * Default `comfortable` (HA's standard). Editor surfaces it as
-   * a segmented control on the Overview tab.
+   * Grid sizing preset the strategy emits for sections views:
+   * 'compact' (4 columns, tight gaps), 'cozy' (3, medium) or
+   * 'comfortable' (HA defaults). Default: 'comfortable'.
    */
   density?: 'compact' | 'cozy' | 'comfortable';
   /**
+   * Manual card-density override for custom cards. Custom cards
+   * otherwise scale to their rendered width via CSS container
+   * queries; set this to force 'compact' or 'comfortable'. HA
+   * built-in cards are unaffected.
+   */
+  dashboard_density?: 'compact' | 'comfortable';
+  /** HA theme name applied to every generated view. Unset: inherit the user's theme. */
+  theme?: string;
+  /**
+   * Dashboard-wide background, stamped onto every view's native
+   * `background` field: object form for images (round-trips with HA's
+   * background editor), string form for colour/gradient. A per-view
+   * background still overrides this.
+   */
+  background?: OrielBackgroundConfig;
+  /**
    * Defer mounting of sections beyond the initial viewport via
-   * IntersectionObserver. Improves first-render time on dashboards
-   * with many sections. Default true (on); set false to disable.
-   *
-   * Combine with `lazy_sections_threshold` to tune which sections
-   * are deferred — sections 0 through threshold-1 stay eager,
-   * sections at index >= threshold get wrapped in
-   * `oriel-lazy-card`.
+   * IntersectionObserver ('oriel-lazy-card' wrapper). Default true.
+   * Tuned by lazy_sections_threshold.
    */
   lazy_sections?: boolean;
+  /** Sections at index >= threshold are deferred; earlier ones stay eager. */
   lazy_sections_threshold?: number;
+
+  // ------------------------------------------------------------------
+  // Overview header & badges
+  // ------------------------------------------------------------------
+
+  /** Clock card at the top of the overview. Default: true. */
+  show_clock_card?: boolean;
+  /** Search affordance on the overview. Default: false. */
+  show_search_card?: boolean;
   /**
-   * Wall-panel / kiosk mode. When 'wall', the strategy emits a
-   * full-screen screensaver overlay card after N minutes idle, and
-   * loosens density-spacing for thumb-reach on tablets.
+   * Which search affordance renders when show_search_card is true:
+   * 'custom' (default) — the HACS custom:search-card, a real inline
+   * search but needs the plugin installed; 'tip' — a small native
+   * markdown card hinting the global search shortcut, no dependency.
    */
-  panel_mode?: 'normal' | 'wall';
-  /** Minutes of idle before the screensaver activates. Default 5. */
-  panel_screensaver_after_minutes?: number;
-  /** Optional entity rendered on the screensaver below the clock
-   *  (typically a weather.* or temperature sensor). */
-  panel_screensaver_entity?: string;
+  search_card_variant?: 'custom' | 'tip';
   /**
-   * Ephemeral safety alert banner. Each trigger watches an entity;
-   * when the entity reports `active_state` (default 'on'), a sticky
-   * banner appears at the top of the overview. Tap dismisses for
-   * the session; re-fires on next inactive→active transition.
-   *
-   * Common triggers: smoke / gas / water-leak alarms, doorbells,
-   * security alarms, motion in monitored zones.
+   * Auto-generated person chip badges in the header. Default: true.
+   * Set false when supplying replacements via custom_badges.
    */
+  show_person_badges?: boolean;
+  /** Person chip layout. Default: 'with_state'. */
+  person_badge_layout?: 'minimal' | 'with_state' | 'with_state_and_time';
+  /** Sun-state badge in the header (needs the sun integration). Default: false. */
+  show_sun_badge?: boolean;
+  /** Media "now playing" badge; auto-hides when nothing plays. Default: false. */
+  show_now_playing_badge?: boolean;
+  /** Header badge counting unavailable entities; auto-hides at zero. Default: false. */
+  show_unavailable_alert_badge?: boolean;
+  /** Header badge counting pending updates; auto-hides at zero. Default: false. */
+  show_updates_badge?: boolean;
+  /** Entity shown as a power badge (e.g. a main-grid W sensor). Unset: no badge. */
+  power_badge_entity?: string;
   /**
-   * Per-HA-user config overrides. Map keyed by user UUID. Each
-   * entry's `override` block is deep-merged on top of the base
-   * config for that user, so a kid's HA account can see fewer
-   * sections, an admin can see extras, etc. Arrays in the override
-   * REPLACE arrays in the base (no concatenation) — overrides
-   * commonly want to specify a fresh list.
-   *
-   * The user UUID can be found via the HA settings → People → click
-   * a user, or via the People API.
-   *
-   * Example:
-   *   users:
-   *     "1a2b3c...":
-   *       name: "Kid 1"
-   *       override:
-   *         show_security_summary: false
-   *         show_battery_summary: false
-   *         sections_order: [overview, summaries, areas]
-   *
-   * Available since v3.0.
+   * House-mode badge in the overview header — typically an
+   * input_select.house_mode. Auto-hides while the entity does not
+   * exist. Icon override: house_mode_icon (default mdi:home-account).
+   */
+  house_mode_entity?: string;
+  house_mode_icon?: string;
+
+  // ------------------------------------------------------------------
+  // Summary tiles
+  // ------------------------------------------------------------------
+  // The five summary tiles of the overview core. Each defaults to
+  // true; the tiles deep-link to their summary views.
+
+  /** Lights summary tile. Default: true. */
+  show_light_summary?: boolean;
+  /** Covers summary tile. Default: true. */
+  show_covers_summary?: boolean;
+  /** Security summary tile. Default: true. */
+  show_security_summary?: boolean;
+  /** Batteries summary tile. Default: true. */
+  show_battery_summary?: boolean;
+  /** Climate summary tile. Default: false. */
+  show_climate_summary?: boolean;
+  /** Humidity summary tile. Default: false. Thresholds below. */
+  show_humidity_summary?: boolean;
+  /** Below this humidity percent the tile reads "Dry". Default: 30. */
+  humidity_low_threshold?: number;
+  /** Above this humidity percent the tile reads "Humid". Default: 60. */
+  humidity_high_threshold?: number;
+  /**
+   * Show area context across the battery/security/climate summary
+   * tiles. Default: false.
+   */
+  show_area_in_summaries?: boolean;
+  /**
+   * Legacy alias of show_area_in_summaries, scoped to the battery
+   * tile. Still honoured; prefer show_area_in_summaries.
+   */
+  show_area_in_battery_view?: boolean;
+
+  // ------------------------------------------------------------------
+  // Weather, pollen & air quality
+  // ------------------------------------------------------------------
+
+  /** Weather section on the overview. Default: true. */
+  show_weather?: boolean;
+  /**
+   * Legacy toggle (default true): set false to keep the weather
+   * section + heading but omit the built-in card. Equivalent to
+   * weather_presentation: 'none'; superseded by it but still honoured
+   * when no explicit weather_presentation is set.
+   */
+  show_weather_forecast_card?: boolean;
+  /**
+   * Which built-in weather card the weather section renders
+   * (WeatherPresentation for the variants). 'none' omits the built-in
+   * card so a custom_cards entry with target_section: 'weather' can
+   * stand alone. Default: 'forecast_daily'.
+   */
+  weather_presentation?: WeatherPresentation;
+  /** Explicit weather entity; default: first visible weather.* entity, with auto-discovery as fallback. */
+  weather_entity?: string;
+  /**
+   * Inline icon+value sensor row at the top of the weather section —
+   * for local outdoor sensors shown alongside (or instead of) the
+   * built-in forecast card.
+   */
+  weather_sensors?: WeatherSensorConfig[];
+
+  /** Pollen sub-card from the PollenWatch integration; auto-hides without its sensors. Default: false. */
+  show_pollen?: boolean;
+  /** Which PollenWatch sub-source feeds the card. Default: 'analytics' (the cross-source consensus). */
+  pollen_source?: PollenSource;
+  /** Which species to render; default: whatever the chosen source exposes (auto-detected). Unknown values are dropped. */
+  pollen_types?: PollenType[];
+  /** Visual layout of the pollen sub-card. */
+  pollen_presentation?: PollenPresentation;
+  /**
+   * false (default) hides species whose current level is 'none';
+   * true renders every configured species regardless, for a
+   * fixed-shape card across days.
+   */
+  pollen_show_inactive?: boolean;
+  /**
+   * Compact pollen badges in the weather heading for species whose
+   * consensus is medium or high; auto-hides when nothing is active.
+   * Always uses the analytics consensus regardless of pollen_source —
+   * it is the "is it actually bad?" signal. Default: false.
+   */
+  show_pollen_badges?: boolean;
+
+  /** Air-quality card from the AirWatch integration. Default: false. */
+  show_air_quality?: boolean;
+  /** Restrict the card to these pollutant keys; empty/omitted: all present. */
+  air_quality_pollutants?: string[];
+  /** Also show pollutants at level 'good'. Default: false. */
+  air_quality_show_good?: boolean;
+
+  // ------------------------------------------------------------------
+  // Energy
+  // ------------------------------------------------------------------
+
+  /** Energy section on the overview. Default: true. */
+  show_energy?: boolean;
+  /**
+   * Legacy toggle (default true): set false to keep the section (and
+   * its custom_cards slot) without the built-in energy-distribution
+   * card. Superseded by energy_presentation but still honoured when no
+   * explicit energy_presentation is set.
+   */
+  show_energy_distribution_card?: boolean;
+  /**
+   * Which energy card the section renders: 'distribution' (default) —
+   * HA's built-in energy-distribution card; 'none' — omit the card,
+   * keep heading + slot for custom_cards targeting 'energy'; or any
+   * card registered in the section-card registry for 'energy'.
+   */
+  energy_presentation?: EnergyPresentation;
+  /** Link tiles to HA's energy dashboard. Default: true. */
+  energy_link_dashboard?: boolean;
+
+  // ------------------------------------------------------------------
+  // Room views
+  // ------------------------------------------------------------------
+
+  /**
+   * Order of the reorderable entity-group sections within room views
+   * (RoomSectionKey). Default: DEFAULT_ROOM_SECTION_ORDER. Per-area
+   * override: areas_options.<area_id>.room_section_order.
+   */
+  room_section_order?: RoomSectionKey[];
+  /**
+   * Emit name: {type: entity} on room tiles so they show the entity's
+   * own name, suppressing HA's "Device › Entity" naming scheme.
+   * Default: false.
+   */
+  use_entity_name?: boolean;
+  /** Skip unavailable entities in room views. Default: true. */
+  hide_unavailable_in_rooms?: boolean;
+  /** Locks section in room views. Default: false. */
+  show_locks_in_rooms?: boolean;
+  /**
+   * Vacuums & mowers get their own room section instead of riding in
+   * 'misc'. Default: false — matching HA's own areas strategy, which
+   * groups them under "others".
+   */
+  show_vacuums_section_in_rooms?: boolean;
+  /** Automations section in room views. Default: false. */
+  show_automations_in_rooms?: boolean;
+  /** Scripts section in room views. Default: false. */
+  show_scripts_in_rooms?: boolean;
+  /** Camera section in room views. Default: true. */
+  show_cameras_in_rooms?: boolean;
+  /**
+   * Device-class companion entities surfaced alongside a camera in its
+   * room view (as a picture-glance card), discovered on the camera's
+   * HA device. Default: all five. Set [] to never emit picture-glance
+   * (falls back to plain picture-entity).
+   */
+  room_camera_companions?: Array<'light' | 'motion' | 'siren' | 'battery' | 'doorbell'>;
+  /** Window-contact badges in room views. Default: true (opt-out). */
+  show_window_contacts_in_rooms?: boolean;
+  /** Door-contact badges in room views. Default: true (opt-out). */
+  show_door_contacts_in_rooms?: boolean;
+  /**
+   * Auto-rendered zone-presence card in room views: each room collects
+   * its binary_sensors with device_class ∈ {occupancy, motion,
+   * presence} and renders them as one compact card when it has ≥2 of
+   * them (a single sensor reads fine as a normal tile). Global
+   * switch; per-area opt-out via areas_options. Default: true.
+   */
+  show_zone_presence_in_rooms?: boolean;
+  /**
+   * Long-press an area card opens a scene menu — the native area card
+   * wrapped in oriel-area-card. Default: false.
+   */
+  area_hold_shows_scenes?: boolean;
+  /**
+   * Icon on the room-mode tile when it renders. The tile itself is
+   * opted in per area (areas_options.<area_id>.room_mode_entity) or
+   * auto-detected when an area has exactly one input_select.* entity
+   * whose object_id contains "mode" — there is intentionally no
+   * dashboard-wide fallback, so a global input_select never appears on
+   * every room view.
+   */
+  room_mode_icon?: string;
+  /** Switches section on area cards. Default: false. */
+  show_switches_on_areas?: boolean;
+  /** Alert badges on area cards. Default: false. */
+  show_alerts_on_areas?: boolean;
+  /** Window-contact alert badges on area cards. Default: false. */
+  show_window_alerts_on_areas?: boolean;
+
+  // ------------------------------------------------------------------
+  // Lights & covers detail
+  // ------------------------------------------------------------------
+
+  /** Group the lights view by floor. Default: false. */
+  group_lights_by_floors?: boolean;
+  /** Light-group tiles nest their group members. Default: false. */
+  nested_light_groups?: boolean;
+  /**
+   * With nested_light_groups on: whether group tiles start expanded
+   * (members visible) or collapsed (chevron-to-reveal) in the lights
+   * view. Default true — matching the room view's behaviour.
+   */
+  light_groups_default_expanded?: boolean;
+  /** Sort order of the lights view. Default: 'last_changed'. */
+  lights_sort_by?: 'last_changed' | 'name';
+  /** Show partially open covers alongside fully open ones. Default: false. */
+  show_partially_open_covers?: boolean;
+  /** Group the covers view by floor. Default: false. */
+  group_covers_by_floors?: boolean;
+  /** Icons for awning/curtain tiles by state. Unset: card defaults. */
+  awning_icon_open?: string;
+  awning_icon_closed?: string;
+  awning_icon_partial?: string;
+  /**
+   * Secondary line of generated cover tiles. Default
+   * ['state', 'current_position'] — "Closed · 0%". Use
+   * ['current_position', 'last_changed'] for the older line.
+   */
+  cover_state_content?: CoverTileStateContent[];
+  /**
+   * Tap-action overrides for generated tiles; the discovery stays, the
+   * destination becomes yours. Most specific wins: entity > area >
+   * domain > global. See TileActionsConfig.
+   */
+  tile_actions?: TileActionsConfig;
+
+  // ------------------------------------------------------------------
+  // Batteries & staleness
+  // ------------------------------------------------------------------
+
+  /** Hide mobile_app companion battery sensors. Default: false. */
+  hide_mobile_app_batteries?: boolean;
+  /** Hide battery_notes helper entities. Default: false. */
+  hide_battery_notes_entities?: boolean;
+  /** Below this percent a battery counts as critical. Default: 20. */
+  battery_critical_threshold?: number;
+  /** Below this percent a battery counts as low. Default: 50. */
+  battery_low_threshold?: number;
+  /** Where unavailable batteries land in the battery view. Default: 'good'. */
+  unavailable_batteries_bucket?: 'critical' | 'good';
+  /**
+   * Batteries VIEW toggle, decoupled from the summary tile: explicit
+   * false hides the tab while the tile exists; default follows
+   * show_battery_summary.
+   */
+  show_battery_view?: boolean;
+  /**
+   * Freshness window in minutes, shared by the staleness badge and
+   * mark_stale_in_rooms: a sensor whose last_updated is older is
+   * stale. Default: 60.
+   */
+  stale_after?: number;
+  /**
+   * Header badge counting sensor-domain entities that are "available
+   * but stale" — still reporting, last_updated older than stale_after,
+   * never going unavailable. Auto-hides at zero. Respects the no_dboard
+   * label and per-entity hidden flags. Default: false.
+   */
+  show_staleness_alert_badge?: boolean;
+  /**
+   * Visibly degrade stale sensor badges in room views (muted colour +
+   * clock-alert icon) instead of showing a frozen reading as fresh.
+   * Never blanks the value. Default: false.
+   */
+  mark_stale_in_rooms?: boolean;
+
+  // ------------------------------------------------------------------
+  // Cameras, security & alarm
+  // ------------------------------------------------------------------
+
+  /** Dedicated camera view. Default: false. */
+  show_camera_view?: boolean;
+
+  /** Alarm entity surfaced by the security summary. */
+  alarm_entity?: string;
+  /** Extra entities pinned into the security summary. */
+  security_extra_entities?: string[];
+  /**
+   * 24h activity log (native logbook card) in the security view, over
+   * the view's own entities + persons; auto-omitted without the
+   * logbook integration. Entities labeled no_seclog stay in the view
+   * but are excluded from the log. Default: true.
+   */
+  show_security_activity?: boolean;
+  /** Where the activity log sits in the security view. Default: 'start'. */
+  security_activity_position?: 'start' | 'end';
+  /**
+   * Lean still-image camera cards inside the security view (HA
+   * security-panel style), from the same visible-camera set as the
+   * camera view; the section heading deep-links to the camera view
+   * when that is enabled. Default: false.
+   */
+  show_cameras_in_security?: boolean;
+
+  // ------------------------------------------------------------------
+  // Maintenance
+  // ------------------------------------------------------------------
+
+  /**
+   * Maintenance view: pending updates, critical batteries, devices
+   * whose visible entities are all unavailable, plus HA's built-in
+   * repairs/updates/discovered-devices cards on recent HA. Opt-in,
+   * like the climate/camera/humidity views. Default: false.
+   */
+  show_maintenance_view?: boolean;
+  /**
+   * 24h activity logbook at the end of the maintenance view, scoped to
+   * exactly the entities the view reported. Default: true; auto-hides
+   * without the logbook integration or when nothing is reported.
+   */
+  show_maintenance_activity?: boolean;
+  /** Maintenance section on the overview; auto-hides when nothing is pending. Default: false. */
+  show_maintenance_section?: boolean;
+
+  // ------------------------------------------------------------------
+  // Plants, agenda, todos & persons
+  // ------------------------------------------------------------------
+
+  /** Plants section; auto-hides without plant entities. Default: false. */
+  show_plants_section?: boolean;
+  /**
+   * Replace per-plant tiles with one registry-known HACS card per
+   * plant entity (section-card registry, currently flower-card).
+   * Unset: default tile-per-plant layout.
+   */
+  plants_presentation?: string;
+  /** Agenda section; auto-hides without calendars. Default: false. */
+  show_agenda_section?: boolean;
+  /** Calendars for the agenda; empty/omitted: all visible calendars. */
+  agenda_calendar_entities?: string[];
+  /** Todos section; auto-hides without todo entities. Default: false. */
+  show_todos_section?: boolean;
+  /** Todo lists for the section; empty/omitted: all visible todo.* entities. */
+  todos_entities?: string[];
+  /** Persons section; auto-hides without person entities. Default: false. */
+  show_persons_section?: boolean;
+
+  // ------------------------------------------------------------------
+  // Vacuums
+  // ------------------------------------------------------------------
+
+  /** Vacuums section on the overview; auto-hides without vacuum/mower entities. Default: false. */
+  show_vacuums_section?: boolean;
+  /**
+   * Replace per-vacuum tiles with one registry-known HACS card per
+   * vacuum entity (section-card registry, currently
+   * xiaomi-vacuum-map-card / vacuum-card). Unset: default
+   * tile-per-vacuum layout.
+   */
+  vacuums_presentation?: string;
+
+  // ------------------------------------------------------------------
+  // Presence zones
+  // ------------------------------------------------------------------
+
+  /**
+   * Curated zone-presence card for the overview, rendered in its own
+   * 'presence' section. Entries are forwarded to
+   * oriel-zone-presence-card verbatim (all per-entry overrides work).
+   * Auto-hides when empty or omitted.
+   */
+  presence_zones?: Array<string | PresenceZoneEntry>;
+  /** Heading / icon of the curated presence section. */
+  presence_zones_name?: string;
+  presence_zones_icon?: string;
+
+  // ------------------------------------------------------------------
+  // Favorites & pins
+  // ------------------------------------------------------------------
+
+  /**
+   * Favorite entities of the overview's favorites grid. Either a flat
+   * list, or a viewport-keyed map ('default' is the fallback for
+   * phone/tablet/wall). Entries may be state-conditional — a bare id,
+   * or { entity, show_when?, visibility? }; see FavoriteEntityEntry.
+   */
+  favorite_entities?:
+    | FavoriteEntityEntry[]
+    | {
+        default?: FavoriteEntityEntry[];
+        phone?: FavoriteEntityEntry[];
+        tablet?: FavoriteEntityEntry[];
+        wall?: FavoriteEntityEntry[];
+      };
+  /** Show the entity state on favorite tiles. Default: false. */
+  favorites_show_state?: boolean;
+  /** Hide the last-changed line on favorite tiles. Default: false. */
+  favorites_hide_last_changed?: boolean;
+  /** Glance row of light.* favorites on the overview. */
+  light_favorite_entities?: string[];
+  /** Entities pinned as room-favorite tiles in room views. */
+  room_pin_entities?: string[];
+  /** Show the state on room pin tiles. Default: false. */
+  room_pins_show_state?: boolean;
+  /** Hide the last-changed line on room pin tiles. Default: false. */
+  room_pins_hide_last_changed?: boolean;
+  /** Where room pin tiles sit in the room view. Default: 'top'. */
+  room_pins_position?: 'top' | 'bottom';
+  /**
+   * Opaque card list rendered inside the favorites subsection,
+   * immediately after the favorite tiles and the pinned room-mode /
+   * zone-presence tiles. The escape hatch for "I want this card inside
+   * favorites"; cards are forwarded verbatim.
+   */
+  favorites_cards?: LovelaceCardConfig[];
+
+  // ------------------------------------------------------------------
+  // Areas & floors
+  // ------------------------------------------------------------------
+
+  /** Sort areas by HA's default order instead of the registry order. Default: false. */
+  use_default_area_sort?: boolean;
+  /** Hide/reorder areas. */
+  areas_display?: AreasDisplay;
+  /** Order floors in floor-grouped views; unlisted floors keep registry order after the listed ones. */
+  floors_display?: FloorsDisplay;
+  /** Per-area options, keyed by area_id. */
+  areas_options?: Record<string, AreaOptions>;
+
+  // ------------------------------------------------------------------
+  // Per-user & per-role overrides
+  // ------------------------------------------------------------------
+
+  /**
+   * Per-HA-user config overrides, keyed by user UUID (HA settings →
+   * People, or the People API). Each entry's `override` is deep-merged
+   * onto the base config for that user; arrays REPLACE rather than
+   * concatenate, so overrides can specify fresh lists.
    */
   users?: Record<
     string,
@@ -475,14 +797,9 @@ export interface OrielConfig {
     }
   >;
   /**
-   * Per-role config overrides. Keys are 'admin' (matches
-   * `hass.user.is_admin === true`) or any custom label assigned to
-   * users via HA's user-labels system. Multiple roles can match a
-   * single user; their overrides are merged in label order. Where
-   * a key collides between `users_by_role` and `users`, the user-
-   * specific entry wins.
-   *
-   * Available since v3.0.
+   * Per-role overrides: 'admin' matches hass.user.is_admin, other keys
+   * match HA user labels. Multiple matching roles merge in label
+   * order; on key collisions the `users` entry wins.
    */
   users_by_role?: Record<
     string,
@@ -490,58 +807,55 @@ export interface OrielConfig {
       override?: OrielConfig;
     }
   >;
+
+  // ------------------------------------------------------------------
+  // Wall panel, navigation & integrations
+  // ------------------------------------------------------------------
+
   /**
-   * Set to true once the user has dismissed the Setup wizard (or it
-   * has been opened at least once). The wizard auto-collapses on
-   * subsequent edits but is never permanently hidden — the header
-   * stays clickable.
-   *
-   * Available since v3.1.
+   * Wall-panel / kiosk mode: 'wall' emits a full-screen screensaver
+   * overlay after an idle period and loosens spacing for thumb reach.
+   * Default: 'normal'.
    */
-  _onboarding_seen?: boolean;
+  panel_mode?: 'normal' | 'wall';
+  /** Idle minutes before the screensaver activates. Default: 5. */
+  panel_screensaver_after_minutes?: number;
+  /** Optional entity shown on the screensaver below the clock (typically a weather/temperature sensor). */
+  panel_screensaver_entity?: string;
   /**
-   * Internal: id of the last persona applied via the Setup wizard. Used
-   * by the editor to show "Current persona: X" + offer to switch. Has
-   * no effect on emitted views — purely an editor hint.
-   *
-   * Available since v4.4.
+   * Navigate back to the home view after N idle minutes — actively
+   * navigates (unlike the screensaver overlay), skipping if already
+   * there. Watches document-level pointer/key/wheel/touch events.
    */
-  _persona_applied?: string;
+  idle_return_to_home_after_minutes?: number;
   /**
-   * Internal: hint ids the user has dismissed in the Setup tab.
-   * Filtered out of `detectHints()` to prevent re-showing.
-   *
-   * Available since v4.4.
+   * Horizontal swipe navigation between views; skips swipes starting
+   * on interactive controls (sliders, inputs). Most useful with
+   * panel_mode: 'wall'.
    */
-  _dismissed_hints?: string[];
+  swipe_nav?: boolean;
   /**
-   * Opt-in: when Bubble Card (HACS) is installed, emit bubble-card
-   * pop-ups for tile expansions instead of HA's more-info dialog.
-   * Auto-falls-back to more-info when bubble-card isn't loaded.
-   *
-   * Available since v3.2.
+   * Floating voice-command button on every view, wired to HA's Assist
+   * pipeline. Default: false.
+   */
+  show_voice_fab?: boolean;
+  /**
+   * With Bubble Card (HACS) installed, emit bubble-card pop-ups for
+   * tile expansions instead of HA's more-info dialog; auto-falls back
+   * to more-info when the plugin is not loaded. Default: false.
    */
   use_bubble_drawers?: boolean;
   /**
-   * Dashboard-level decluttering-card templates. Pass through verbatim
-   * to HA so `custom:decluttering-card` instances in custom_cards /
-   * custom_views can reference them by name. The strategy doesn't
-   * interpret the template bodies; it just forwards the map.
-   *
-   * Requires the `decluttering-card` HACS plugin to be installed.
-   *
-   * Available since v3.2.
+   * Dashboard-level decluttering-card templates, forwarded verbatim to
+   * HA so custom:decluttering-card instances in custom_cards /
+   * custom_views can reference them by name. The strategy does not
+   * interpret the template bodies. Needs the decluttering-card plugin.
    */
   decluttering_templates?: Record<string, unknown>;
   /**
-   * When set, emit a dedicated "Floorplan" view containing a single
-   * `custom:floorplan-card` instance. The `config` object is forwarded
-   * verbatim to floorplan-card; refer to the plugin's docs for the
-   * full schema (entity rules, action rules, image url, etc.).
-   *
-   * Requires the `floorplan-card` HACS plugin (pkozul/ha-floorplan).
-   *
-   * Available since v3.2.
+   * Emit a dedicated "Floorplan" view holding one custom:floorplan-card
+   * whose `config` is forwarded verbatim to the plugin (entity rules,
+   * action rules, image url, …). Needs the floorplan plugin.
    */
   floorplan_view?: {
     title?: string;
@@ -550,41 +864,20 @@ export interface OrielConfig {
     config: Record<string, unknown>;
   };
   /**
-   * Opt-in: render a floating voice-command FAB on every view, wired
-   * to HA's Assist pipeline via `<ha-voice-command-button>`.
-   *
-   * Available since v3.2.
-   */
-  show_voice_fab?: boolean;
-  /**
-   * Opt-in: enable horizontal swipe-gesture navigation between
-   * dashboard views. Swipe left → next view; swipe right → previous.
-   * Skips swipes that originate on interactive controls (sliders,
-   * inputs). Most useful with `panel_mode: wall` on tablets.
-   *
-   * Available since v3.5.
-   */
-  swipe_nav?: boolean;
-  /**
-   * Auto-navigate back to the dashboard's home view after N minutes
-   * of no user activity. Different from `panel_screensaver_after_minutes`
-   * which shows an overlay — this actively navigates so the user
-   * lands on the overview when they return.
-   *
-   * Watches document-level pointer / key / wheel / touch events.
-   * Skips the navigation when already on `/home`. Useful with
-   * `panel_mode: wall` but works in any setup.
-   *
-   * Available since v4.2.
-   */
-  idle_return_to_home_after_minutes?: number;
-  /**
-   * Emit a Routines section on the overview (collected scenes +
-   * scripts, ranked by last-used). Default false — opt-in.
+   * Routines section on the overview: collected scenes + scripts,
+   * ranked by last-used. Default: false.
    */
   show_routines_section?: boolean;
-  /** Max routines displayed in the Routines section. Default 8. */
+  /** Max routines displayed. Default: 8. */
   routines_max?: number;
+  /**
+   * Ephemeral safety-alert banners. Each trigger watches an entity;
+   * while it reports active_state (default 'on') a sticky banner shows
+   * at the top of the overview. Tapping dismisses it for the session;
+   * it re-fires on the next inactive→active transition. Typical
+   * triggers: smoke/gas/water-leak sensors, doorbells, alarms, motion
+   * in monitored zones.
+   */
   notification_triggers?: Array<{
     entity: string;
     active_state?: string;
@@ -593,289 +886,173 @@ export interface OrielConfig {
     severity?: 'info' | 'warning' | 'critical';
     icon?: string;
   }>;
-  /**
-   * Per-mode section-order overrides. The strategy reads the current
-   * value of `house_mode_entity` (or `input_select.house_mode` by
-   * convention) at generate() time and picks the matching override.
-   * Falls back to `sections_order` when no mode matches.
-   *
-   * Example:
-   *   sections_order_by_mode:
-   *     morning: [overview, weather, energy, summaries, areas]
-   *     evening: [overview, summaries, areas, favorites, weather]
-   *     night:   [overview, security, alarm, areas]
-   *     away:    [overview, security, areas, weather]
-   *
-   * Keys match the lowercase form of the input_select option name
-   * (e.g. option "At Home" → key "at home" or "at_home" — both work).
-   */
-  sections_order_by_mode?: Record<string, string[]>;
-  /**
-   * Globally enable / disable the auto-rendered zone-presence card in
-   * room views. Default true: each room view picks up its
-   * binary_sensors with device_class ∈ {occupancy, motion, presence}
-   * and renders them as one compact `oriel-zone-presence-card`
-   * (only when ≥2 such sensors are present in the area — a single
-   * sensor reads fine as a normal tile). Set false to suppress
-   * across the whole dashboard.
-   */
-  show_zone_presence_in_rooms?: boolean;
-  /**
-   * Optional curated zone-presence card for the overview. When set,
-   * the strategy renders a `oriel-zone-presence-card` in its own
-   * 'presence' section on the overview with the listed entities.
-   * The list is opaque to the strategy — each entry is forwarded to
-   * the card as-is, so all per-entry overrides (name, icon, color,
-   * tap_action) work. Auto-hides when the list is empty or omitted.
-   */
-  presence_zones?: Array<string | PresenceZoneEntry>;
-  presence_zones_name?: string;
-  presence_zones_icon?: string;
-  /**
-   * Opaque list of LovelaceCardConfig objects rendered inside the
-   * overview's favorites subsection, immediately after the favorite
-   * entity tiles (and after any pin_*_to_favorites cards). The escape
-   * hatch for "I want X card inside favorites" when neither the
-   * favorite_entities tile-list nor the pin_*_to_favorites flags fit.
-   * Cards are forwarded verbatim — anything HA can render is valid.
-   */
-  favorites_cards?: LovelaceCardConfig[];
-  show_unavailable_alert_badge?: boolean; // default: false (auto-hides at zero)
-  /**
-   * Overview header badge counting `sensor`-domain entities that are
-   * "available but stale" — still reporting an old value, `last_updated`
-   * older than `stale_after`, never going `unavailable`. Auto-hides at
-   * zero. Respects the no_dboard label and per-entity hidden flags.
-   * Default: false.
-   */
-  show_staleness_alert_badge?: boolean;
-  /**
-   * Freshness window in minutes shared by the staleness alert badge and
-   * `mark_stale_in_rooms`. A sensor whose `last_updated` is older than
-   * this is treated as stale. Default: 60.
-   */
-  stale_after?: number;
-  /**
-   * Visibly degrade stale `sensor`-domain badges in room views (muted
-   * colour + clock-alert icon) instead of showing the frozen reading as
-   * if fresh. Never blanks the value. Default: false.
-   */
-  mark_stale_in_rooms?: boolean;
-  /**
-   * Render a pollen sub-card inside the weather section, sourced from the
-   * PollenWatch HACS integration. Auto-hides when no `sensor.pollenwatch_*`
-   * entities exist. Default: false (opt-in).
-   */
-  show_pollen?: boolean;
-  /**
-   * Which PollenWatch sub-source feeds the card. `analytics` (default) is
-   * the cross-source consensus (none/low/high/mixed enum) — the cleanest
-   * for tile colouring and the only source that covers every species the
-   * user has selected. The six raw-data sources surface
-   * integration-specific scales (grains/m³ for `open_meteo`/`dwd`/
-   * `meteoswiss`/`epin`, 0–4 for `polleninformation`, 0–5 for `google`).
-   *
-   * v2 added `dwd`, `meteoswiss` and `epin` to the set; v1-era configs
-   * with `analytics`/`open_meteo`/`polleninformation`/`google` keep
-   * working unchanged.
-   */
-  pollen_source?: PollenSource;
-  /**
-   * Which pollen types to render. Defaults to whatever the integration
-   * exposes for the chosen source (auto-detected). Unknown values are
-   * silently dropped.
-   */
-  pollen_types?: PollenType[];
-  /** Visual layout of the pollen sub-card. */
-  pollen_presentation?: PollenPresentation;
-  /**
-   * When false (default), the pollen card hides species whose current
-   * level is `none` (PollenWatch reports no detected pollen today). When
-   * true, every configured species renders regardless — useful for
-   * users who prefer a fixed-shape card across days.
-   *
-   * Available since v4.16 (PollenWatch v2 integration).
-   */
-  pollen_show_inactive?: boolean;
-  /**
-   * Render compact pollen badges in the weather section heading for
-   * pollens whose current consensus is medium or high. Auto-hides when no
-   * pollen is active. Always uses the analytics consensus regardless of
-   * `pollen_source` (the consensus is the trustworthy "is it actually
-   * bad?" signal). Default: false.
-   */
-  show_pollen_badges?: boolean;
-  /**
-   * Show the air-quality card in the weather section, auto-detected from the
-   * AirWatch integration (multi-source consensus, worst sub-index, N-of-M
-   * source badge, explicit divergence). Default: false.
-   */
-  show_air_quality?: boolean;
-  /** Restrict the air-quality card to these pollutant keys; empty → all present. */
-  air_quality_pollutants?: string[];
-  /** When true, the air-quality card also shows pollutants at level `good`. Default: false. */
-  air_quality_show_good?: boolean;
-  show_now_playing_badge?: boolean; // default: false (auto-hides when nothing's playing)
-  show_vacuums_section?: boolean; // default: false (auto-hides without vacuum/mower)
-  show_sun_badge?: boolean; // default: false (requires HA sun integration / sun.sun entity)
-  show_maintenance_section?: boolean; // default: false (auto-hides when nothing pending)
-  hide_unavailable_in_rooms?: boolean; // default: true (skip unavailable in room views)
-  person_badge_layout?: 'minimal' | 'with_state' | 'with_state_and_time'; // default: 'with_state'
-  /**
-   * Per-section conditional visibility. Keyed by SectionKey. When set, the
-   * section is only rendered when hass.states[entity].state === state.
-   * Example: { agenda: { entity: 'calendar.workday_sensor', state: 'on' } }
-   * → agenda section only on workdays.
-   */
-  section_visibility?: Record<string, { entity: string; state: string }>;
-  show_updates_badge?: boolean; // default: false (auto-hides at zero pending)
-  /**
-   * Per-room conditional visibility. Keyed by area_id. When set, the room
-   * view (and its corresponding nav tab) is only rendered when
-   * hass.states[entity].state === state. Useful for guest-mode rooms,
-   * seasonal rooms (garden in winter), etc.
-   *
-   * The overview's area cards section is NOT affected — only the per-area
-   * room views and nav tabs.
-   */
-  room_visibility?: Record<string, { entity?: string; state?: string }>;
 
-  /**
-   * Secondary line of generated cover tiles (#218). Default
-   * `['state', 'current_position']` renders "Closed · 0%" / "Open · 100%".
-   * Use `['current_position', 'last_changed']` for the pre-#218 line.
-   */
-  cover_state_content?: CoverTileStateContent[];
-  /** Tap-action overrides for generated tiles (#218). See TileActionsConfig. */
-  tile_actions?: TileActionsConfig;
+  // ------------------------------------------------------------------
+  // Custom content
+  // ------------------------------------------------------------------
 
-  // Layout
-  sections_order?: SectionKey[]; // default: DEFAULT_SECTIONS_ORDER
-  summaries_columns?: 2 | 3 | 4; // default: 2
-  /**
-   * Order of the summary tiles inside the `summaries` section (#202).
-   * Any subset: listed kinds come first in the given order, the rest keep
-   * their default order after them. Unknown/duplicate entries are ignored.
-   * Default: `['lights', 'covers', 'security', 'batteries', 'climate']`.
-   */
-  summaries_order?: SummaryType[];
-  hidden_section_headings?: HeadingKey[]; // default: []
-
-  // Favorites display
-  favorites_show_state?: boolean; // default: false
-  favorites_hide_last_changed?: boolean; // default: false
-  room_pins_show_state?: boolean; // default: false
-  room_pins_hide_last_changed?: boolean; // default: false
-  room_pins_position?: 'top' | 'bottom'; // default: 'top' (matches docs)
-
-  // Special entities
-  alarm_entity?: string;
-  weather_entity?: string; // explicit weather entity for the weather section;
-  // defaults to the first visible weather.* entity when omitted. Falls back
-  // to auto-discovery if the configured entity is unavailable at render time.
-  /**
-   * Favorite entity IDs surfaced in the overview's favorites grid.
-   *
-   * v3.5.5 added a viewport-keyed map variant:
-   *   favorite_entities:
-   *     default: [light.living, lock.front]      # always (fallback)
-   *     phone:   [lock.front]                    # narrow screen
-   *     tablet:  [light.living, lock.front]
-   *     wall:    [light.living, climate.bedroom] # large screen
-   *
-   * v4.13: entries may be state-conditional (simon42#131) — an entry can
-   * be a bare id (always shown) OR an object:
-   *   favorite_entities:
-   *     - light.living                          # always
-   *     - entity: switch.washing_machine
-   *       show_when: 'on'                        # only while running
-   *     - entity: vacuum.roborock
-   *       show_when: ['cleaning', 'returning']   # any-of states
-   *     - entity: alarm_control_panel.home       # cross-entity rule
-   *       visibility:
-   *         - condition: state
-   *           entity: input_select.house_mode
-   *           state: night
-   * show_when is a shorthand for a self-state HA `visibility` condition;
-   * `visibility` passes raw HA conditions through. Emitted as the tile's
-   * native `visibility`, so HA shows/hides it reactively.
-   *
-   * The legacy `string[]` shape still works; existing dashboards
-   * aren't affected.
-   */
-  // Entries accept a bare entity id OR a { entity, show_when?, visibility? }
-  // object for state-conditional favorites (simon42#131).
-  favorite_entities?:
-    | FavoriteEntityEntry[]
-    | {
-        default?: FavoriteEntityEntry[];
-        phone?: FavoriteEntityEntry[];
-        tablet?: FavoriteEntityEntry[];
-        wall?: FavoriteEntityEntry[];
-      };
-  room_pin_entities?: string[];
-  security_extra_entities?: string[];
-  /**
-   * 24h activity log in the Security view — a native `logbook` card over
-   * all security entities + persons, like HA's own security panel. Default
-   * on; auto-omitted when the logbook integration isn't loaded. Entities
-   * labeled `no_seclog` stay in the view but are excluded from the log
-   * (same label convention as `no_dboard`). Ported from upstream simon42
-   * #336.
-   */
-  show_security_activity?: boolean; // default: true
-  security_activity_position?: 'start' | 'end'; // default: 'start'
-  /**
-   * Lean still-image camera cards inside the Security view (HA security
-   * panel style). Uses the same visible-camera set as the camera view; the
-   * section heading deep-links to the camera view when that's enabled.
-   */
-  show_cameras_in_security?: boolean; // default: false
-  light_favorite_entities?: string[]; // light.* glance row on overview (originally upstream simon42#176)
-
-  // Area management
-  use_default_area_sort?: boolean; // default: false
-  areas_display?: AreasDisplay;
-  floors_display?: FloorsDisplay;
-  areas_options?: Record<string, AreaOptions>;
-
-  // Custom views
+  /** User-declared full views (YAML or hand-authored configs). */
   custom_views?: CustomView[];
-
-  // Custom cards (shown as own section on overview)
+  /** User cards, placed per target_section / target_area. */
   custom_cards?: CustomCard[];
+  /** Heading of the custom_cards section. */
   custom_cards_heading?: string;
   custom_cards_icon?: string;
-
-  // Custom sections — user-declared section blocks with their own heading
-  // and card list. Each entry's `key` becomes a valid sections_order entry
-  // and a valid custom_cards.target_section value. Auto-hides when empty.
+  /**
+   * User-declared section blocks with their own heading and card list:
+   * each entry's `key` becomes a valid sections_order entry and a
+   * valid custom_cards target_section. Auto-hides when empty.
+   */
   custom_sections?: CustomSection[];
-
-  // Custom badges (shown in header next to person chips)
+  /** User badges in the header next to the person chips. */
   custom_badges?: CustomBadge[];
+
+  // ------------------------------------------------------------------
+  // Internal editor state
+  // ------------------------------------------------------------------
+  // Written by the GUI editor, not by users. Keys are prefixed with an
+  // underscore to keep them out of the documented YAML surface.
+
+  /** Setup wizard has been opened / dismissed at least once (it auto-collapses but stays reachable via the header). */
+  _onboarding_seen?: boolean;
+  /** Last persona applied via the setup wizard — an editor hint only; no effect on emitted views. */
+  _persona_applied?: string;
+  /** Hint ids dismissed in the setup tab, filtered out of hint detection. */
+  _dismissed_hints?: string[];
 }
 
-// -- Area Management --------------------------------------------------
+// ====================================================================
+// Area & floor management
+// ====================================================================
 
+/** Hide/reorder areas of the overview grid. */
 export interface AreasDisplay {
   hidden?: string[];
+  /** area_ids, first = top. */
   order?: string[];
 }
 
 /**
- * A Home Assistant action config (`more-info`, `toggle`, `navigate`,
- * `perform-action`, `url`, `none`, …). Kept loose on purpose: the action
- * vocabulary is HA's, and new actions must not require a strategy change.
+ * Floor ordering for floor-grouped views (overview areas, lights,
+ * covers): `order` lists floor_ids, first = top; floors absent from
+ * the list keep HA's registry order after the ordered ones. Unset:
+ * HA registry order, unchanged.
+ */
+export interface FloorsDisplay {
+  order?: string[];
+}
+
+/**
+ * Per-area options, keyed by area_id. Everything here only affects
+ * that one area's room view (and its favorites pins).
+ */
+export interface AreaOptions {
+  /** Per-entity-group options within this room. */
+  groups_options?: Record<string, GroupOptions>;
+  /**
+   * Per-area override of the global room_section_order — reorders this
+   * room's entity-group sections without touching other rooms. Same
+   * partial-reorder semantics as the global key: listed keys first,
+   * then the remaining defaults; unknown keys never drop a section.
+   * Unset: inherit the global order.
+   */
+  room_section_order?: RoomSectionKey[];
+  /**
+   * Opt this area into the room-mode tile by naming the entity. Unset:
+   * auto-detect (exactly one input_select.* whose object_id contains
+   * "mode"). The tile renders only when one of the two paths resolves.
+   */
+  room_mode_entity?: string;
+  /**
+   * Sticky-lock companion next to the room-mode tile — typically
+   * input_boolean.<area>_sticky; while it is on, the room's
+   * automations suppress auto mode changes. Renders only when the
+   * room-mode tile itself renders.
+   */
+  room_mode_sticky_entity?: string;
+  /**
+   * Per-area opt-out of the auto-rendered zone-presence card.
+   * Default: true.
+   */
+  show_zone_presence?: boolean;
+  /**
+   * Pin this area's room-mode tile into the overview favorites —
+   * identical to the tile at the top of the room view (mode picker +
+   * sticky-lock companion when configured). Default: false.
+   */
+  pin_room_mode_to_favorites?: boolean;
+  /**
+   * Pin this area's zone-presence card into the overview favorites,
+   * with the same ≥2-sensor auto-detection as the room view.
+   * Default: false.
+   */
+  pin_zone_presence_to_favorites?: boolean;
+  /**
+   * Single source of truth for this area's zone-presence card: when
+   * set, BOTH the room view's auto-rendered card and the favorites pin
+   * use this list verbatim instead of the device-class auto-detect.
+   * Entries are strings or the same objects the zone-presence card
+   * accepts — useful to surface a few sensors of a sensor-heavy area
+   * with consistent icons/colours across every surface.
+   */
+  presence_entities?: Array<string | PresenceZoneEntry>;
+  /**
+   * Render this area's first camera as a full-width hero card at the
+   * top of the room view (no heading, live view) instead of the camera
+   * section. For areas where the camera IS the headline (front door,
+   * baby monitor, garage); works best with a single camera per area.
+   * Default: false.
+   */
+  camera_hero?: boolean;
+  /**
+   * Per-area room-view layout override: provided `sections` replace
+   * (append_default: false) or extend (default) the auto-generated
+   * layout. Forwarded verbatim — any Lovelace section config is valid.
+   * For the one room the automatic layout doesn't fit; other rooms
+   * stay auto-generated.
+   */
+  room_view_overrides?: {
+    sections?: unknown[];
+    append_default?: boolean;
+  };
+}
+
+/**
+ * Options for one entity group within a room. Hidden/order act on the
+ * group's auto-discovered members; `additional` appends extra
+ * entities; the names_* lists override the group's show_name per
+ * member. Index signature left open for group-specific options.
+ */
+export interface GroupOptions {
+  hidden?: string[];
+  order?: string[];
+  /** Extra entities to include (used by the badges group). */
+  additional?: string[];
+  /** Force show_name: true for these members (used by the badges group). */
+  names_visible?: string[];
+  /** Force show_name: false for these members (used by the badges group). */
+  names_hidden?: string[];
+  [key: string]: unknown;
+}
+
+// ====================================================================
+// Tile actions & cover tiles
+// ====================================================================
+
+/**
+ * A Home Assistant action config ('more-info', 'toggle', 'navigate',
+ * 'perform-action', 'url', 'none', …). Kept loose on purpose: the
+ * action vocabulary is HA's, and new actions must not require a
+ * strategy change.
  */
 export type TileActionConfig = Record<string, unknown>;
 
 /**
- * Tap-action overrides for generated tiles (#218). Oriel builds tiles from
- * area/registry discovery; this lets a user keep that discovery and still
- * decide where a tap leads. Most specific wins:
- * entity > area > domain > global. Entries are matched case-sensitively
- * against the registry ids (entity_id, area_id, domain).
+ * Tap-action overrides for generated tiles. Oriel builds tiles from
+ * area/registry discovery; this keeps that discovery while letting the
+ * user decide where a tap leads. Most specific wins:
+ * entity > area > domain > global. Keys match registry ids
+ * (entity_id, area_id, domain) case-sensitively.
  */
 export interface TileActionsConfig {
   global?: TileActionConfig;
@@ -884,23 +1061,17 @@ export interface TileActionsConfig {
   by_entity?: Record<string, TileActionConfig>;
 }
 
-/** Secondary line of a generated cover tile (#218). */
+/** Secondary line of a generated cover tile. */
 export type CoverTileStateContent = 'state' | 'current_position' | 'last_changed';
 
-/**
- * Floor ordering for floor-grouped views (overview areas, lights, covers).
- * `order` is a list of floor_ids, first = top. Floors absent from `order`
- * keep HA's registry order after the ordered ones. Default (no config) =
- * HA registry order, unchanged. (#129)
- */
-export interface FloorsDisplay {
-  order?: string[];
-}
+// ====================================================================
+// Presence zones
+// ====================================================================
 
 /**
- * Single entry in `presence_zones[]`. Mirrors the shape the
- * oriel-zone-presence-card accepts so the strategy can forward
- * values verbatim. All fields besides `entity` are optional.
+ * One entry in presence_zones[] / presence_entities[]. Mirrors what
+ * oriel-zone-presence-card accepts, so the strategy can forward values
+ * verbatim; only `entity` is required.
  */
 export interface PresenceZoneEntry {
   entity: string;
@@ -912,141 +1083,23 @@ export interface PresenceZoneEntry {
   double_tap_action?: Record<string, unknown>;
 }
 
-export interface AreaOptions {
-  groups_options?: Record<string, GroupOptions>;
-  /**
-   * Per-area override of the global `room_section_order` — reorders this
-   * room view's entity-group sections without touching other rooms.
-   * Same semantics as the global key (partial/unknown lists never drop a
-   * section: listed keys first, then the remaining defaults). Unset →
-   * inherit the global order. (Upstream simon42 models this as
-   * `stacks_order`, ported in #338; Oriel keeps its own key name.)
-   */
-  room_section_order?: RoomSectionKey[];
-  /**
-   * Opt this area into the room-mode tile by picking the entity. When
-   * not set, the room view auto-detects: if the area has exactly one
-   * `input_select.*` entity whose object_id contains "mode", that one
-   * is used. The tile is omitted when neither path resolves an entity.
-   */
-  room_mode_entity?: string;
-  /**
-   * Optional sticky-lock companion rendered next to the room-mode
-   * tile in the room view. Typically `input_boolean.<area>_sticky` —
-   * when on, your room automation suppresses auto-mode-changes. The
-   * companion tile is only rendered when this is set AND the
-   * room-mode tile itself rendered.
-   */
-  room_mode_sticky_entity?: string;
-  /**
-   * Per-area opt-out for the auto-rendered zone-presence card in the
-   * room view. Defaults to true. Set to false to skip the auto-render
-   * for this area only — useful when an area has many occupancy/motion
-   * sensors that you don't want grouped into a card.
-   */
-  show_zone_presence?: boolean;
-  /**
-   * Pin this area's auto-rendered room-mode tile into the overview's
-   * favorites subsection. The tile is identical to the one at the top
-   * of the room view (mode picker + sticky-lock feature when
-   * configured). Default false. Useful when the user lives in one
-   * room and wants its mode controls visible at a glance on the
-   * overview without manually setting up a custom_cards entry.
-   */
-  pin_room_mode_to_favorites?: boolean;
-  /**
-   * Pin this area's auto-rendered zone-presence card into the
-   * overview's favorites subsection. Same auto-detection rules as
-   * the room view (≥2 binary_sensors with device_class ∈
-   * {occupancy, motion, presence}). Default false.
-   */
-  pin_zone_presence_to_favorites?: boolean;
-  /**
-   * Single source of truth for the area's zone-presence card.
-   * When set, BOTH the Room view's auto-rendered presence card AND
-   * the favorites pin use this list verbatim instead of the
-   * device-class auto-detect.
-   *
-   * Each entry can be a string (entity ID) or an object
-   * `{ entity, name?, icon?, color?, tap_action?, ... }` — the same
-   * shape the zone-presence card itself accepts. Useful when an
-   * area has many occupancy sensors but you want the strategy to
-   * surface only a few, with consistent icons/colors across every
-   * surface it appears on.
-   *
-   * When unset, both surfaces auto-detect by device_class ∈
-   * {occupancy, motion, presence}.
-   */
-  presence_entities?: Array<string | PresenceZoneEntry>;
-  /**
-   * Render the first camera in this area as a full-width hero card
-   * at the top of the room view (no heading, live view). Default
-   * false — cameras render in their own "Cameras" section as before.
-   *
-   * Useful for areas where the camera IS the headline (front door,
-   * baby monitor, garage). Works best with a single camera per area.
-   */
-  camera_hero?: boolean;
-  /**
-   * Per-area room view layout overrides (v3.4.0). When set, the
-   * provided `sections` either replace or extend the auto-generated
-   * room layout:
-   *
-   *   room_view_overrides:
-   *     sections:
-   *       - { type: heading, heading: Tools }
-   *       - { type: tile, entity: switch.workshop_compressor }
-   *     append_default: false   # replace; default true (extend)
-   *
-   * Useful for one weird room (workshop, server cabinet, kid's room)
-   * where the automatic layout doesn't fit. Other rooms stay
-   * auto-generated. The override is forwarded verbatim to HA — any
-   * Lovelace section config is valid.
-   */
-  room_view_overrides?: {
-    sections?: unknown[];
-    append_default?: boolean;
-  };
-}
-
-export interface GroupOptions {
-  hidden?: string[];
-  order?: string[];
-  additional?: string[]; // Extra entities to include (used by badges group)
-  names_visible?: string[]; // Override show_name to true (used by badges group)
-  names_hidden?: string[]; // Override show_name to false (used by badges group)
-  [key: string]: unknown;
-}
-
-// -- Weather Presentation ---------------------------------------------
+// ====================================================================
+// Section-card presentation unions
+// ====================================================================
+// Both unions are open-ended on purpose: the section-card registry
+// (utils/section-card-registry) can register additional HACS cards for
+// the weather/energy sections, and new registry entries must not
+// require a type update here.
 
 /**
- * Selects the built-in weather card variant rendered in the weather
- * section. Setting 'none' suppresses the built-in card entirely so a
- * custom_cards entry with target_section='weather' can stand alone.
- *
- * - `forecast_daily`       — `weather-forecast` with `forecast_type: daily`
- * - `forecast_hourly`      — `weather-forecast` with `forecast_type: hourly`
- * - `forecast_twice_daily` — `weather-forecast` with `forecast_type: twice_daily`
- * - `tile`                 — HA core `tile` card bound to the weather entity
- * - `none`                 — omit built-in card; section keeps heading + slot
- */
-/**
- * Weather section presentation variant.
- *
- * Built-in values:
- *   - 'forecast_daily' / 'forecast_hourly' / 'forecast_twice_daily'
- *     — HA's `weather-forecast` card at the given granularity
- *   - 'tile'  — HA core `tile` card bound to the weather entity
- *   - 'none'  — omit the built-in card; section keeps heading + slot
- *               for custom_cards via `target_section: weather`
- *
- * Additional values come from `src/utils/section-card-registry.ts`:
- * any registered card whose section is 'weather' (e.g.
- * 'clock-weather-card', 'simple-weather-card', 'meteoalarm-card').
- * The editor surfaces those automatically when the matching HACS
- * plugin is installed. The string is intentionally open-ended so new
- * registry entries don't require a type update.
+ * Which built-in weather card the weather section renders:
+ * - 'forecast_daily' | 'forecast_hourly' | 'forecast_twice_daily' —
+ *   HA's weather-forecast card at that granularity
+ * - 'tile' — HA's tile card bound to the weather entity
+ * - 'none' — omit the built-in card; the section keeps heading + slot
+ *   for custom_cards via target_section: 'weather'
+ * Plus any card registered for the weather section in the section-card
+ * registry (e.g. clock-weather-card, meteoalarm-card).
  */
 export type WeatherPresentation =
   | 'forecast_daily'
@@ -1057,45 +1110,37 @@ export type WeatherPresentation =
   | (string & {});
 
 /**
- * Energy section presentation variant.
- *
- * Built-in values:
- *   - 'distribution' (default) — HA's built-in `energy-distribution` card
- *   - 'none'  — omit built-in; section keeps heading + slot for
- *               custom_cards via `target_section: energy`
- *
- * Additional values come from `src/utils/section-card-registry.ts`
- * (e.g. 'power-flow-card-plus', 'energy-flow-card-plus',
- * 'tesla-style-solar-power-card', 'sankey-chart-card'). Surfaces in
- * the editor when the matching HACS plugin is installed.
+ * Which energy card the energy section renders:
+ * - 'distribution' (default) — HA's built-in energy-distribution card
+ * - 'none' — omit the built-in card; section keeps heading + slot
+ * Plus any card registered for the energy section in the section-card
+ * registry (e.g. power-flow-card-plus, sankey-chart-card).
  */
 export type EnergyPresentation = 'distribution' | 'none' | (string & {});
 
-// -- Pollen (PollenWatch integration) ---------------------------------
+// ====================================================================
+// Pollen (PollenWatch integration)
+// ====================================================================
 
 /**
- * The 24 canonical species PollenWatch v2 tracks across its six data
- * sources. Matches the suffix of the integration's sensor object_ids
- * (e.g. `sensor.pollenwatch_open_meteo_grass`). The v1.x set of six
- * (alder/birch/grass/mugwort/olive/ragweed) is preserved in this list —
- * existing user configs keep working unchanged.
+ * The species PollenWatch v2 tracks across its data sources — the
+ * sensor object_id suffixes (sensor.pollenwatch_open_meteo_grass →
+ * 'grass'). The original six-species set is preserved so existing
+ * configs keep working unchanged.
  */
 export type PollenType =
-  // v1.x set (still supported)
   | 'alder'
   | 'birch'
   | 'grass'
   | 'mugwort'
   | 'olive'
   | 'ragweed'
-  // v2 high-potency additions
   | 'hazel'
   | 'rye'
   | 'plantago'
   | 'urtica'
   | 'nettle_family'
   | 'alternaria'
-  // v2 moderate-potency additions
   | 'ash'
   | 'oak'
   | 'cypress_family'
@@ -1109,6 +1154,7 @@ export type PollenType =
   | 'juglans'
   | 'asteraceae';
 
+/** Every known PollenType, in canonical order. */
 export const ALL_POLLEN_TYPES: PollenType[] = [
   'alder',
   'birch',
@@ -1137,12 +1183,10 @@ export const ALL_POLLEN_TYPES: PollenType[] = [
 ];
 
 /**
- * PollenWatch sub-source. `analytics` is the cross-source consensus enum
- * (`none`/`low`/`high`/`mixed`) and is the default — it produces a clean
- * severity colouring without per-source scale gymnastics. The six raw
- * sources surface measurements from the underlying providers. `dwd`,
- * `meteoswiss` and `epin` were added in v2 (alongside the existing
- * Open-Meteo, polleninformation.at and Google sources).
+ * PollenWatch sub-source. 'analytics' (default) is the cross-source
+ * consensus enum — clean severity colouring without per-source scale
+ * gymnastics. The raw sources surface each provider's own measurement
+ * scale instead.
  */
 export type PollenSource =
   | 'analytics'
@@ -1153,6 +1197,7 @@ export type PollenSource =
   | 'epin'
   | 'google';
 
+/** Every known PollenSource, in canonical order. */
 export const ALL_POLLEN_SOURCES: PollenSource[] = [
   'analytics',
   'open_meteo',
@@ -1169,154 +1214,157 @@ export type PollenPresentation =
   | 'severity_chips'
   | 'raw_grid';
 
-// -- Weather Sensors --------------------------------------------------
+// ====================================================================
+// Weather sensors
+// ====================================================================
 
 /**
- * Inline sensor display in the weather section header. Rendered as an
- * icon + value (+ optional unit) using a markdown card with text_only.
- * The value is read via a template, so the entity's live state is used.
+ * One inline sensor of the weather section's header row, rendered as
+ * icon + value (+ optional unit) via a text-only markdown card. The
+ * value is read through a template, so the entity's live state is used.
  */
 export interface WeatherSensorConfig {
-  /** Entity id, e.g. `sensor.outdoor_temperature`. Required. */
+  /** Entity id, e.g. sensor.outdoor_temperature. Required. */
   entity: string;
-  /** MDI icon to show before the value. Default: `mdi:gauge`. */
+  /** MDI icon shown before the value. Default: mdi:gauge. */
   icon?: string;
-  /** Unit string appended to the value, e.g. `"°C"` or `"km/h"`. */
+  /** Unit appended to the value, e.g. "°C" or "km/h". */
   unit?: string;
-  /** Round the numeric value to N decimals. Omit to show raw state. */
+  /** Round the numeric value to N decimals; omit to show the raw state. */
   round?: number;
 }
 
-// -- Custom Views -----------------------------------------------------
+// ====================================================================
+// Custom content
+// ====================================================================
+// Four user-authored config carriers: views, badges, cards, sections.
+// They share one convention:
+//
+// - `yaml`       — the raw YAML string as entered in the editor.
+// - `parsed_config` — the parsed/hand-authored config the render path
+//   consumes.
+// - `card` / `config` — render-time aliases of parsed_config,
+//   backfilled into it at strategy entry (parsed_config wins when
+//   several are set). A hand-authoring convenience; the GUI editor
+//   canonicalizes to parsed_config on save.
+// - `_yaml_error` — the YAML parse error message, if any. A yaml
+//   STRING is editor-only and is NOT parsed at render.
+//
+// The parsed shapes are kept as opaque records on purpose: they are
+// verbatim pass-throughs of arbitrary user YAML, not schemas the
+// strategy interprets.
+// ====================================================================
 
 export interface CustomView {
-  /** View title shown in the navigation */
+  /** View title shown in the navigation. */
   title?: string;
-  /** URL path for the view */
+  /** URL path of the view. */
   path?: string;
-  /** MDI icon for the view tab */
+  /** MDI icon for the view tab. */
   icon?: string;
-  /** Raw YAML string entered by the user in the editor */
   yaml?: string;
-  /** Parsed Lovelace view config (generated from yaml) */
+  /** Parsed Lovelace view config (generated from yaml). */
   parsed_config?: Record<string, any> | null;
-  /** Render-time alias for `parsed_config` (F3): a hand-authored Lovelace
-   *  config object. Normalized to `parsed_config` at strategy entry, where
-   *  `parsed_config` wins if both are set (`card` and `config` are
-   *  equivalent). A pure-YAML-author convenience — the GUI editor
-   *  canonicalizes to `parsed_config` on save. A `yaml:` STRING is
-   *  editor-only and is NOT parsed at render. */
   card?: Record<string, any> | null;
   config?: Record<string, any> | null;
-  /** YAML parse error message, if any */
   _yaml_error?: string;
   /**
-   * Reference mode: url_path of another Lovelace dashboard to pull a
-   * view from at runtime. When set together with `ref_view`, the view
-   * is resolved live via the `lovelace/config` WS command instead of
-   * from `parsed_config`, so edits to the source propagate without
-   * re-pasting YAML.
+   * Reference mode: url_path of another Lovelace dashboard. With
+   * ref_view set, the view resolves live via the lovelace/config WS
+   * command instead of parsed_config, so edits to the source
+   * dashboard propagate without re-pasting YAML.
    */
   ref_dashboard?: string;
-  /** Reference mode: path (or numeric index) of the view within `ref_dashboard`. */
+  /** Reference mode: path (or numeric index) of the view within ref_dashboard. */
   ref_view?: string;
 }
 
-// -- Custom Badges ----------------------------------------------------
-
 export interface CustomBadge {
-  /** Raw YAML string entered by the user in the editor */
   yaml?: string;
-  /** Parsed Lovelace badge config (generated from yaml) */
+  /** Parsed Lovelace badge config (generated from yaml). */
   parsed_config?: Record<string, any> | null;
-  /** Render-time alias for `parsed_config` (F3) — see CustomCard.card.
-   *  `parsed_config` wins if both are set. */
   card?: Record<string, any> | null;
   config?: Record<string, any> | null;
-  /** YAML parse error message, if any */
   _yaml_error?: string;
 }
-
-// -- Custom Cards -----------------------------------------------------
 
 export interface CustomCard {
-  /** Optional title shown as heading above the card */
+  /** Optional title shown as heading above the card. */
   title?: string;
-  /** Target section where this card appears (default: 'custom_cards').
-   *  Accepts built-in SectionKeys OR a user-defined custom_sections[].key. */
+  /**
+   * Where the card appears. Accepts built-in SectionKeys OR a
+   * custom_sections[].key. Default: 'custom_cards'.
+   */
   target_section?: SectionKey | string;
-  /** Target area_id — render this card inside that area's room view instead
-   *  of an overview section (#210/#222). When set, overrides target_section. */
+  /**
+   * Render inside that area's room view instead of an overview
+   * section; overrides target_section when set.
+   */
   target_area?: string;
-  /** Raw YAML string entered by the user in the editor */
   yaml?: string;
-  /** Parsed Lovelace card config (generated from yaml) */
+  /** Parsed Lovelace card config (generated from yaml). */
   parsed_config?: Record<string, any> | null;
-  /** Render-time alias for `parsed_config` (F3): a hand-authored Lovelace
-   *  card config object. Normalized to `parsed_config` at strategy entry,
-   *  where `parsed_config` wins if both are set (`card` and `config` are
-   *  equivalent). A pure-YAML-author convenience — the GUI editor
-   *  canonicalizes to `parsed_config` on save. A `yaml:` STRING is
-   *  editor-only and is NOT parsed at render. */
   card?: Record<string, any> | null;
   config?: Record<string, any> | null;
-  /** YAML parse error message, if any */
   _yaml_error?: string;
 }
 
-// -- Custom Sections --------------------------------------------------
-// User-declared sections that render alongside built-ins. Lighter-weight
-// extension hook than full plugin/extension API — users get their own
-// heading + card list in YAML without forking. The section can be
-// positioned via `sections_order` (its `key` is a valid order entry),
-// custom_cards can target it via `target_section`, and it auto-hides
-// when `cards` is empty.
-
+/**
+ * A user-declared section rendered alongside the built-ins: its `key`
+ * is a valid sections_order entry and a valid custom_cards
+ * target_section; the section auto-hides when its card list is empty.
+ *
+ * The yaml may be EITHER a plain card list or a COMPLETE section
+ * config (type: grid + cards: … — what HA's raw section editor shows),
+ * including section-level fields like column_span and visibility.
+ */
 export interface CustomSection {
-  /** Required unique key (must not collide with a built-in SectionKey).
-   *  Used as the entry in sections_order and as custom_cards.target_section. */
+  /** Required unique key; must not collide with a built-in SectionKey. */
   key: string;
-  /** Heading text shown at the top of the section */
+  /** Heading text at the top of the section. */
   heading?: string;
-  /** Optional MDI icon for the heading */
+  /** Optional MDI icon for the heading. */
   icon?: string;
-  /** Raw YAML string entered by the user in the editor. Accepts either
-   *  a Lovelace card list (`- type: markdown\n  content: ...`) or a
-   *  COMPLETE section config (`type: grid\ncards: [...]` — exactly what
-   *  HA's raw section editor shows), incl. section-level fields like
-   *  `column_span` and `visibility` (#351 upstream). */
   yaml?: string;
-  /** Parsed config (derived from yaml): a card array (legacy), or a
-   *  full section object when the YAML carried `cards:`. */
+  /**
+   * Parsed config: a card array (legacy shape) or a full section
+   * object (when the yaml carried cards:).
+   */
   parsed_config?: Record<string, any>[] | Record<string, any> | null;
-  /** Render-time alias for `parsed_config` (F3) — a card config or an array
-   *  of them; a single object is wrapped into an array. See CustomCard.card.
-   *  `parsed_config` wins if both are set. */
   card?: Record<string, any> | Record<string, any>[] | null;
   config?: Record<string, any> | Record<string, any>[] | null;
-  /** YAML parse error message, if any */
   _yaml_error?: string;
 }
 
-// -- Room Entities (entity collections per area) ----------------------
+// ====================================================================
+// Per-area entity collections
+// ====================================================================
 
+/**
+ * The entity ids discovered for one area, grouped by domain/role.
+ * The named collections are the room view's fixed vocabulary; the open
+ * index signature admits further domain buckets without a type change
+ * (values are always entity-id lists).
+ */
 export interface RoomEntities {
   lights: string[];
   covers: string[];
+  /** Curtain-style covers (position/tilt modelled as cover classes). */
   covers_curtain: string[];
+  /** Window-style covers (open/close blinds). */
   covers_window: string[];
   scenes: string[];
   climate: string[];
   media_player: string[];
   vacuum: string[];
   fan: string[];
-  /** humidifier domain — covers both humidifier and dehumidifier devices */
+  /** Humidifier + dehumidifier devices. */
   humidifier: string[];
-  /** valve domain (HA 2024+) — irrigation, gas, water shutoff */
+  /** Valve domain — irrigation, gas, water shutoff. */
   valve: string[];
-  /** water_heater domain — boilers, heat pumps */
+  /** Water heater domain — boilers, heat pumps. */
   water_heater: string[];
-  /** siren domain — actionable alarm/output devices */
+  /** Siren domain — actionable alarm/output devices. */
   siren: string[];
   switches: string[];
   locks: string[];
@@ -1326,8 +1374,10 @@ export interface RoomEntities {
   [key: string]: string[];
 }
 
-// -- Sensor Entities (sensor types discovered per area) ---------------
-
+/**
+ * Sensor entity ids discovered for one area, keyed by device_class /
+ * measurement role (air quality, contacts, environment, battery).
+ */
 export interface SensorEntities {
   temperature: string[];
   humidity: string[];
@@ -1349,37 +1399,50 @@ export interface SensorEntities {
   gas: string[];
 }
 
-// -- Person Data (used in overview badges) ----------------------------
+// ====================================================================
+// People & summaries
+// ====================================================================
 
+/** One person as shown in the overview's person badges. */
 export interface PersonData {
   entity_id: string;
   name: string;
   state: string;
+  /** True when the person's state counts as "home". */
   isHome: boolean;
 }
 
-// -- Summary Types (used by summary cards) ----------------------------
-
+/** The five summary tile kinds (and summary views). */
 export type SummaryType = 'lights' | 'covers' | 'security' | 'batteries' | 'climate';
 
-// -- Resolved Area (internal, enriched area for rendering) ------------
+// ====================================================================
+// Resolved render structures
+// ====================================================================
+// What the strategies derive from the registries at generate() time:
+// an area enriched with floor facts and its discovered entity
+// collections, and floors as grouping headers over those areas.
 
+/** One area, enriched for rendering: registry entry + floor facts + discoveries. */
 export interface ResolvedArea {
   area_id: string;
   name: string;
   icon: string | null;
   floor_id: string | null;
+  /** Name of the floor, resolved from the floor registry; null when arealess. */
   floor_name: string | null;
   floor_level: number | null;
+  /** Entity ids by domain/role (see RoomEntities). */
   entities: RoomEntities;
+  /** Sensor ids by device_class (see SensorEntities). */
   sensors: SensorEntities;
+  /** Area's climate control entities, when configured. */
   temperature_entity_id: string | null;
   humidity_entity_id: string | null;
 }
 
-// -- Floor Group (areas grouped by floor) -----------------------------
-
+/** A floor header with its areas, for floor-grouped views. */
 export interface FloorGroup {
+  /** null groups the floor-less areas. */
   floor_id: string | null;
   floor_name: string;
   floor_level: number | null;
@@ -1387,7 +1450,13 @@ export interface FloorGroup {
   areas: ResolvedArea[];
 }
 
-// -- Strategy Generate Result -----------------------------------------
+// ====================================================================
+// Emitted dashboard shapes
+// ====================================================================
+// A structural mirror of what the strategy emits per view, stated with
+// the strategy's own vocabulary. The runtime emit type is LovelaceConfig
+// (types/lovelace); these describe the same payload at the strategy
+// API level.
 
 export interface StrategyDashboardConfig {
   title?: string;
@@ -1398,13 +1467,14 @@ export interface StrategyViewConfig {
   title?: string;
   path?: string;
   icon?: string;
+  /** View layout kind — 'sections' for every generated view. */
   type?: string;
   subview?: boolean;
   max_columns?: number;
   dense_section_placement?: boolean;
-  badges?: Record<string, any>[];
-  header?: Record<string, any>;
-  sections?: Record<string, any>[];
-  cards?: Record<string, any>[];
-  strategy?: { type: string; [key: string]: any };
+  badges?: LovelaceBadgeConfig[];
+  header?: LovelaceViewHeaderConfig;
+  sections?: LovelaceSectionConfig[];
+  cards?: LovelaceCardConfig[];
+  strategy?: LovelaceStrategyConfig;
 }

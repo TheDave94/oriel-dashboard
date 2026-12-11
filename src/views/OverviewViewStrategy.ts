@@ -1,17 +1,20 @@
-// ====================================================================
-// VIEW STRATEGY — OVERVIEW (main dashboard view)
-// ====================================================================
-// Extracted from the dashboard entry point so HA can resolve this view
-// concurrently with other view strategies via Promise.all, enabling
-// progressive rendering instead of blocking on Registry init.
-// ====================================================================
+// Overview view strategy: assembles the home view from the section
+// builders, the configured section order, and the optional extras
+// (routines, notifications, pop-ups, plugin sections, header badges).
+// Registered as `ll-strategy-view-oriel-overview`; the dashboard entry
+// point and the tests reach it only through that tag and `generate`.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import type { OrielConfig, CustomCard, CustomSection } from '../types/strategy';
 import { DEFAULT_SECTIONS_ORDER } from '../types/strategy';
-import type { LovelaceViewConfig, LovelaceSectionConfig, LovelaceBadgeConfig, LovelaceCardConfig } from '../types/lovelace';
+import type {
+  LovelaceViewConfig,
+  LovelaceSectionConfig,
+  LovelaceBadgeConfig,
+  LovelaceCardConfig,
+} from '../types/lovelace';
 import { Registry } from '../Registry';
-import { collectPersons, findWeatherEntity, findDummySensor } from '../utils/entity-filter';
+import { collectPersons, findWeatherEntity } from '../utils/entity-filter';
 import { getVisibleAreas } from '../utils/name-utils';
 import { createPersonBadges } from '../utils/badge-builder';
 import { createOverviewSection, createCustomCardsSection } from '../sections/OverviewSection';
@@ -31,97 +34,81 @@ import { localize } from '../utils/localize';
 import { applyTileActions } from '../utils/tile-actions';
 
 /**
- * Built-in section keys — order validation for sections_order and the
- * collision check for custom_sections. Derived from
- * DEFAULT_SECTIONS_ORDER so a newly added section can't silently fall
- * out of the order whitelist again (six optional sections — agenda,
- * todos, persons, vacuums, maintenance, presence — were unable to
- * render at all while this was a hand-maintained 5-key list).
+ * Keys a user may put in `sections_order` beyond the custom sections
+ * they define. Seeded from the default order so the whitelist and the
+ * default can never drift apart.
  */
 const BUILTIN_SECTION_KEYS = new Set<string>(DEFAULT_SECTIONS_ORDER);
 
-/**
- * Normalizes a sections_order array: removes invalid/duplicate keys,
- * appends any missing keys at the end (forward compatibility).
- *
- * Accepts user-defined custom_section keys alongside built-in SectionKeys.
- * Unknown keys (typos, removed sections) are dropped silently.
- */
-function normalizeSectionsOrder(order: string[], customSectionKeys: string[]): string[] {
-  const validKeys = new Set<string>([...BUILTIN_SECTION_KEYS, ...customSectionKeys]);
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const key of order) {
-    if (validKeys.has(key) && !seen.has(key)) {
-      result.push(key);
-      seen.add(key);
-    }
-  }
-  // Append any missing built-ins in their default order
-  for (const key of DEFAULT_SECTIONS_ORDER) {
-    if (!seen.has(key)) result.push(key);
-  }
-  // Append any custom sections the user didn't explicitly position
-  for (const key of customSectionKeys) {
-    if (!seen.has(key)) result.push(key);
-  }
-  return result;
+/** A parsed card entry only survives when it carries a string `type`. */
+function carriesCardType(entry: unknown): entry is LovelaceCardConfig {
+  return typeof (entry as { type?: unknown } | null)?.type === 'string';
 }
 
 /**
- * If the card gates its own visibility via a `conditional` wrapper or an
- * explicit `visibility:` block, return the condition list so the strategy
- * can mirror it onto a sibling heading. Returns undefined for plain cards.
- *
- * Without this, a hidden conditional custom card leaves an orphaned
- * title visible. Original analysis: upstream
- * TheRealSimon42/simon42-dashboard-strategy#224.
+ * Clean a user-supplied section order: keep known keys once, in the
+ * order given, then append whatever the user left out — built-ins in
+ * their default order, then custom sections in declaration order.
+ */
+function normalizeSectionsOrder(order: string[], customSectionKeys: string[]): string[] {
+  const allowed = new Set<string>([...BUILTIN_SECTION_KEYS, ...customSectionKeys]);
+  const placed = new Set<string>();
+  const cleaned: string[] = [];
+
+  const appendOnce = (key: string): void => {
+    if (placed.has(key)) return;
+    placed.add(key);
+    cleaned.push(key);
+  };
+
+  for (const key of order) {
+    if (allowed.has(key)) appendOnce(key);
+  }
+  for (const key of DEFAULT_SECTIONS_ORDER) appendOnce(key);
+  for (const key of customSectionKeys) appendOnce(key);
+  return cleaned;
+}
+
+/**
+ * Conditions a card already gates itself with, read back so a heading
+ * generated next to it can hide together with the card. Handles the
+ * conditional-card wrapper and an explicit `visibility` block; plain
+ * cards yield undefined.
  */
 function inheritVisibilityFromCard(parsedConfig: unknown): unknown[] | undefined {
   if (!parsedConfig || typeof parsedConfig !== 'object') return undefined;
-  const pc = parsedConfig as { type?: string; conditions?: unknown; visibility?: unknown };
-  if (pc.type === 'conditional' && Array.isArray(pc.conditions)) return pc.conditions;
-  if (Array.isArray(pc.visibility)) return pc.visibility;
+  const parsed = parsedConfig as { type?: string; conditions?: unknown; visibility?: unknown };
+  if (parsed.type === 'conditional' && Array.isArray(parsed.conditions)) return parsed.conditions;
+  if (Array.isArray(parsed.visibility)) return parsed.visibility;
   return undefined;
 }
 
 /**
- * Build a LovelaceSectionConfig from a user-declared CustomSection.
- * Returns null when the section has no cards (auto-hide).
- *
- * Defensive: only accepts an array of card configs (the editor parses YAML
- * to that shape). Malformed entries are dropped.
+ * Turn one user-declared custom section into a Lovelace section, or
+ * null when nothing renderable remains. Two accepted shapes: a full
+ * section object (anything with a `cards` list passes its other keys
+ * through untouched) and a bare card list, which gets a heading card
+ * synthesised from the section's heading/icon when present.
  */
 function buildCustomSection(section: CustomSection): LovelaceSectionConfig | null {
   const parsed = section.parsed_config;
 
-  // Full-section form (#351 upstream): an object carrying `cards:` is a
-  // complete Lovelace section — 1:1 passthrough of section-level fields
-  // (column_span, visibility, future HA options). heading/icon inputs
-  // are ignored here: the pasted section already IS the layout.
-  if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
-    const sectionConfig = parsed as Record<string, unknown>;
-    if (!Array.isArray(sectionConfig.cards)) return null;
-    const validCards = (sectionConfig.cards as unknown[]).filter(
-      (c): c is LovelaceCardConfig => typeof (c as { type?: unknown } | null)?.type === 'string',
-    );
-    if (validCards.length === 0) return null;
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const sectionShape = parsed as Record<string, unknown>;
+    if (!Array.isArray(sectionShape.cards)) return null;
+    const usableCards = (sectionShape.cards as unknown[]).filter(carriesCardType);
+    if (usableCards.length === 0) return null;
     return {
       type: 'grid',
-      ...sectionConfig,
-      cards: validCards,
+      ...sectionShape,
+      cards: usableCards,
     } as LovelaceSectionConfig;
   }
 
-  // Legacy cards-only form: a card list; heading/icon fields synthesize
-  // the heading card.
   if (!Array.isArray(parsed) || parsed.length === 0) return null;
-  // `?.` matters: a blank YAML list item parses to null, and a crash
-  // here takes down the whole overview generate.
-  const validCards = parsed.filter(
-    (c): c is LovelaceCardConfig => typeof (c as { type?: unknown } | null)?.type === 'string'
-  );
-  if (validCards.length === 0) return null;
+  const usableCards = parsed.filter(carriesCardType);
+  if (usableCards.length === 0) return null;
+
   const cards: LovelaceCardConfig[] = [];
   if (section.heading) {
     cards.push({
@@ -131,41 +118,423 @@ function buildCustomSection(section: CustomSection): LovelaceSectionConfig | nul
       ...(section.icon ? { icon: section.icon } : {}),
     });
   }
-  cards.push(...validCards);
+  cards.push(...usableCards);
   return { type: 'grid', cards };
 }
 
 /**
- * Renders custom cards into an array of LovelaceCardConfigs (without section wrapper).
- * Used to append assigned custom cards to existing sections.
+ * Render loose custom cards to bare card configs (no section wrapper)
+ * for appending into a section built elsewhere. A list-shaped
+ * `parsed_config` contributes its typed entries directly; a single
+ * card object gets a subtitle heading from `title` when set, carrying
+ * over any self-visibility conditions so the heading hides with it.
  */
 function renderCustomCards(cards: CustomCard[]): LovelaceCardConfig[] {
-  const result: LovelaceCardConfig[] = [];
+  const rendered: LovelaceCardConfig[] = [];
   for (const card of cards) {
     if (!card.parsed_config) continue;
     if (Array.isArray(card.parsed_config)) {
-      // Drop null/typeless entries (blank YAML list items) — downstream
-      // consumers (lazy wrap, HA renderer) read `.type` unconditionally.
-      result.push(
-        ...card.parsed_config.filter(
-          (c): c is LovelaceCardConfig => typeof (c as { type?: unknown } | null)?.type === 'string',
-        ),
-      );
-    } else {
-      if (card.title) {
-        const headingCard: LovelaceCardConfig = {
-          type: 'heading',
-          heading: card.title,
-          heading_style: 'subtitle',
-        };
-        const inherited = inheritVisibilityFromCard(card.parsed_config);
-        if (inherited) (headingCard as { visibility?: unknown }).visibility = inherited;
-        result.push(headingCard);
+      rendered.push(...card.parsed_config.filter(carriesCardType));
+      continue;
+    }
+    if (card.title) {
+      const headingCard: LovelaceCardConfig = {
+        type: 'heading',
+        heading: card.title,
+        heading_style: 'subtitle',
+      };
+      const inherited = inheritVisibilityFromCard(card.parsed_config);
+      if (inherited) (headingCard as { visibility?: unknown }).visibility = inherited;
+      rendered.push(headingCard);
+    }
+    rendered.push(card.parsed_config as LovelaceCardConfig);
+  }
+  return rendered;
+}
+
+/** Bucket custom cards by the section key they target, preserving order. */
+function groupCardsBySectionTarget(cards: CustomCard[]): Map<string, CustomCard[]> {
+  const byTarget = new Map<string, CustomCard[]>();
+  for (const card of cards) {
+    const target = card.target_section || 'custom_cards';
+    const bucket = byTarget.get(target);
+    if (bucket) bucket.push(card);
+    else byTarget.set(target, [card]);
+  }
+  return byTarget;
+}
+
+interface CustomSectionEntry {
+  key: string;
+  section: LovelaceSectionConfig | null;
+}
+
+/**
+ * Validate declared custom sections and build each one. Keys must be
+ * non-empty strings, must not shadow a built-in, and the first entry
+ * wins a duplicate. Entries that build to null stay in the list so
+ * their key still positions in the order (and cards aimed at them can
+ * be rescued as orphans during assembly).
+ */
+function collectCustomSectionEntries(declared: CustomSection[]): CustomSectionEntry[] {
+  const entries: CustomSectionEntry[] = [];
+  const claimedKeys = new Set<string>();
+  for (const candidate of declared) {
+    if (!candidate.key || typeof candidate.key !== 'string') continue;
+    if (BUILTIN_SECTION_KEYS.has(candidate.key)) continue;
+    if (claimedKeys.has(candidate.key)) continue;
+    claimedKeys.add(candidate.key);
+    entries.push({ key: candidate.key, section: buildCustomSection(candidate) });
+  }
+  return entries;
+}
+
+/** Explicitly configured weather entity if it exists here, else discovery. */
+function weatherEntityForOverview(dashboardConfig: OrielConfig, hass: HomeAssistant): string | null | undefined {
+  const configured = dashboardConfig.weather_entity;
+  return configured && hass.states[configured] ? configured : findWeatherEntity(hass);
+}
+
+/**
+ * The `sections_order` override for the current house mode, when one
+ * is configured. State and config keys compare after lower-casing and
+ * folding runs of space/underscore/dash to a single underscore, so
+ * "At Home" matches an `at_home` key. No match means no override.
+ */
+function sectionOrderForCurrentMode(dashboardConfig: OrielConfig, hass: HomeAssistant): string[] | undefined {
+  const modeMap = dashboardConfig.sections_order_by_mode;
+  const houseModeEntity = dashboardConfig.house_mode_entity;
+  if (!modeMap || !houseModeEntity) return undefined;
+  const currentState = hass.states[houseModeEntity]?.state;
+  if (typeof currentState !== 'string') return undefined;
+
+  const fold = (value: string): string => value.toLowerCase().replace(/[\s_-]+/g, '_');
+  const wanted = fold(currentState);
+  for (const [key, order] of Object.entries(modeMap)) {
+    if (fold(key) === wanted) return order;
+  }
+  return undefined;
+}
+
+interface AssembledOverviewSections {
+  ordered: LovelaceSectionConfig[];
+  orphanedCards: LovelaceCardConfig[];
+}
+
+/**
+ * Walk the cleaned order and collect the sections that built and pass
+ * visibility. Cards assigned to a section are appended to the last
+ * section that section contributed; cards assigned to a section that
+ * did not build are returned as orphans for the caller to rescue.
+ * Sections hidden by a visibility rule keep their cards hidden too.
+ */
+function assembleSectionsInOrder(args: {
+  sectionMap: Map<string, LovelaceSectionConfig | LovelaceSectionConfig[] | null>;
+  order: string[];
+  isSectionVisible: (key: string) => boolean;
+  cardsBySection: Map<string, CustomCard[]>;
+}): AssembledOverviewSections {
+  const ordered: LovelaceSectionConfig[] = [];
+  const orphanedCards: LovelaceCardConfig[] = [];
+
+  for (const key of args.order) {
+    if (!args.isSectionVisible(key)) continue;
+    const built = args.sectionMap.get(key);
+    if (!built) {
+      if (key !== 'custom_cards') {
+        const assigned = args.cardsBySection.get(key);
+        if (assigned && assigned.length > 0) {
+          orphanedCards.push(...renderCustomCards(assigned));
+        }
       }
-      result.push(card.parsed_config as LovelaceCardConfig);
+      continue;
+    }
+
+    if (Array.isArray(built)) ordered.push(...built);
+    else ordered.push(built);
+
+    if (key === 'custom_cards') continue;
+    const assigned = args.cardsBySection.get(key);
+    if (!assigned || assigned.length === 0) continue;
+    const extraCards = renderCustomCards(assigned);
+    if (extraCards.length === 0) continue;
+    const receivingSection = ordered[ordered.length - 1];
+    if (receivingSection?.cards) receivingSection.cards.push(...extraCards);
+  }
+
+  return { ordered, orphanedCards };
+}
+
+/**
+ * Park cards whose target section never rendered: append them to the
+ * custom-cards section when that section made it into the layout,
+ * otherwise give them a plain grid section at the end.
+ */
+function settleOrphanedCustomCards(
+  ordered: LovelaceSectionConfig[],
+  orphanedCards: LovelaceCardConfig[],
+  customCardsSection: LovelaceSectionConfig | null
+): void {
+  if (orphanedCards.length === 0) return;
+  const renderedCustomSection = customCardsSection && ordered.includes(customCardsSection) ? customCardsSection : null;
+  if (renderedCustomSection?.cards) {
+    renderedCustomSection.cards.push(...orphanedCards);
+  } else {
+    ordered.push({ type: 'grid', cards: orphanedCards });
+  }
+}
+
+/**
+ * Wrap every card past the first few sections in a lazy-mount card so
+ * off-screen sections defer until scrolled near. Heading cards stay
+ * eager — deferring them would leave a visible stub. Mutates the
+ * sections in place; disabled by `lazy_sections: false`.
+ */
+function deferLateSections(ordered: LovelaceSectionConfig[], dashboardConfig: OrielConfig): void {
+  if (dashboardConfig.lazy_sections === false) return;
+  const eagerCount = dashboardConfig.lazy_sections_threshold ?? 3;
+  if (ordered.length <= eagerCount) return;
+  for (let index = eagerCount; index < ordered.length; index++) {
+    const section = ordered[index];
+    if (!section?.cards) continue;
+    section.cards = section.cards.map((card) =>
+      card.type === 'heading' ? card : ({ type: 'custom:oriel-lazy-card', card } as LovelaceCardConfig)
+    );
+  }
+}
+
+/** Routines section (scenes + scripts card) when opted in, else null. */
+function routinesSection(dashboardConfig: OrielConfig): LovelaceSectionConfig | null {
+  if (dashboardConfig.show_routines_section !== true) return null;
+  return {
+    type: 'grid',
+    cards: [
+      {
+        type: 'heading',
+        heading: localize('sections.routines') || 'Routines',
+        heading_style: 'title',
+        icon: 'mdi:script-text-play',
+      },
+      {
+        type: 'custom:oriel-routines-card',
+        max: dashboardConfig.routines_max ?? 8,
+        grid_options: { columns: 'full', rows: 'auto' },
+      } as LovelaceCardConfig,
+    ],
+  };
+}
+
+/**
+ * Notification banner section for the configured trigger entities.
+ * Section visibility mirrors the triggers (any one active shows the
+ * banner): a lone condition goes in bare, several need an `or`
+ * wrapper because visibility conditions are AND-ed.
+ */
+function notificationSection(dashboardConfig: OrielConfig): LovelaceSectionConfig | null {
+  const triggers = dashboardConfig.notification_triggers;
+  if (!Array.isArray(triggers) || triggers.length === 0) return null;
+  const stateConditions = triggers.map((trigger) => ({
+    condition: 'state',
+    entity: trigger.entity,
+    state: trigger.active_state ?? 'on',
+  }));
+  const visibility =
+    stateConditions.length === 1 ? stateConditions : [{ condition: 'or', conditions: stateConditions }];
+  return {
+    type: 'grid',
+    column_span: 4,
+    visibility,
+    cards: [
+      {
+        type: 'custom:oriel-notification-card',
+        triggers,
+        grid_options: { columns: 'full', rows: 'auto' },
+      } as LovelaceCardConfig,
+    ],
+  };
+}
+
+/**
+ * Bubble Card pop-up section for the overview when drawers are
+ * enabled and the integration is loaded; null otherwise. Candidates
+ * run through the registry exclusion pipeline so hidden entities get
+ * no drawer.
+ */
+async function bubblePopupSectionForOverview(
+  dashboardConfig: OrielConfig,
+  hass: HomeAssistant
+): Promise<LovelaceSectionConfig | null> {
+  if (dashboardConfig.use_bubble_drawers !== true) return null;
+  const { isBubbleCardInstalled, buildBubblePopupSection, collectBubbleCandidates } =
+    await import('../utils/bubble-integration');
+  if (!isBubbleCardInstalled()) return null;
+  const candidates = collectBubbleCandidates(hass, (id) => Registry.isEntityExcluded(id));
+  return buildBubblePopupSection(candidates, hass);
+}
+
+interface PluginOverviewContributions {
+  sections: LovelaceSectionConfig[];
+  badges: LovelaceBadgeConfig[];
+}
+
+/**
+ * Sections and badges contributed by registered plugins. A failure to
+ * load the extension registry is logged and yields nothing, so a
+ * broken plugin surface never takes the overview down with it.
+ */
+async function pluginOverviewContributions(
+  dashboardConfig: OrielConfig,
+  hass: HomeAssistant
+): Promise<PluginOverviewContributions> {
+  const contributions: PluginOverviewContributions = { sections: [], badges: [] };
+  try {
+    const { buildExtensionSections, buildExtensionBadges } = await import('../extension/registry');
+    contributions.sections.push(...(await buildExtensionSections({ hass, dashboardConfig })));
+    contributions.badges.push(...(await buildExtensionBadges({ hass, dashboardConfig })));
+  } catch (err) {
+    debugLog('extension registry import failed', err);
+  }
+  return contributions;
+}
+
+/**
+ * Every opt-in header badge except person badges (computed by the
+ * caller) and plugin badges (appended last by the caller), returned
+ * in the order they appear in the header.
+ */
+function buildConfiguredHeaderBadges(dashboardConfig: OrielConfig, hass: HomeAssistant): LovelaceBadgeConfig[] {
+  const customBadges = (dashboardConfig.custom_badges || [])
+    .filter((badge) => badge.parsed_config)
+    .map((badge) => badge.parsed_config as LovelaceBadgeConfig);
+
+  const powerBadges: LovelaceBadgeConfig[] = [];
+  const powerEntity = dashboardConfig.power_badge_entity;
+  if (powerEntity && hass.states[powerEntity]) {
+    powerBadges.push({
+      type: 'entity',
+      entity: powerEntity,
+      show_name: false,
+      color: 'orange',
+    });
+  }
+
+  const alertBadges: LovelaceBadgeConfig[] = [];
+  if (dashboardConfig.show_unavailable_alert_badge === true) {
+    let unavailableCount = 0;
+    let firstUnavailableId: string | undefined;
+    for (const [entityId, state] of Object.entries(hass.states)) {
+      if (state.state !== 'unavailable') continue;
+      if (Registry.isExcludedByLabel(entityId)) continue;
+      if (Registry.isHiddenByConfig(entityId)) continue;
+      if (Registry.getEntity(entityId)?.hidden) continue;
+      if (!firstUnavailableId) firstUnavailableId = entityId;
+      unavailableCount++;
+    }
+    if (unavailableCount > 0 && firstUnavailableId) {
+      alertBadges.push({
+        type: 'entity',
+        entity: firstUnavailableId,
+        name: String(unavailableCount),
+        icon: 'mdi:alert-circle-outline',
+        color: 'red',
+        show_state: false,
+      });
     }
   }
-  return result;
+
+  if (dashboardConfig.show_staleness_alert_badge === true) {
+    const { count, sampleId } = collectStaleSensors(hass, staleThresholdMs(dashboardConfig));
+    if (count > 0 && sampleId) {
+      alertBadges.push({
+        type: 'entity',
+        entity: sampleId,
+        name: String(count),
+        icon: 'mdi:clock-alert-outline',
+        color: 'orange',
+        show_state: false,
+      });
+    }
+  }
+
+  const nowPlayingBadges: LovelaceBadgeConfig[] = [];
+  if (dashboardConfig.show_now_playing_badge === true) {
+    const playingId = Registry.getVisibleEntityIdsForDomain('media_player').find((id) => {
+      const state = Reflect.get(hass.states as Record<string, unknown>, id) as { state?: string } | undefined;
+      return state?.state === 'playing';
+    });
+    if (playingId) {
+      nowPlayingBadges.push({
+        type: 'entity',
+        entity: playingId,
+        icon: 'mdi:play-circle',
+        color: 'green',
+        show_state: false,
+        tap_action: { action: 'more-info' },
+      });
+    }
+  }
+
+  const updateBadges: LovelaceBadgeConfig[] = [];
+  if (dashboardConfig.show_updates_badge === true) {
+    let pendingCount = 0;
+    let firstPendingId: string | undefined;
+    for (const id of Registry.getUpdateEntityIds()) {
+      const state = Reflect.get(hass.states as Record<string, unknown>, id) as { state?: string } | undefined;
+      if (state?.state === 'on') {
+        pendingCount++;
+        if (!firstPendingId) firstPendingId = id;
+      }
+    }
+    if (pendingCount > 0 && firstPendingId) {
+      updateBadges.push({
+        type: 'entity',
+        entity: firstPendingId,
+        name: String(pendingCount),
+        icon: 'mdi:update',
+        color: 'orange',
+        show_state: false,
+        tap_action: { action: 'navigate', navigation_path: '/config/updates' },
+      });
+    }
+  }
+
+  const houseModeBadges: LovelaceBadgeConfig[] = [];
+  const houseModeEntity = dashboardConfig.house_mode_entity;
+  if (houseModeEntity && Reflect.get(hass.states as Record<string, unknown>, houseModeEntity)) {
+    houseModeBadges.push({
+      type: 'entity',
+      entity: houseModeEntity,
+      show_name: false,
+      show_state: true,
+      icon: dashboardConfig.house_mode_icon || 'mdi:home-account',
+      color: 'accent',
+      tap_action: { action: 'more-info' },
+    });
+  }
+
+  const sunBadges: LovelaceBadgeConfig[] = [];
+  const sunState = Reflect.get(hass.states as Record<string, unknown>, 'sun.sun') as { state?: string } | undefined;
+  if (dashboardConfig.show_sun_badge === true && sunState) {
+    const sunUp = sunState.state === 'above_horizon';
+    sunBadges.push({
+      type: 'entity',
+      entity: 'sun.sun',
+      name: '',
+      icon: sunUp ? 'mdi:weather-sunset-down' : 'mdi:weather-sunset-up',
+      color: sunUp ? 'amber' : 'indigo',
+      tap_action: { action: 'more-info' },
+    });
+  }
+
+  return [
+    ...houseModeBadges,
+    ...powerBadges,
+    ...alertBadges,
+    ...nowPlayingBadges,
+    ...updateBadges,
+    ...sunBadges,
+    ...customBadges,
+  ];
 }
 
 interface OverviewViewStrategyParams {
@@ -173,87 +542,44 @@ interface OverviewViewStrategyParams {
 }
 
 class OrielViewOverview extends HTMLElement {
-  static async generate(
-    config: OverviewViewStrategyParams,
-    hass: HomeAssistant,
-  ): Promise<LovelaceViewConfig> {
+  static async generate(config: OverviewViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
     timeStart('overview-generate');
     const dashboardConfig: OrielConfig = config.dashboardConfig || {};
 
-    // Initialize Registry (idempotent — skips if already done by another view)
     Registry.initialize(hass, dashboardConfig);
 
-    // Visible areas (filtered + sorted by config). room_visibility rules
-    // cascade to the entry points (#370 upstream): the dashboard strategy
-    // hides the room VIEW, so leaving the area card would produce a
-    // dead-link tap — upstream's live testing showed users don't notice a
-    // hidden room until its card misbehaves.
+    // Areas the user may navigate to: visible, sorted, and not hidden
+    // by a room-visibility rule (a card into a hidden view is a dead end).
     const { getRoomVisibilityChecker } = await import('../utils/visibility');
     const roomVisible = getRoomVisibilityChecker(dashboardConfig, hass);
     const visibleAreas = getVisibleAreas(
       Registry.areas,
       dashboardConfig.areas_display,
-      dashboardConfig.use_default_area_sort,
+      dashboardConfig.use_default_area_sort
     ).filter((area) => roomVisible(area.area_id));
 
-    // Collect data for overview
     const persons = collectPersons(hass, dashboardConfig);
-    // Resolve the weather entity: explicit config wins when the entity
-    // exists in this hass instance, otherwise fall back to auto-discovery.
-    const configuredWeather = dashboardConfig.weather_entity;
-    const weatherEntity =
-      configuredWeather && hass.states[configuredWeather]
-        ? configuredWeather
-        : findWeatherEntity(hass);
-    const someSensorId = findDummySensor(hass);
+    const weatherEntity = weatherEntityForOverview(dashboardConfig, hass);
 
-    // Person badges (default-on; user can suppress via config to swap in
-    // their own person badges through custom_badges instead).
-    // Zone-aware: HA's person.state already returns the zone name when the
-    // person is in a non-home zone, so the 'with_state' layout surfaces
-    // "Work" / "Office" / etc. automatically.
     const showPersonBadges = dashboardConfig.show_person_badges !== false;
     const personBadgeLayout = dashboardConfig.person_badge_layout || 'with_state';
     const personBadges = showPersonBadges ? createPersonBadges(persons, hass, personBadgeLayout) : [];
 
-    // Config flags
     const showWeather = dashboardConfig.show_weather !== false;
     const showEnergy = dashboardConfig.show_energy !== false;
     const showSearchCard = dashboardConfig.show_search_card === true;
     const groupByFloors = dashboardConfig.group_by_floors === true;
 
-    // Group custom cards by target section (built-in OR user-defined custom_sections key)
-    const allCustomCards = dashboardConfig.custom_cards || [];
-    const customCardsBySection = new Map<string, CustomCard[]>();
-    for (const card of allCustomCards) {
-      const target = card.target_section || 'custom_cards';
-      const list = customCardsBySection.get(target) || [];
-      list.push(card);
-      customCardsBySection.set(target, list);
-    }
-
-    // Hidden section headings (per-section opt-in)
+    const customCardsBySection = groupCardsBySectionTarget(dashboardConfig.custom_cards || []);
     const hiddenHeadings = new Set(dashboardConfig.hidden_section_headings || []);
 
-    // Process custom_sections: validate keys (no collision with built-ins, no duplicates)
-    // and pre-build their LovelaceSectionConfig. Invalid entries are dropped silently.
-    const rawCustomSections = dashboardConfig.custom_sections || [];
-    const seenCustomKeys = new Set<string>();
-    const customSections: { key: string; section: LovelaceSectionConfig | null }[] = [];
-    for (const cs of rawCustomSections) {
-      if (!cs.key || typeof cs.key !== 'string') continue;
-      if (BUILTIN_SECTION_KEYS.has(cs.key)) continue; // can't shadow built-ins
-      if (seenCustomKeys.has(cs.key)) continue; // first wins on duplicates
-      seenCustomKeys.add(cs.key);
-      customSections.push({ key: cs.key, section: buildCustomSection(cs) });
-    }
-    const customSectionKeys = customSections.map((s) => s.key);
+    const customSections = collectCustomSectionEntries(dashboardConfig.custom_sections || []);
+    const customSectionKeys = customSections.map((entry) => entry.key);
 
-    // Build built-in sections. Custom cards targeting the in-overview
-    // positions (#63 overview_top, #153 summaries) are consumed here rather
-    // than by the generic per-section append loop below.
+    // `someSensorId` is declared on OverviewSectionParams but never read
+    // by the builder, so it is passed as null rather than computed.
     const overviewSection = createOverviewSection({
-      someSensorId,
+      someSensorId: null,
       showSearchCard,
       config: dashboardConfig,
       hass,
@@ -272,10 +598,9 @@ class OrielViewOverview extends HTMLElement {
       hass,
       hiddenHeadings.has('areas'),
       hiddenHeadings.has('areas_other'),
-      dashboardConfig.floors_display,
+      dashboardConfig.floors_display
     );
 
-    // Section map: key → section(s) or null. Keyed by string so custom keys fit alongside built-ins.
     const sectionMap = new Map<string, LovelaceSectionConfig | LovelaceSectionConfig[] | null>([
       ['overview', overviewSection],
       ['custom_cards', customCardsSection],
@@ -302,7 +627,7 @@ class OrielViewOverview extends HTMLElement {
             show: dashboardConfig.show_air_quality === true,
             pollutants: dashboardConfig.air_quality_pollutants,
             showGood: dashboardConfig.air_quality_show_good === true,
-          },
+          }
         ),
       ],
       [
@@ -310,55 +635,65 @@ class OrielViewOverview extends HTMLElement {
         createEnergySection(
           showEnergy,
           dashboardConfig.energy_link_dashboard !== false,
-          // Legacy boolean still controls the built-in distribution card
-          // when energy_presentation is unset. When set, createEnergySection
-          // routes to either the built-in, a registry-known custom card,
-          // or no card at all.
           dashboardConfig.show_energy_distribution_card !== false,
           hiddenHeadings.has('energy'),
-          dashboardConfig.energy_presentation,
+          dashboardConfig.energy_presentation
         ),
       ],
-      ['plants', createPlantsSection(
-        hass,
-        dashboardConfig.show_plants_section === true,
-        hiddenHeadings.has('plants'),
-        dashboardConfig.plants_presentation,
-      )],
-      ['agenda', createAgendaSection(
-        hass,
-        dashboardConfig.show_agenda_section === true,
-        dashboardConfig.agenda_calendar_entities,
-        hiddenHeadings.has('agenda'),
-      )],
-      ['todos', createTodosSection(
-        hass,
-        dashboardConfig.show_todos_section === true,
-        dashboardConfig.todos_entities,
-        hiddenHeadings.has('todos'),
-      )],
-      ['persons', createPersonsSection(
-        hass,
-        dashboardConfig.show_persons_section === true,
-        hiddenHeadings.has('persons'),
-      )],
-      ['vacuums', createVacuumsSection(
-        hass,
-        dashboardConfig.show_vacuums_section === true,
-        hiddenHeadings.has('vacuums'),
-        dashboardConfig.vacuums_presentation,
-      )],
-      ['maintenance', createMaintenanceSection(
-        hass,
-        dashboardConfig.show_maintenance_section === true,
-        hiddenHeadings.has('maintenance'),
-      )],
+      [
+        'plants',
+        createPlantsSection(
+          hass,
+          dashboardConfig.show_plants_section === true,
+          hiddenHeadings.has('plants'),
+          dashboardConfig.plants_presentation
+        ),
+      ],
+      [
+        'agenda',
+        createAgendaSection(
+          hass,
+          dashboardConfig.show_agenda_section === true,
+          dashboardConfig.agenda_calendar_entities,
+          hiddenHeadings.has('agenda')
+        ),
+      ],
+      [
+        'todos',
+        createTodosSection(
+          hass,
+          dashboardConfig.show_todos_section === true,
+          dashboardConfig.todos_entities,
+          hiddenHeadings.has('todos')
+        ),
+      ],
+      [
+        'persons',
+        createPersonsSection(hass, dashboardConfig.show_persons_section === true, hiddenHeadings.has('persons')),
+      ],
+      [
+        'vacuums',
+        createVacuumsSection(
+          hass,
+          dashboardConfig.show_vacuums_section === true,
+          hiddenHeadings.has('vacuums'),
+          dashboardConfig.vacuums_presentation
+        ),
+      ],
+      [
+        'maintenance',
+        createMaintenanceSection(
+          hass,
+          dashboardConfig.show_maintenance_section === true,
+          hiddenHeadings.has('maintenance')
+        ),
+      ],
       [
         'presence',
         createPresenceZonesSection(
           dashboardConfig.presence_zones,
           dashboardConfig.presence_zones_name,
-          dashboardConfig.presence_zones_icon,
+          dashboardConfig.presence_zones_icon
         ),
       ],
     ]);
@@ -366,217 +701,42 @@ class OrielViewOverview extends HTMLElement {
       sectionMap.set(key, section);
     }
 
-    // Mode-driven section ordering (roadmap C4). If
-    // `sections_order_by_mode` is configured AND the strategy's
-    // house_mode_entity is set AND the entity's current state
-    // matches a key (case- and underscore-insensitive), use that
-    // override. Otherwise fall back to `sections_order`.
-    const modeMap = dashboardConfig.sections_order_by_mode;
-    const houseModeEnt = dashboardConfig.house_mode_entity;
-    let baseOrder: string[] | undefined = dashboardConfig.sections_order;
-    if (modeMap && houseModeEnt) {
-      const state = hass.states[houseModeEnt]?.state;
-      if (typeof state === 'string') {
-        const normalize = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, '_');
-        const stateKey = normalize(state);
-        for (const [key, order] of Object.entries(modeMap)) {
-          if (normalize(key) === stateKey) {
-            baseOrder = order;
-            break;
-          }
-        }
-      }
-    }
-
-    // Assemble in configured order, appending assigned custom cards to each section
+    const modeOrder = sectionOrderForCurrentMode(dashboardConfig, hass);
     const sectionsOrder = normalizeSectionsOrder(
-      baseOrder ?? DEFAULT_SECTIONS_ORDER,
-      customSectionKeys,
+      modeOrder ?? dashboardConfig.sections_order ?? DEFAULT_SECTIONS_ORDER,
+      customSectionKeys
     );
-    // Visibility checker — handles legacy { entity, state } shape
-    // AND the new composable rule shape (role / time / mode).
+
     const { getSectionVisibilityChecker } = await import('../utils/visibility');
     const sectionVisible = getSectionVisibilityChecker(dashboardConfig, hass);
 
-    const overviewSections: LovelaceSectionConfig[] = [];
-    const orphanedCustomCards: LovelaceCardConfig[] = [];
-    for (const key of sectionsOrder) {
-      if (!sectionVisible(key)) continue;
-      const result = sectionMap.get(key);
-      if (!result) {
-        // Section didn't build (toggle off, no matching entities) but the
-        // user assigned custom cards to it — surface them in the custom
-        // section instead of silently dropping them. Rule-hidden sections
-        // (sectionVisible above) keep their cards hidden: that's intent.
-        if (key !== 'custom_cards') {
-          const assigned = customCardsBySection.get(key);
-          if (assigned && assigned.length > 0) orphanedCustomCards.push(...renderCustomCards(assigned));
-        }
-        continue;
-      }
-      if (Array.isArray(result)) {
-        overviewSections.push(...result);
-      } else {
-        overviewSections.push(result);
-      }
-      // Append custom cards assigned to this section (skip 'custom_cards' — handled by createCustomCardsSection)
-      if (key !== 'custom_cards') {
-        const assigned = customCardsBySection.get(key);
-        if (assigned && assigned.length > 0) {
-          const extraCards = renderCustomCards(assigned);
-          if (extraCards.length > 0) {
-            // Append to the last section added (handles array sections like areas)
-            const lastSection = overviewSections[overviewSections.length - 1];
-            if (lastSection?.cards) {
-              lastSection.cards.push(...extraCards);
-            }
-          }
-        }
-      }
+    const { ordered: overviewSections, orphanedCards } = assembleSectionsInOrder({
+      sectionMap,
+      order: sectionsOrder,
+      isSectionVisible: sectionVisible,
+      cardsBySection: customCardsBySection,
+    });
+    settleOrphanedCustomCards(overviewSections, orphanedCards, customCardsSection);
+
+    // Order matters below: late sections are wrapped first, then the
+    // append-only extras land after them unwrapped, and the
+    // notification banner goes to the very front.
+    deferLateSections(overviewSections, dashboardConfig);
+
+    const routines = routinesSection(dashboardConfig);
+    if (routines) overviewSections.push(routines);
+
+    const notification = notificationSection(dashboardConfig);
+    if (notification) overviewSections.unshift(notification);
+
+    const bubblePopups = await bubblePopupSectionForOverview(dashboardConfig, hass);
+    if (bubblePopups) overviewSections.push(bubblePopups);
+
+    const pluginContributions = await pluginOverviewContributions(dashboardConfig, hass);
+    for (const pluginSection of pluginContributions.sections) {
+      overviewSections.push(pluginSection);
     }
 
-    if (orphanedCustomCards.length > 0) {
-      const renderedCustomSection =
-        customCardsSection && overviewSections.includes(customCardsSection)
-          ? customCardsSection
-          : null;
-      if (renderedCustomSection?.cards) {
-        renderedCustomSection.cards.push(...orphanedCustomCards);
-      } else {
-        overviewSections.push({ type: 'grid', cards: orphanedCustomCards });
-      }
-    }
-
-    // Lazy-mount sections beyond the initial viewport (Roadmap C7).
-    // First N sections render eagerly; beyond N, each card is wrapped
-    // in a `oriel-lazy-card` that defers mounting until the
-    // IntersectionObserver fires. Threshold default 3 sections.
-    // Opt-out via `dashboardConfig.lazy_sections: false`.
-    const lazyEnabled = dashboardConfig.lazy_sections !== false;
-    const lazyThreshold = dashboardConfig.lazy_sections_threshold ?? 3;
-    if (lazyEnabled && overviewSections.length > lazyThreshold) {
-      for (let i = lazyThreshold; i < overviewSections.length; i++) {
-        const section = overviewSections[i];
-        if (!section?.cards) continue;
-        section.cards = section.cards.map((card) => {
-          // Heading cards stay eager — they're tiny and headings being
-          // visible-but-deferred would create a "stub" effect.
-          if (card.type === 'heading') return card;
-          return {
-            type: 'custom:oriel-lazy-card',
-            card,
-          } as LovelaceCardConfig;
-        });
-      }
-    }
-
-    // Routines section — when `show_routines_section: true`, append
-    // a `oriel-routines-card` (auto-collects scene + script entities
-    // ranked by last_changed). Skipped silently if no routines exist.
-    if (dashboardConfig.show_routines_section === true) {
-      overviewSections.push({
-        type: 'grid',
-        cards: [
-          {
-            type: 'heading',
-            heading: localize('sections.routines') || 'Routines',
-            heading_style: 'title',
-            icon: 'mdi:script-text-play',
-          },
-          {
-            type: 'custom:oriel-routines-card',
-            max: dashboardConfig.routines_max ?? 8,
-            grid_options: { columns: 'full', rows: 'auto' },
-          } as LovelaceCardConfig,
-        ],
-      });
-    }
-
-    // Notification banner — prepend a `oriel-notification-card` to
-    // the overview when notification_triggers are configured. The
-    // card sticky-positions itself when something fires.
-    //
-    // The section carries a `visibility` condition that's only met
-    // while at least one trigger entity is in its active state. Without
-    // it, the empty grid section still reserved a masonry column and
-    // shoved the first overview section sideways even when nothing had
-    // fired (#164). HA re-evaluates section visibility reactively, so
-    // the banner still appears/disappears live. `column_span` makes it a
-    // full-width row between the badges and the area cards rather than a
-    // single-column block when active.
-    if (
-      Array.isArray(dashboardConfig.notification_triggers) &&
-      dashboardConfig.notification_triggers.length > 0
-    ) {
-      const triggers = dashboardConfig.notification_triggers;
-      const stateConds = triggers.map((t) => ({
-        condition: 'state',
-        entity: t.entity,
-        state: t.active_state ?? 'on',
-      }));
-      // `visibility` conditions are AND-ed, so a single trigger goes in
-      // bare while multiple triggers need an explicit `or` wrapper.
-      const visibility =
-        stateConds.length === 1 ? stateConds : [{ condition: 'or', conditions: stateConds }];
-      overviewSections.unshift({
-        type: 'grid',
-        column_span: 4,
-        visibility,
-        cards: [
-          {
-            type: 'custom:oriel-notification-card',
-            triggers,
-            grid_options: { columns: 'full', rows: 'auto' },
-          } as LovelaceCardConfig,
-        ],
-      });
-    }
-
-    // Bubble Card pop-up registrations — when `use_bubble_drawers` is
-    // enabled AND `bubble-card` is loaded, emit one pop-up definition
-    // per actionable entity (light / climate / cover / fan / media_player).
-    // Pop-ups are invisible until their hash is active, so adding them
-    // here doesn't change the visible overview. Tile tap_actions for
-    // these domains are rewired at the emit sites (RoomViewStrategy,
-    // ClimateViewStrategy, LightsGroupCard, CoversGroupCard, and the
-    // favorites loop in OverviewSection) via `withBubbleTapAction`,
-    // gated on the same `use_bubble_drawers && isBubbleCardInstalled()`
-    // pair — see `BUBBLE_ACTIONABLE_DOMAINS` in utils/bubble-integration.
-    if (dashboardConfig.use_bubble_drawers === true) {
-      const { isBubbleCardInstalled, buildBubblePopupSection, collectBubbleCandidates } =
-        await import('../utils/bubble-integration');
-      if (isBubbleCardInstalled()) {
-        // F6/Rung-0: honor the exclusion pipeline so hidden / no_dboard
-        // entities don't get a drawer — consistent with every other surface.
-        const candidates = collectBubbleCandidates(hass, (id) =>
-          Registry.isEntityExcluded(id),
-        );
-        const popups = buildBubblePopupSection(candidates, hass);
-        if (popups) overviewSections.push(popups);
-      }
-    }
-
-    // Plugin extension sections (v3.5.0) — append plugin-contributed
-    // sections at the end of the overview. Each plugin's build()
-    // failures are caught + logged inside buildExtensionSections so
-    // a buggy plugin never breaks the dashboard. Badges live in a
-    // separate array that's merged into the final return statement.
-    const pluginBadges: LovelaceBadgeConfig[] = [];
-    try {
-      const { buildExtensionSections, buildExtensionBadges } = await import(
-        '../extension/registry'
-      );
-      const pluginSections = await buildExtensionSections({ hass, dashboardConfig });
-      for (const s of pluginSections) overviewSections.push(s);
-      const extBadges = await buildExtensionBadges({ hass, dashboardConfig });
-      for (const b of extBadges) pluginBadges.push(b);
-    } catch (err) {
-      debugLog('extension registry import failed', err);
-    }
-
-    // Voice FAB (v3.2.4) — when `show_voice_fab: true`, append a
-    // floating mic button to the overview. The card is position:fixed
-    // so it floats over the layout; sections is just a mount point.
     if (dashboardConfig.show_voice_fab === true) {
       overviewSections.push({
         type: 'grid',
@@ -589,11 +749,6 @@ class OrielViewOverview extends HTMLElement {
       });
     }
 
-    // Wall-panel screensaver — when `panel_mode: 'wall'`, append a
-    // single full-screen screensaver card to the overview. The card
-    // itself is `position: fixed` so it sits above everything; the
-    // section is just a container so HA mounts it. Idle minutes +
-    // optional entity come from the strategy config.
     if (dashboardConfig.panel_mode === 'wall') {
       overviewSections.push({
         type: 'grid',
@@ -601,8 +756,7 @@ class OrielViewOverview extends HTMLElement {
           {
             type: 'custom:oriel-screensaver-card',
             idle_minutes: dashboardConfig.panel_screensaver_after_minutes ?? 5,
-            ...(dashboardConfig.panel_screensaver_entity &&
-            hass.states[dashboardConfig.panel_screensaver_entity]
+            ...(dashboardConfig.panel_screensaver_entity && hass.states[dashboardConfig.panel_screensaver_entity]
               ? { entity: dashboardConfig.panel_screensaver_entity }
               : {}),
             grid_options: { columns: 'full', rows: 0 },
@@ -611,173 +765,17 @@ class OrielViewOverview extends HTMLElement {
       });
     }
 
-    const totalCards = overviewSections.reduce((sum, s) => sum + (s.cards?.length || 0), 0);
+    const totalCards = overviewSections.reduce((sum, section) => sum + (section.cards?.length || 0), 0);
     timeEnd('overview-generate');
     debugLog(`Overview: ${overviewSections.length} sections, ${totalCards} cards, ${personBadges.length} badges`);
 
-    // Custom badges from YAML config
-    const customBadges = (dashboardConfig.custom_badges || [])
-      .filter((b) => b.parsed_config)
-      .map((b) => b.parsed_config as LovelaceBadgeConfig);
+    const configuredBadges = buildConfiguredHeaderBadges(dashboardConfig, hass);
 
-    // Optional live power badge — auto-hide when entity missing
-    const powerBadges: LovelaceBadgeConfig[] = [];
-    const powerEntity = dashboardConfig.power_badge_entity;
-    if (powerEntity && hass.states[powerEntity]) {
-      powerBadges.push({
-        type: 'entity',
-        entity: powerEntity,
-        show_name: false,
-        color: 'orange',
-      });
-    }
-
-    // Optional "unavailable entities" alert badge — count entities whose
-    // state is "unavailable", skipping ones the user hid (no_dboard label,
-    // hidden_by, or hidden via Registry config). Auto-hide at zero.
-    const alertBadges: LovelaceBadgeConfig[] = [];
-    if (dashboardConfig.show_unavailable_alert_badge === true) {
-      let count = 0;
-      let someSensorId: string | undefined;
-      for (const [entityId, state] of Object.entries(hass.states)) {
-        if (state.state !== 'unavailable') continue;
-        if (Registry.isExcludedByLabel(entityId)) continue;
-        if (Registry.isHiddenByConfig(entityId)) continue;
-        const entry = Registry.getEntity(entityId);
-        if (entry?.hidden) continue;
-        if (!someSensorId) someSensorId = entityId;
-        count++;
-      }
-      if (count > 0 && someSensorId) {
-        alertBadges.push({
-          type: 'entity',
-          entity: someSensorId,
-          name: String(count),
-          icon: 'mdi:alert-circle-outline',
-          color: 'red',
-          show_state: false,
-        });
-      }
-    }
-
-    // Optional "stale sensors" alert badge — count sensor-domain entities
-    // still reporting an old value (last_updated past stale_after) that
-    // never went unavailable, so the unavailable badge misses them. Same
-    // hidden-entity filtering as the unavailable badge. Auto-hide at zero.
-    if (dashboardConfig.show_staleness_alert_badge === true) {
-      const { count, sampleId } = collectStaleSensors(hass, staleThresholdMs(dashboardConfig));
-      if (count > 0 && sampleId) {
-        alertBadges.push({
-          type: 'entity',
-          entity: sampleId,
-          name: String(count),
-          icon: 'mdi:clock-alert-outline',
-          color: 'orange',
-          show_state: false,
-        });
-      }
-    }
-
-    // Optional "now playing" badge — first media_player in 'playing' state
-    const nowPlayingBadges: LovelaceBadgeConfig[] = [];
-    if (dashboardConfig.show_now_playing_badge === true) {
-      const playing = Registry.getVisibleEntityIdsForDomain('media_player').find((id) => {
-        const st = Reflect.get(hass.states as Record<string, unknown>, id) as { state?: string } | undefined;
-        return st?.state === 'playing';
-      });
-      if (playing) {
-        nowPlayingBadges.push({
-          type: 'entity',
-          entity: playing,
-          icon: 'mdi:play-circle',
-          color: 'green',
-          show_state: false,
-          tap_action: { action: 'more-info' },
-        });
-      }
-    }
-
-    // Optional "pending updates count" badge — Registry-filtered update.* in state 'on'.
-    const updatesBadges: LovelaceBadgeConfig[] = [];
-    if (dashboardConfig.show_updates_badge === true) {
-      let count = 0;
-      let firstId: string | undefined;
-      // Category-inclusive (matches the maintenance section): firmware
-      // updates are often config/diagnostic entities.
-      for (const id of Registry.getUpdateEntityIds()) {
-        const st = Reflect.get(hass.states as Record<string, unknown>, id) as { state?: string } | undefined;
-        if (st?.state === 'on') {
-          count++;
-          if (!firstId) firstId = id;
-        }
-      }
-      if (count > 0 && firstId) {
-        updatesBadges.push({
-          type: 'entity',
-          entity: firstId,
-          name: String(count),
-          icon: 'mdi:update',
-          color: 'orange',
-          show_state: false,
-          tap_action: { action: 'navigate', navigation_path: '/config/updates' },
-        });
-      }
-    }
-
-    // Optional house-mode badge — typically an input_select.house_mode
-    // (At Home / Away / Holiday). Renders the current state right in the
-    // header so the user can see — and tap to change — without opening
-    // any submenu. Auto-hide when the configured entity is missing.
-    const houseModeBadges: LovelaceBadgeConfig[] = [];
-    const houseModeEntity = dashboardConfig.house_mode_entity;
-    if (
-      houseModeEntity &&
-      Reflect.get(hass.states as Record<string, unknown>, houseModeEntity)
-    ) {
-      houseModeBadges.push({
-        type: 'entity',
-        entity: houseModeEntity,
-        show_name: false,
-        show_state: true,
-        icon: dashboardConfig.house_mode_icon || 'mdi:home-account',
-        color: 'accent',
-        tap_action: { action: 'more-info' },
-      });
-    }
-
-    // Optional sun badge — shows sun.sun with next sunrise/sunset
-    // (state_content auto-picks next_dawn/next_dusk from HA's sun integration).
-    // Auto-hide when no sun.sun entity present.
-    const sunBadges: LovelaceBadgeConfig[] = [];
-    const sunState = Reflect.get(hass.states as Record<string, unknown>, 'sun.sun') as { state?: string } | undefined;
-    if (dashboardConfig.show_sun_badge === true && sunState) {
-      const isAbove = sunState.state === 'above_horizon';
-      sunBadges.push({
-        type: 'entity',
-        entity: 'sun.sun',
-        name: '',
-        icon: isAbove ? 'mdi:weather-sunset-down' : 'mdi:weather-sunset-up',
-        color: isAbove ? 'amber' : 'indigo',
-        tap_action: { action: 'more-info' },
-      });
-    }
-
-    // #218: generated-tile tap overrides (entity > area > domain > global).
     applyTileActions(overviewSections, dashboardConfig);
 
     return createOverviewView(
       overviewSections,
-      [
-        ...personBadges,
-        ...houseModeBadges,
-        ...powerBadges,
-        ...alertBadges,
-        ...nowPlayingBadges,
-        ...updatesBadges,
-        ...sunBadges,
-        ...customBadges,
-        ...pluginBadges,
-      ],
+      [...personBadges, ...configuredBadges, ...pluginContributions.badges],
       dashboardConfig
     );
   }

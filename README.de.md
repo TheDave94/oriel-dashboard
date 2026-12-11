@@ -21,7 +21,7 @@ Aufgebaut auf der Grundlage der [simon42-dashboard-strategy](https://github.com/
 3. **Oriel Dashboard** installieren  
 4. Home Assistant neu laden, sobald HACS dich dazu auffordert  
 
-Minimale Home-Assistant-Version: **2025.5**.
+Minimale Home-Assistant-Version: **2026.12**.
 
 ## Schnellstart
 
@@ -91,7 +91,7 @@ Der Editor zeigt alles. Die Hinweise unten beschreiben die Hauptaspekte, die du 
 
 **Abschnitt-Umschalter.** Schalte jeden Übersichtsabschnitt ein oder aus — Uhr, Suche, Wetter, Energie, Zusammenfassungen, Favoriten, Bereiche. Die Zusammenfassungen selbst sind auch einzeln umschaltbar (Lichter, Rollläden, Sicherheit, Batterien, Klima).
 
-**Layout.** Wähle eine Dichteeinstellung (`compact` / `cozy` / `comfortable`) und eine Anzahl von Spalten für die Zusammenfassungszeile (`summaries_columns: 2 | 4`). Gruppiere Lichter und Rollläden nach Stockwerk, wenn dein Zuhause mehr als eines hat.
+**Layout.** Wähle eine Dichteeinstellung (`compact` / `cozy` / `comfortable`) und eine Anzahl von Spalten für die Zusammenfassungszeile (`summaries_columns: 2 | 3 | 4`). Gruppiere Lichter und Rollläden nach Stockwerk, wenn dein Zuhause mehr als eines hat.
 
 **Pro-Bereich-Kontrolle.** Verberge ganze Bereiche, ordne sie neu, oder überschreibe, was in einem bestimmten Raum angezeigt wird, ohne den Rest zu ändern. Entitäts-Level-Verbergung ist auch pro (Bereich, Domäne)-Paar verfügbar.
 

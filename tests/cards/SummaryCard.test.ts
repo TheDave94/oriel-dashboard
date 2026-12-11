@@ -1,14 +1,13 @@
 // ====================================================================
-// SummaryCard — unit tests
+// SummaryCard — element contract and counting tests
 // ====================================================================
-// Covers setConfig validation, getCardSize / getGridOptions contract,
-// host-attribute reflection for density, and the action dispatcher's
-// config-shape per `detail.action`.
+// Verifies setConfig validation, LovelaceCard contract methods, density
+// reflection, battery counting semantics, security extras, and delta
+// lifecycle management.
 // ====================================================================
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Import for side effect (registers the custom element).
 import '../../src/cards/SummaryCard';
 import { Registry } from '../../src/Registry';
 import { makeHass } from '../fixtures/hass';
@@ -19,8 +18,7 @@ type SummaryCardEl = HTMLElement & {
   getGridOptions(): Record<string, unknown>;
 };
 
-// Internal surface the counting/delta tests reach into.
-interface SummaryCardInternals {
+interface SummaryInternals {
   hass: unknown;
   updateComplete: Promise<boolean>;
   _count: number;
@@ -31,238 +29,287 @@ interface SummaryCardInternals {
   _deltaRefreshTimer?: number;
 }
 
-function mount(): SummaryCardEl {
+function createCard(): SummaryCardEl {
   return document.createElement('oriel-summary-card') as SummaryCardEl;
 }
 
 describe('oriel-summary-card', () => {
-  describe('setConfig', () => {
-    let el: SummaryCardEl;
+  describe('setConfig validation', () => {
+    let card: SummaryCardEl;
+    
     beforeEach(() => {
-      el = mount();
+      card = createCard();
     });
 
     it('throws when summary_type is missing', () => {
-      expect(() => el.setConfig({})).toThrow(/summary_type must be one of/);
+      expect(() => card.setConfig({})).toThrow(/summary_type must be one of/);
     });
 
-    it('throws on unknown summary_type', () => {
-      expect(() => el.setConfig({ summary_type: 'made_up' })).toThrow(
-        /summary_type must be one of/,
-      );
+    it('throws for unknown summary_type values', () => {
+      expect(() => card.setConfig({ summary_type: 'invalid' })).toThrow(/summary_type must be one of/);
+      expect(() => card.setConfig({ summary_type: 'weather' })).toThrow(/summary_type must be one of/);
+      expect(() => card.setConfig({ summary_type: '' })).toThrow(/summary_type must be one of/);
     });
 
-    it('accepts every valid summary_type', () => {
-      for (const t of ['lights', 'covers', 'security', 'batteries', 'climate']) {
-        expect(() => el.setConfig({ summary_type: t })).not.toThrow();
+    it('accepts all valid summary types', () => {
+      const validTypes = ['lights', 'covers', 'security', 'batteries', 'climate'];
+      for (const type of validTypes) {
+        expect(() => card.setConfig({ summary_type: type })).not.toThrow();
       }
     });
 
-    it('reflects density="compact" to a host attribute', () => {
-      el.setConfig({ summary_type: 'lights', density: 'compact' });
-      expect(el.getAttribute('density')).toBe('compact');
+    it('reflects density="compact" to host attribute', () => {
+      card.setConfig({ summary_type: 'lights', density: 'compact' });
+      expect(card.getAttribute('density')).toBe('compact');
     });
 
-    it('reflects density="comfortable" to a host attribute', () => {
-      el.setConfig({ summary_type: 'lights', density: 'comfortable' });
-      expect(el.getAttribute('density')).toBe('comfortable');
+    it('reflects density="comfortable" to host attribute', () => {
+      card.setConfig({ summary_type: 'lights', density: 'comfortable' });
+      expect(card.getAttribute('density')).toBe('comfortable');
     });
 
-    it('clears the density attribute when unset', () => {
-      el.setConfig({ summary_type: 'lights', density: 'compact' });
-      el.setConfig({ summary_type: 'lights' });
-      expect(el.hasAttribute('density')).toBe(false);
+    it('clears density attribute when density is unset', () => {
+      card.setConfig({ summary_type: 'lights', density: 'compact' });
+      expect(card.getAttribute('density')).toBe('compact');
+      
+      card.setConfig({ summary_type: 'lights' });
+      expect(card.hasAttribute('density')).toBe(false);
+    });
+
+    it('clears density for invalid density values', () => {
+      card.setConfig({ summary_type: 'lights', density: 'compact' });
+      card.setConfig({ summary_type: 'lights', density: 'invalid' as never });
+      expect(card.hasAttribute('density')).toBe(false);
     });
   });
 
   describe('LovelaceCard contract', () => {
     it('getCardSize returns 1', () => {
-      const el = mount();
-      el.setConfig({ summary_type: 'lights' });
-      expect(el.getCardSize()).toBe(1);
+      const card = createCard();
+      card.setConfig({ summary_type: 'lights' });
+      expect(card.getCardSize()).toBe(1);
     });
 
-    it('getGridOptions returns the half-section tile shape', () => {
-      const el = mount();
-      el.setConfig({ summary_type: 'lights' });
-      const opts = el.getGridOptions();
-      expect(opts).toMatchObject({
-        columns: 6,
-        rows: 1,
-        min_columns: 3,
-        min_rows: 1,
-      });
+    it('getGridOptions returns half-section tile dimensions', () => {
+      const card = createCard();
+      card.setConfig({ summary_type: 'lights' });
+      const options = card.getGridOptions();
+      
+      expect(options.columns).toBe(6);
+      expect(options.rows).toBe(1);
+      expect(options.min_columns).toBe(3);
+      expect(options.min_rows).toBe(1);
     });
   });
 
   describe('picker integration', () => {
-    it('is deliberately absent from window.customCards (Registry-coupled, renders nothing standalone)', () => {
-      const entry = (window.customCards || []).find(
+    it('is not registered in window.customCards', () => {
+      const registered = (window.customCards || []).find(
         (c: { type: string }) => c.type === 'oriel-summary-card',
       );
-      expect(entry).toBeUndefined();
+      expect(registered).toBeUndefined();
     });
 
-    it('getStubConfig returns a valid summary_type', () => {
+    it('provides stub config with summary_type=lights', () => {
       const ctor = customElements.get('oriel-summary-card') as
         | (typeof HTMLElement & { getStubConfig?: () => { summary_type: string } })
         | undefined;
+      
       expect(ctor).toBeDefined();
       const stub = ctor!.getStubConfig?.();
       expect(stub?.summary_type).toBe('lights');
     });
   });
 
-  describe('batteries count — unavailable bucket alignment (review wave)', () => {
-    let el: SummaryCardEl;
-    let internals: SummaryCardInternals;
+  describe('batteries counting — unavailable bucket', () => {
+    let card: SummaryCardEl;
+    let internals: SummaryInternals;
 
-    const batteryHass = (): ReturnType<typeof makeHass> =>
-      makeHass({
+    function createBatteryHass(): ReturnType<typeof makeHass> {
+      return makeHass({
         entities: [
           {
-            entity_id: 'sensor.critical_battery',
-            state: '5',
+            entity_id: 'sensor.phone_battery',
+            state: '8',
             attributes: { device_class: 'battery', unit_of_measurement: '%' },
           },
           {
-            entity_id: 'sensor.offline_battery',
+            entity_id: 'sensor.tablet_battery',
             state: 'unavailable',
             attributes: { device_class: 'battery', unit_of_measurement: '%' },
           },
           {
-            entity_id: 'binary_sensor.offline_binary_battery',
+            entity_id: 'binary_sensor.remote_battery',
             state: 'unavailable',
             attributes: { device_class: 'battery' },
           },
+          {
+            entity_id: 'sensor.sensor_battery',
+            state: '45',
+            attributes: { device_class: 'battery', unit_of_measurement: '%' },
+          },
         ],
       });
+    }
 
     beforeEach(() => {
       Registry.resetForTesting();
-      el = mount();
-      internals = el as unknown as SummaryCardInternals;
+      card = createCard();
+      internals = card as unknown as SummaryInternals;
     });
 
-    it('buckets unavailable batteries as good by default (matches BatteriesViewStrategy)', () => {
-      const hass = batteryHass();
+    it('buckets unavailable batteries as healthy by default', () => {
+      const hass = createBatteryHass();
       Registry.initialize(hass, {});
-      el.setConfig({ summary_type: 'batteries' });
+      card.setConfig({ summary_type: 'batteries' });
       internals.hass = hass;
+      
+      // Only sensor.phone_battery (8%) is below critical threshold (20%)
+      // Unavailable entities don't count by default
       expect(internals._calculateCount()).toBe(1);
     });
 
-    it("counts unavailable batteries as critical when unavailable_batteries_bucket: 'critical'", () => {
-      const hass = batteryHass();
+    it('counts unavailable batteries as critical when bucket is configured', () => {
+      const hass = createBatteryHass();
       Registry.initialize(hass, {});
-      el.setConfig({ summary_type: 'batteries', unavailable_batteries_bucket: 'critical' });
+      card.setConfig({ 
+        summary_type: 'batteries', 
+        unavailable_batteries_bucket: 'critical' 
+      });
       internals.hass = hass;
+      
+      // phone_battery (8%) + 2 unavailable = 3 critical
       expect(internals._calculateCount()).toBe(3);
     });
 
-    it('setConfig recounts immediately with hass already set (editor preview)', () => {
-      const hass = batteryHass();
+    it('recounts immediately when config changes after hass is set', () => {
+      const hass = createBatteryHass();
       Registry.initialize(hass, {});
-      el.setConfig({ summary_type: 'batteries' });
+      card.setConfig({ summary_type: 'batteries' });
       internals.hass = hass;
       internals._count = internals._calculateCount();
       expect(internals._count).toBe(1);
-      // Config change alone (no hass push) must recount.
-      el.setConfig({ summary_type: 'batteries', unavailable_batteries_bucket: 'critical' });
+      
+      // Config change alone should trigger recount (no hass push needed)
+      card.setConfig({ 
+        summary_type: 'batteries', 
+        unavailable_batteries_bucket: 'critical' 
+      });
       expect(internals._count).toBe(3);
     });
 
-    it('_isStateActive (yesterday baseline) matches the live batteries semantics', () => {
-      const hass = batteryHass();
-      (hass.states as Record<string, { attributes: Record<string, unknown> }>)['sensor.voltage_battery'] = {
+    it('_isStateActive applies correct battery thresholds', () => {
+      const hass = createBatteryHass();
+      // Add a voltage-based battery (should be skipped — not percent)
+      (hass.states as Record<string, { attributes: Record<string, unknown> }>)['sensor.voltage_batt'] = {
         attributes: { device_class: 'battery', unit_of_measurement: 'V' },
       } as never;
+      
       Registry.initialize(hass, {});
-      el.setConfig({ summary_type: 'batteries' });
+      card.setConfig({ summary_type: 'batteries' });
       internals.hass = hass;
 
-      // Strict `<` threshold (live count semantics, not `<=`).
-      expect(internals._isStateActive('19', 'sensor.critical_battery')).toBe(true);
-      expect(internals._isStateActive('20', 'sensor.critical_battery')).toBe(false);
-      // binary_sensor battery: low reported as 'on'.
-      expect(internals._isStateActive('on', 'binary_sensor.offline_binary_battery')).toBe(true);
-      // Non-% sensors are skipped, like the live count.
-      expect(internals._isStateActive('2', 'sensor.voltage_battery')).toBe(false);
-      // Unavailable follows the configured bucket (default good).
-      expect(internals._isStateActive('unavailable', 'sensor.offline_battery')).toBe(false);
-      expect(internals._isStateActive('unavailable', 'binary_sensor.offline_binary_battery')).toBe(false);
+      // Percent threshold: < 20% is critical, >= 20% is not
+      expect(internals._isStateActive('5', 'sensor.phone_battery')).toBe(true);
+      expect(internals._isStateActive('19', 'sensor.phone_battery')).toBe(true);
+      expect(internals._isStateActive('20', 'sensor.phone_battery')).toBe(false);
+      expect(internals._isStateActive('50', 'sensor.phone_battery')).toBe(false);
 
-      el.setConfig({ summary_type: 'batteries', unavailable_batteries_bucket: 'critical' });
-      expect(internals._isStateActive('unavailable', 'sensor.offline_battery')).toBe(true);
-      expect(internals._isStateActive('unavailable', 'binary_sensor.offline_binary_battery')).toBe(true);
+      // Binary sensor: 'on' means low battery
+      expect(internals._isStateActive('on', 'binary_sensor.remote_battery')).toBe(true);
+      expect(internals._isStateActive('off', 'binary_sensor.remote_battery')).toBe(false);
+
+      // Non-percent sensors are skipped
+      expect(internals._isStateActive('3.7', 'sensor.voltage_batt')).toBe(false);
+
+      // Unavailable follows bucket config (default: healthy)
+      expect(internals._isStateActive('unavailable', 'sensor.tablet_battery')).toBe(false);
+      expect(internals._isStateActive('unavailable', 'binary_sensor.remote_battery')).toBe(false);
+
+      // With critical bucket, unavailable counts as active
+      card.setConfig({ 
+        summary_type: 'batteries', 
+        unavailable_batteries_bucket: 'critical' 
+      });
+      expect(internals._isStateActive('unavailable', 'sensor.tablet_battery')).toBe(true);
+      expect(internals._isStateActive('unavailable', 'binary_sensor.remote_battery')).toBe(true);
     });
   });
 
-  describe('security count — extra entities (review wave)', () => {
+  describe('security counting — extra entities', () => {
     beforeEach(() => {
       Registry.resetForTesting();
     });
 
-    it('counts security_extra_entities in state on and watches them reactively', () => {
+    it('includes security_extra_entities in count and watch list', () => {
       const hass = makeHass({
         entities: [
-          { entity_id: 'lock.front', state: 'locked' },
-          { entity_id: 'switch.oven', state: 'on' },
-          { entity_id: 'switch.iron', state: 'off' },
+          { entity_id: 'lock.front_door', state: 'unlocked' },
+          { entity_id: 'switch.garage_door', state: 'on' },
+          { entity_id: 'binary_sensor.window', state: 'off' },
+          { entity_id: 'switch.alarm_system', state: 'off' },
         ],
       });
       Registry.initialize(hass, {});
-      const el = mount();
-      const internals = el as unknown as SummaryCardInternals;
-      el.setConfig({
+      
+      const card = createCard();
+      const internals = card as unknown as SummaryInternals;
+      card.setConfig({
         summary_type: 'security',
-        security_extra_entities: ['switch.oven', 'switch.iron', 'switch.missing'],
+        security_extra_entities: ['switch.garage_door', 'switch.alarm_system', 'switch.nonexistent'],
       });
       internals.hass = hass;
 
-      // Only the extra entity in state 'on' counts (lock is locked).
-      expect(internals._calculateCount()).toBe(1);
-      // Extras join the relevant-id cache so their state changes trigger
-      // recounts; missing entities are dropped.
-      expect(internals._relevantEntityIds?.has('switch.oven')).toBe(true);
-      expect(internals._relevantEntityIds?.has('switch.iron')).toBe(true);
-      expect(internals._relevantEntityIds?.has('switch.missing')).toBe(false);
+      // front_door unlocked (1) + garage_door on (1) = 2
+      // window off doesn't count, alarm_system off doesn't count
+      // nonexistent is ignored
+      expect(internals._calculateCount()).toBe(2);
+      
+      // Extras are in the relevant entity cache for reactive updates
+      expect(internals._relevantEntityIds?.has('switch.garage_door')).toBe(true);
+      expect(internals._relevantEntityIds?.has('switch.alarm_system')).toBe(true);
+      expect(internals._relevantEntityIds?.has('switch.nonexistent')).toBe(false);
     });
   });
 
-  describe('show_delta lifecycle (review wave)', () => {
+  describe('show_delta lifecycle', () => {
     beforeEach(() => {
       Registry.resetForTesting();
     });
 
-    it('re-arms the yesterday baseline cycle after detach/reattach', async () => {
-      const hass = makeHass({ entities: [{ entity_id: 'light.a', state: 'on' }] });
+    it('arms and re-arms yesterday baseline after detach/reattach', async () => {
+      const hass = makeHass({ 
+        entities: [{ entity_id: 'light.kitchen', state: 'on' }] 
+      });
       (hass as unknown as { callApi: unknown }).callApi = vi.fn().mockResolvedValue([]);
       Registry.initialize(hass, {});
-
-      const el = mount();
-      const internals = el as unknown as SummaryCardInternals;
-      el.setConfig({ summary_type: 'lights', show_delta: true });
-      document.body.appendChild(el);
+      
+      const card = createCard();
+      const internals = card as unknown as SummaryInternals;
+      card.setConfig({ summary_type: 'lights', show_delta: true });
+      
+      document.body.appendChild(card);
       internals.hass = hass;
       await internals.updateComplete;
-
+      
+      // Baseline fetch armed
       expect(internals._yesterdayFetched).toBe(true);
       expect(internals._deltaRefreshTimer).toBeDefined();
-
-      // Detach clears the refresh timer …
-      el.remove();
+      
+      // Detach clears timer
+      card.remove();
       expect(internals._deltaRefreshTimer).toBeUndefined();
-
-      // … and reattach + next hass push must restore the cycle.
-      document.body.appendChild(el);
+      
+      // Reattach + hass push restores cycle
+      document.body.appendChild(card);
       expect(internals._yesterdayFetched).toBe(false);
       internals.hass = { ...hass };
       await internals.updateComplete;
+      
       expect(internals._yesterdayFetched).toBe(true);
       expect(internals._deltaRefreshTimer).toBeDefined();
-
-      el.remove();
+      
+      card.remove();
     });
   });
 });

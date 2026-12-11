@@ -1,0 +1,95 @@
+# Rewrite decisions — what may change, and what must not drift
+
+## 1. The rule, corrected
+
+The previous wording — "the corpus judges everything" — made the oracle a veto. It is not.
+The oracle exists to catch **accidental drift**, not to protect **deliberate choices**.
+
+Two kinds of slice, never mixed:
+
+| Kind | Rule | Evidence in the commit |
+|---|---|---|
+| **Parity slice** | Output must be byte-identical for equivalent input | corpus unchanged |
+| **Delta slice** | Output may change, and the change is named in §4 | corpus re-recorded, delta ID cited, old vs new excerpt in the PR |
+
+A parity slice whose corpus shifts is a bug in that slice. A delta slice that re-records the
+corpus *without* citing a delta ID is drift wearing a decision's clothes. That distinction is
+the whole mechanism; without it, "question everything" and "match 4.30.0" both become excuses.
+
+Deltas are enumerated in §4 with an ID (`D1`, `D2`, …). Each is a product decision with a
+cost, a benefit and a rollback (revert the commit; the previous corpus is still in git).
+
+## 2. What is genuinely on the table
+
+Measured configuration surface today: **151 top-level keys, 51 of them `show_*` booleans**,
+plus `hide_*` flags, `*_presentation` enums, per-area overrides and per-domain hidden lists.
+A five-area house renders **14 views**.
+
+That size is the real design question. Not "is the code clean" — it is — but "is this the right
+product for someone who installs it and expects a dashboard".
+
+## 3. Questions, with a recommendation for each
+
+**Q1 — Should a domain be a view, or a section?**
+A 14-view dashboard is a lot of top-level navigation for a small home. HA's sections view now
+supports per-section visibility, themes, backgrounds and a sticky footer, so "one Home view
+with domain sections" is technically possible where it was not when the layout was chosen.
+*Recommendation: keep views.* Deep-linkable URLs and per-view navigation are worth more than
+fewer entries in a sidebar, and mobile nav needs the granularity. But merge the two
+system-health views (batteries + maintenance) into one — they answer the same question.
+
+**Q2 — Keep 151 flat keys, or group them?**
+`show_light_summary` next to `lights_sort_by` next to `light_favorite_entities` is three
+different mental models in one namespace.
+*Recommendation: group by section* — `sections.lights: { enabled, sort, favorites }` — with
+defaults documented in one place. Cost: the editor is rewritten anyway. Benefit: the YAML in
+the docs becomes readable, and "which keys apply to lights" stops being a grep.
+
+**Q3 — Keep the custom cards?**
+Thirteen cards, 137 KB of source. Native equivalents exist for two of them (area card,
+possibly the section-height recorder once HA sizes sections itself).
+*Recommendation: retire `oriel-area-card` and `oriel-section-metrics` if the native behaviour
+holds; keep summary/sparkline/pollen/air-watch/zone-presence, which encode logic HA cannot
+express. That is roughly 15 KB of bundle and one integration surface less.
+
+**Q4 — What does a zero-config install look like?**
+Today: everything on, every area becomes a room view.
+*Recommendation: an opinionated default* — weather, summaries, areas, no room views until
+there is more than one area — and a "make it mine" path from the editor. The current default
+is a demo, not a decision.
+
+**Q5 — Is the editor the product?**
+4,547 lines, 24 % of code, and it is how nearly every option is reached. If Q2 lands, the
+editor becomes mostly generated forms over a grouped schema — smaller and more consistent.
+*Recommendation: rebuild it as schema-driven forms + three bespoke controls* (entity picker,
+section order, live preview), instead of one hand-written control per option.
+
+**Q6 — Naming.** `oriel-*` element names are fine and stable. No change.
+
+**Q7 — i18n.** Values re-authored; numbers/dates move to `Intl` rather than string
+concatenation; keep en/de as the shipped pair.
+
+**Q8 — Extension API.** Keep `window.oriel.registerSection(...)`, but state its stability
+contract (versioned, additive-only within a major) so third parties can rely on it.
+
+## 4. Delta ledger
+
+Filled in as deltas are decided. Empty until a slice proposes one; every entry needs a
+commit, a reason, and the user-visible consequence.
+
+| ID | Change | Why | Cost | State |
+|---|---|---|---|---|
+| **D1** | Every `en`/`de` string re-authored (323 en / 376 de values differ). Dashboard title `Dynamic Dashboard` → `Oriel dashboard`; heading labels made uniform. | Clean-room rule 3: inherited strings cannot be edited, only rewritten. | Section keys are derived from heading text, so keys like `Other Areas#0` become `Other areas#0` once; the measured-height store is keyed per view, so persisted measurements reset once. Six inherited test pins moved to the new copy (same intent). | landed, `3af2288` |
+
+## 5. What I will not churn, and why
+
+- **Section/view split as the rendering model.** It matches HA's own layout engine; replacing
+  it would be novelty, not improvement.
+- **Registry-driven discovery** (areas, devices, entities, labels) over hand-listed entities.
+  This is the product's actual value.
+- **Pure `generate(): (config, hass) → config`.** Testable, cacheable, and the reason the
+  corpus works at all.
+- **Tile-first card vocabulary** rather than bespoke rendering per domain.
+
+Questioning everything does not mean changing everything: it means every change has to survive
+being written down next to what it replaces.

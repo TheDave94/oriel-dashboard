@@ -41,16 +41,19 @@ import path from 'node:path';
 //   - The strict `ll-strategy-<type>-<name>` element-naming
 //     enforcement → 2025.5
 //   - The `perform-action` tap-action shape that supersedes
-//     `call-service` → 2024.8 (older than 2025.5, harmless)
-//   - The `select-options` tile feature → 2024.10 (older than
-//     2025.5, harmless)
+//     `call-service` → 2024.8 (older than the floor, harmless)
+//   - The `select-options` tile feature → 2024.10 (older than the
+//     floor, harmless)
 //
 // Add to the list when you adopt an API tied to a strictly newer
 // release than the current `homeassistant` declaration.
 const VERSION_MARKERS = [
-  // No 2025.6+ markers in use today. Adding `getCreateSuggestions`
-  // as a sentinel — if this script's HA pin ever drops BELOW 2025.5
-  // by accident, the build catches it.
+  // Both entries below were introduced in 2025.5, which is now older
+  // than the declared floor (2026.12) — the check loop skips them, so
+  // they are inert as forward gates until a post-2026.12 marker is
+  // added. They are kept on purpose (not deleted): they still fail the
+  // build if the floor is ever dropped back below 2025.5 while src/
+  // still uses these APIs.
   { needle: /getCreateSuggestions/g, introduced: '2025.5' },
   { needle: /ll-strategy-dashboard-/g, introduced: '2025.5' },
 ];

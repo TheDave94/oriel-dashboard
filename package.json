@@ -1,6 +1,19 @@
 {
   "name": "oriel",
   "version": "4.31.0",
+  "description": "Home Assistant Lovelace strategy that auto-generates dashboards from area, device and entity metadata, with a visual editor instead of hand-written YAML.",
+  "keywords": [
+    "home-assistant",
+    "hacs",
+    "lovelace",
+    "dashboard",
+    "strategy",
+    "oriel-dashboard"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TheDave94/oriel-dashboard.git"
+  },
   "private": true,
   "type": "module",
   "license": "MIT",

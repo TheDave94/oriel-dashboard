@@ -134,19 +134,13 @@ async function countHealthIssues(page: Page): Promise<number> {
     // `editor.health.title` localized text. We look up the title's
     // surrounding section, then count direct children whose first
     // child icon belongs to the severity meta set.
-    const sections = editor.shadowRoot.querySelectorAll('.section');
-    for (const section of sections) {
-      const titleEl = section.querySelector('.section-title');
-      const titleText = titleEl?.textContent?.trim() ?? '';
-      // Match in both en + de — title is "Dashboard health check" or
-      // "Dashboard-Gesundheitscheck"
-      if (titleText.includes('health') || titleText.includes('Gesundheitscheck')) {
-        // Count issue rows: each is a div with the severity icon.
-        const rows = section.querySelectorAll('div[style*="border-left"]');
-        return rows.length;
-      }
-    }
-    return 0;
+    // Locate the section structurally, never by its (localised, editable)
+    // heading text: the heading was re-authored in the i18n pass and an
+    // English/German substring match silently stopped matching.
+    const section = editor.shadowRoot.querySelector('.health-section');
+    if (!section) return 0;
+    // Count issue rows: each carries the severity border.
+    return section.querySelectorAll('div[style*="border-left"]').length;
   });
 }
 
@@ -158,16 +152,11 @@ async function clickFirstFix(page: Page): Promise<void> {
     const host = document.querySelector('#oriel-test-host');
     const editor = host?.querySelector('oriel-editor') as HTMLElement | null;
     if (!editor?.shadowRoot) throw new Error('editor not mounted');
-    const sections = editor.shadowRoot.querySelectorAll('.section');
-    for (const section of sections) {
-      const title = section.querySelector('.section-title')?.textContent ?? '';
-      if (!title.includes('health') && !title.includes('Gesundheitscheck')) continue;
-      const fixBtn = section.querySelector('button.btn-primary') as HTMLButtonElement | null;
-      if (!fixBtn) throw new Error('No Fix button found');
-      fixBtn.click();
-      return;
-    }
-    throw new Error('Health section not found');
+    const section = editor.shadowRoot.querySelector('.health-section');
+    if (!section) throw new Error('Health section not found');
+    const fixBtn = section.querySelector('button.btn-primary') as HTMLButtonElement | null;
+    if (!fixBtn) throw new Error('No Fix button found');
+    fixBtn.click();
   });
   // Editor's _fireConfigChanged → requestUpdate → render is async
   await page.waitForTimeout(300);

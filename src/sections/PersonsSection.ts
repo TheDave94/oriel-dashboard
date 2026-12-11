@@ -1,53 +1,82 @@
-// ====================================================================
-// Persons Section Builder
-// ====================================================================
-// Enriched person tiles below the header chip row. For each person:
-//   - profile picture (when available)
-//   - home/away state
-//   - auto-detected phone battery (sensor.<device>_battery_level / *_battery)
-//     for the person's device_trackers, when any
+// People row for the overview.
 //
-// Auto-hides when no person.* entities exist.
-// ====================================================================
+// Every visible person becomes one tile showing their picture and
+// whereabouts. When the phone a person carries also exposes a charge
+// sensor, that sensor earns a second, narrower tile next to theirs,
+// tinted by how full the battery is. No people, no row at all.
 
 import type { HomeAssistant, HassEntity } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
 
-/** Safe state lookup: Reflect.get bypasses ESLint's object-injection heuristic. */
-function getState(hass: HomeAssistant, entityId: string): HassEntity | undefined {
-  return Reflect.get(hass.states as Record<string, unknown>, entityId) as HassEntity | undefined;
+/** Normalise a person state's `source` attribute into tracker ids. */
+function trackerIdsOf(person: HassEntity | undefined): string[] {
+  const raw: unknown = person?.attributes?.source;
+  if (typeof raw === 'string') return raw ? [raw] : [];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((entry): entry is string => typeof entry === 'string');
 }
 
-/** Try to find a battery % sensor associated with one of the person's device_trackers. */
-function findBatterySensorForPerson(
-  hass: HomeAssistant,
-  personEntityId: string,
-): string | undefined {
-  const state = getState(hass, personEntityId);
-  const sources = state?.attributes?.source as string[] | string | undefined;
-  const sourceList = Array.isArray(sources) ? sources : sources ? [sources] : [];
-  if (sourceList.length === 0) return undefined;
+/** True when the entity looks like a percentage battery reading. */
+function readsAsCharge(hass: HomeAssistant, candidateId: string): boolean {
+  const snapshot = hass.states[candidateId];
+  if (!snapshot) return false;
+  const { device_class, unit_of_measurement } = snapshot.attributes;
+  return device_class === 'battery' && unit_of_measurement === '%';
+}
 
-  for (const src of sourceList) {
-    if (typeof src !== 'string') continue;
-    const trackerEntity = Registry.getEntity(src);
-    if (!trackerEntity) continue;
-    const deviceId = trackerEntity.device_id;
-    if (!deviceId) continue;
-    // Look for a battery % sensor on the same device.
-    const siblings = Registry.getEntityIdsForDevice(deviceId);
-    for (const sid of siblings) {
-      if (!sid.startsWith('sensor.')) continue;
-      const sState = getState(hass, sid);
-      if (!sState) continue;
-      const dc = sState.attributes?.device_class;
-      const unit = sState.attributes?.unit_of_measurement;
-      if (dc === 'battery' && unit === '%') return sid;
-    }
-  }
-  return undefined;
+/**
+ * The charge sensor belonging to a person, if their trackers lead to
+ * one. Trackers are walked in order and, within each tracker, its
+ * device's sensors in registry order — the first percentage battery
+ * reading wins, exactly as a manual nested scan would find it.
+ */
+function chargeSensorFor(hass: HomeAssistant, personId: string): string | undefined {
+  const siblingsOfTrackers = trackerIdsOf(hass.states[personId]).flatMap((trackerId) => {
+    const ownerDevice = Registry.getEntity(trackerId)?.device_id;
+    return ownerDevice ? Registry.getEntityIdsForDevice(ownerDevice) : [];
+  });
+  return siblingsOfTrackers.find(
+    (candidateId) => candidateId.startsWith('sensor.') && readsAsCharge(hass, candidateId)
+  );
+}
+
+/** Tint for a charge level: scarce is red, half-full amber, else green. */
+function chargeTint(level: number): string {
+  if (Number.isNaN(level)) return 'green';
+  if (level < 20) return 'red';
+  return level <= 50 ? 'amber' : 'green';
+}
+
+function personTile(personId: string): LovelaceCardConfig {
+  return {
+    type: 'tile',
+    entity: personId,
+    show_entity_picture: true,
+    vertical: false,
+    // Rendered as two stacked lines: place first, then when it changed.
+    state_content: ['state', 'last_changed'],
+  };
+}
+
+function chargeTile(sensorId: string, level: number): LovelaceCardConfig {
+  return {
+    type: 'tile',
+    entity: sensorId,
+    vertical: false,
+    state_content: ['state'],
+    color: chargeTint(level),
+  };
+}
+
+function peopleHeading(): LovelaceCardConfig {
+  return {
+    type: 'heading',
+    heading_style: 'title',
+    heading: localize('sections.persons'),
+    icon: 'mdi:account-group',
+  };
 }
 
 export function createPersonsSection(
@@ -57,51 +86,22 @@ export function createPersonsSection(
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const personIds = Registry.getVisibleEntityIdsForDomain('person').filter(
-    (id) => getState(hass, id) !== undefined
+  // The registry list is already state-filtered against its own last
+  // snapshot; intersect with the hass handed in here as well, so a
+  // stale registry can never emit tiles for absent people.
+  const present = Registry.getVisibleEntityIdsForDomain('person').filter(
+    (personId) => hass.states[personId] !== undefined
   );
-  if (personIds.length === 0) return null;
+  if (present.length === 0) return null;
 
-  const cards: LovelaceCardConfig[] = [];
-  if (!hideHeading) {
-    cards.push({
-      type: 'heading',
-      heading_style: 'title',
-      heading: localize('sections.persons'),
-      icon: 'mdi:account-group',
-    });
-  }
-
-  for (const entityId of personIds) {
-    const battery = findBatterySensorForPerson(hass, entityId);
-    const tile: Record<string, unknown> = {
-      type: 'tile',
-      entity: entityId,
-      show_entity_picture: true,
-      vertical: false,
-      // 'state' shows Home/Away/zone name; 'last_changed' shows transition time.
-      state_content: ['state', 'last_changed'],
-    };
-    if (battery) {
-      // Show a small battery line as additional context. HA tile cards
-      // don't render arbitrary sibling entities, so we add a side-by-side
-      // tile for the battery instead — keeps the layout consistent and
-      // avoids custom HTML.
-      cards.push(tile as LovelaceCardConfig);
-      // Color follows the level — an unconditional red read as
-      // "critical battery" at 100%.
-      const level = parseFloat(hass.states[battery]?.state ?? '');
-      cards.push({
-        type: 'tile',
-        entity: battery,
-        vertical: false,
-        state_content: ['state'],
-        color: !isNaN(level) && level < 20 ? 'red' : !isNaN(level) && level <= 50 ? 'amber' : 'green',
-      });
-    } else {
-      cards.push(tile as LovelaceCardConfig);
+  const cards: LovelaceCardConfig[] = hideHeading ? [] : [peopleHeading()];
+  for (const personId of present) {
+    cards.push(personTile(personId));
+    const sensorId = chargeSensorFor(hass, personId);
+    if (sensorId) {
+      const level = Number.parseFloat(hass.states[sensorId]?.state ?? '');
+      cards.push(chargeTile(sensorId, level));
     }
   }
-
   return { type: 'grid', cards };
 }

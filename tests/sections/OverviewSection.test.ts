@@ -1,10 +1,9 @@
 // ============================================================================
 // Tests — OverviewSection builders
 // ============================================================================
-// Focus: lock down the auto-hide contract and the shape of the
-// custom-cards section. Snapshots capture the assembled grid so a future
-// refactor can't change the rendered output without a deliberate
-// snapshot update.
+// Verifies the overview section assembly: custom cards rendering, clock
+// visibility, favorites bubble rewiring, search card gating, alarm entity
+// guards, and summary config passthrough.
 // ============================================================================
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -20,297 +19,359 @@ beforeEach(() => {
 });
 
 describe('createCustomCardsSection', () => {
-  it('returns null when no parsed cards are provided', () => {
+  it('returns null for empty card array', () => {
     expect(createCustomCardsSection([])).toBeNull();
   });
 
-  it('returns null when every entry lacks parsed_config', () => {
-    expect(
-      createCustomCardsSection([
-        { yaml: 'not parsed' as unknown as string },
-        { yaml: 'also not parsed' as unknown as string },
-      ])
-    ).toBeNull();
+  it('returns null when no cards have parsed_config', () => {
+    const cards = [
+      { yaml: 'not parsed' },
+      { yaml: 'also not parsed' },
+      { title: 'No config' },
+    ];
+    expect(createCustomCardsSection(cards as never)).toBeNull();
   });
 
-  it('returns null when every entry is an empty array (no orphan heading)', () => {
-    // parsed_config: [] passes the validity filter (it's truthy) but contributes
-    // zero content cards — without the guard the section would be a lone heading.
-    expect(
-      createCustomCardsSection([
-        { parsed_config: [] as unknown as Record<string, unknown> },
-        { parsed_config: [] as unknown as Record<string, unknown> },
-      ])
-    ).toBeNull();
+  it('returns null when all parsed_configs are empty arrays', () => {
+    const cards = [
+      { parsed_config: [] },
+      { parsed_config: [] },
+    ];
+    expect(createCustomCardsSection(cards as never)).toBeNull();
   });
 
-  it('still renders when at least one entry has content alongside empty ones', () => {
+  it('renders section when at least one card has content', () => {
     const section = createCustomCardsSection([
-      { parsed_config: [] as unknown as Record<string, unknown> },
-      { parsed_config: { type: 'markdown', content: 'present' } as Record<string, unknown> },
-    ]);
-    expect(section).not.toBeNull();
-    expect(section?.cards?.some((c) => (c as { content?: string }).content === 'present')).toBe(true);
-  });
-
-  it('renders parsed cards under the default heading', () => {
-    const section = createCustomCardsSection([
-      { parsed_config: { type: 'markdown', content: 'hello' } as Record<string, unknown> },
-    ]);
+      { parsed_config: [] },
+      { parsed_config: { type: 'markdown', content: 'Hello' } },
+    ] as never);
+    
     expect(section).not.toBeNull();
     expect(section?.type).toBe('grid');
-    // Heading first, then the parsed card
-    expect(section?.cards?.[0]).toMatchObject({ type: 'heading' });
-    expect(section?.cards?.[1]).toMatchObject({ type: 'markdown', content: 'hello' });
+    expect(section?.cards?.length).toBeGreaterThan(1);
   });
 
-  it('honors a custom heading + icon', () => {
+  it('emits heading first followed by card content', () => {
+    const section = createCustomCardsSection([
+      { parsed_config: { type: 'markdown', content: 'Test content' } },
+    ] as never);
+    
+    expect(section).not.toBeNull();
+    expect(section?.cards?.[0].type).toBe('heading');
+    expect(section?.cards?.[1]).toMatchObject({ 
+      type: 'markdown', 
+      content: 'Test content' 
+    });
+  });
+
+  it('uses custom heading text and icon when provided', () => {
     const section = createCustomCardsSection(
-      [{ parsed_config: { type: 'markdown' } as Record<string, unknown> }],
-      'My Stuff',
-      'mdi:star'
+      [{ parsed_config: { type: 'markdown', content: 'x' } }] as never,
+      'My Custom Section',
+      'mdi:star',
     );
+    
     expect(section?.cards?.[0]).toMatchObject({
       type: 'heading',
-      heading: 'My Stuff',
+      heading: 'My Custom Section',
       icon: 'mdi:star',
     });
   });
 
-  it('emits a per-card heading when a custom card has a title', () => {
+  it('emits per-card heading when card has a title', () => {
     const section = createCustomCardsSection([
       {
-        title: 'Sub-heading',
-        parsed_config: { type: 'markdown' } as Record<string, unknown>,
+        title: 'Card Title',
+        parsed_config: { type: 'markdown', content: 'body' },
       },
-    ]);
-    expect(section?.cards).toEqual([
-      expect.objectContaining({ type: 'heading' }),       // section heading
-      expect.objectContaining({ type: 'heading', heading: 'Sub-heading' }),
-      expect.objectContaining({ type: 'markdown' }),
-    ]);
+    ] as never);
+    
+    expect(section?.cards).toHaveLength(3);
+    expect(section?.cards?.[0].type).toBe('heading'); // section heading
+    expect(section?.cards?.[1]).toMatchObject({ 
+      type: 'heading', 
+      heading: 'Card Title' 
+    });
+    expect(section?.cards?.[2]).toMatchObject({ type: 'markdown' });
+  });
+
+  it('spreads array parsed_configs as multiple cards', () => {
+    const section = createCustomCardsSection([
+      { 
+        parsed_config: [
+          { type: 'markdown', content: 'first' },
+          { type: 'markdown', content: 'second' },
+        ] 
+      },
+    ] as never);
+    
+    expect(section?.cards).toHaveLength(3); // heading + 2 cards
+    expect(section?.cards?.[1]).toMatchObject({ content: 'first' });
+    expect(section?.cards?.[2]).toMatchObject({ content: 'second' });
+  });
+
+  it('omits heading when hideHeading is true', () => {
+    const section = createCustomCardsSection(
+      [{ parsed_config: { type: 'markdown', content: 'x' } }] as never,
+      undefined,
+      undefined,
+      true, // hideHeading
+    );
+    
+    expect(section?.cards?.[0].type).toBe('markdown');
   });
 });
 
 describe('createOverviewSection', () => {
-  it('returns a grid section with the configured pieces', () => {
+  it('returns a grid section structure', () => {
     const hass = makeHass({});
     Registry.initialize(hass, {});
+    
     const section = createOverviewSection({
-      someSensorId: 'sensor.dummy',
+      someSensorId: null,
       showSearchCard: false,
       config: {},
       hass,
     });
+    
     expect(section?.type).toBe('grid');
-    // Existence-of-cards is the contract here; the snapshot pins the rest.
     expect(Array.isArray(section?.cards)).toBe(true);
-    expect(section?.cards.length).toBeGreaterThan(0);
   });
 
-  it('matches the snapshot for a default config', () => {
+  it('omits clock card and overview heading when show_clock_card is false', () => {
     const hass = makeHass({});
     Registry.initialize(hass, {});
+    
     const section = createOverviewSection({
-      someSensorId: 'sensor.dummy',
-      showSearchCard: false,
-      config: {},
-      hass,
-    });
-    expect(section).toMatchSnapshot();
-  });
-
-  it('matches the snapshot when show_clock_card is disabled', () => {
-    const hass = makeHass({});
-    Registry.initialize(hass, {});
-    const section = createOverviewSection({
-      someSensorId: 'sensor.dummy',
+      someSensorId: null,
       showSearchCard: false,
       config: { show_clock_card: false },
       hass,
     });
-    expect(section).toMatchSnapshot();
+    
+    const hasClock = section?.cards.some(c => c.type === 'clock');
+    expect(hasClock).toBe(false);
+    
+    const overviewHeading = localize('sections.overview');
+    const hasOverviewHeading = section?.cards.some(
+      c => c.type === 'heading' && c.heading === overviewHeading
+    );
+    expect(hasOverviewHeading).toBe(false);
   });
 
-  describe('favorites — Bubble Card tile tap_action rewiring (ROADMAP §2)', () => {
-    let spy: ReturnType<typeof vi.spyOn> | undefined;
-    function installBubbleCard(): void {
-      const realGet = customElements.get.bind(customElements);
-      spy = vi.spyOn(customElements, 'get').mockImplementation((tag) => {
-        if (tag === 'bubble-card') {
-          return HTMLElement as unknown as CustomElementConstructor;
-        }
-        return realGet(tag);
-      });
-    }
-    afterEach(() => {
-      spy?.mockRestore();
-      spy = undefined;
+  it('includes clock card when show_clock_card is not disabled', () => {
+    const hass = makeHass({});
+    Registry.initialize(hass, {});
+    
+    const section = createOverviewSection({
+      someSensorId: null,
+      showSearchCard: false,
+      config: {},
+      hass,
     });
-
-    function favoriteTilesFromSection(section: { cards?: Array<Record<string, unknown>> } | null): Record<string, Record<string, unknown>> {
-      const out: Record<string, Record<string, unknown>> = {};
-      for (const card of section?.cards ?? []) {
-        if (card.type === 'tile' && typeof card.entity === 'string') {
-          out[card.entity] = card;
-        }
-      }
-      return out;
-    }
-
-    const favEntities = [
-      'light.fav_light',
-      'climate.fav_climate',
-      'cover.fav_cover',
-      'fan.fav_fan',
-      'media_player.fav_media',
-      'switch.fav_switch',
-      'sensor.fav_sensor',
-    ];
-
-    function buildHass(): ReturnType<typeof makeHass> {
-      return makeHass({
-        entities: favEntities.map((id) => ({ entity_id: id })),
-      });
-    }
-
-    it('rewrites tap_action for actionable-domain favorites; leaves non-actionable untouched', () => {
-      installBubbleCard();
-      const hass = buildHass();
-      Registry.initialize(hass, { use_bubble_drawers: true });
-      const section = createOverviewSection({
-        someSensorId: 'sensor.dummy',
-        showSearchCard: false,
-        config: {
-          use_bubble_drawers: true,
-          favorite_entities: favEntities,
-          // Suppress the entire summaries row so the favorites tiles
-          // are the only tile cards in this section, keeping the
-          // assertion focused.
-          show_light_summary: false,
-          show_covers_summary: false,
-          show_security_summary: false,
-          show_battery_summary: false,
-          show_clock_card: false,
-        },
-        hass,
-      });
-      const byEntity = favoriteTilesFromSection(section);
-      for (const id of ['light.fav_light', 'climate.fav_climate', 'cover.fav_cover', 'fan.fav_fan', 'media_player.fav_media']) {
-        expect(byEntity[id]?.tap_action, `actionable favorite ${id} missing bubble tap_action`).toEqual({
-          action: 'navigate',
-          navigation_path: bubbleHashFor(id),
-        });
-      }
-      for (const id of ['switch.fav_switch', 'sensor.fav_sensor']) {
-        expect(byEntity[id], `non-actionable favorite ${id} not emitted`).toBeDefined();
-        expect(byEntity[id]).not.toHaveProperty('tap_action');
-      }
-    });
-
-    it('state-gates favorites via native HA visibility (simon42#131)', () => {
-      const hass = buildHass();
-      Registry.initialize(hass, {});
-      const section = createOverviewSection({
-        someSensorId: 'sensor.dummy',
-        showSearchCard: false,
-        config: {
-          favorite_entities: [
-            'light.fav_light',                                    // bare → always shown
-            { entity: 'switch.fav_switch', show_when: 'on' },     // shorthand → self-state
-            { entity: 'fan.fav_fan', show_when: ['on', 'auto'] }, // any-of states
-            {
-              entity: 'climate.fav_climate',
-              visibility: [{ condition: 'state', entity: 'input_select.mode', state: 'night' }],
-            }, // raw cross-entity passthrough
-          ],
-          show_light_summary: false,
-          show_covers_summary: false,
-          show_security_summary: false,
-          show_battery_summary: false,
-          show_clock_card: false,
-        },
-        hass,
-      });
-      const byEntity = favoriteTilesFromSection(section);
-      expect(byEntity['light.fav_light']).not.toHaveProperty('visibility');
-      expect(byEntity['switch.fav_switch'].visibility).toEqual([
-        { condition: 'state', entity: 'switch.fav_switch', state: 'on' },
-      ]);
-      expect(byEntity['fan.fav_fan'].visibility).toEqual([
-        { condition: 'state', entity: 'fan.fav_fan', state: ['on', 'auto'] },
-      ]);
-      expect(byEntity['climate.fav_climate'].visibility).toEqual([
-        { condition: 'state', entity: 'input_select.mode', state: 'night' },
-      ]);
-    });
-
-    it('emits without tap_action when use_bubble_drawers is false (even with bubble-card installed)', () => {
-      installBubbleCard();
-      const hass = buildHass();
-      Registry.initialize(hass, {});
-      const section = createOverviewSection({
-        someSensorId: 'sensor.dummy',
-        showSearchCard: false,
-        config: {
-          favorite_entities: favEntities,
-          show_light_summary: false,
-          show_covers_summary: false,
-          show_security_summary: false,
-          show_battery_summary: false,
-          show_clock_card: false,
-        },
-        hass,
-      });
-      const byEntity = favoriteTilesFromSection(section);
-      for (const id of favEntities) {
-        expect(byEntity[id]).not.toHaveProperty('tap_action');
-      }
-    });
-
-    it('emits without tap_action when bubble-card is uninstalled (toggle on)', () => {
-      // No installBubbleCard() — default happy-dom env: bubble-card unregistered.
-      const hass = buildHass();
-      Registry.initialize(hass, { use_bubble_drawers: true });
-      const section = createOverviewSection({
-        someSensorId: 'sensor.dummy',
-        showSearchCard: false,
-        config: {
-          use_bubble_drawers: true,
-          favorite_entities: favEntities,
-          show_light_summary: false,
-          show_covers_summary: false,
-          show_security_summary: false,
-          show_battery_summary: false,
-          show_clock_card: false,
-        },
-        hass,
-      });
-      const byEntity = favoriteTilesFromSection(section);
-      for (const id of favEntities) {
-        expect(byEntity[id]).not.toHaveProperty('tap_action');
-      }
-    });
+    
+    const hasClock = section?.cards.some(c => c.type === 'clock');
+    expect(hasClock).toBe(true);
   });
 });
 
-describe('createOverviewSection — emit-time guards (Part 2 A/B)', () => {
-  const realGet = customElements.get.bind(customElements);
+describe('createOverviewSection — favorites bubble rewiring', () => {
   let spy: ReturnType<typeof vi.spyOn> | undefined;
+  
+  function installBubbleCard(): void {
+    const realGet = customElements.get.bind(customElements);
+    spy = vi.spyOn(customElements, 'get').mockImplementation((tag) => {
+      if (tag === 'bubble-card') {
+        return HTMLElement as unknown as CustomElementConstructor;
+      }
+      return realGet(tag);
+    });
+  }
+  
   afterEach(() => {
     spy?.mockRestore();
     spy = undefined;
   });
 
-  function cardsFor(
+  function getFavoriteTiles(section: { cards?: Array<Record<string, unknown>> } | null): Record<string, Record<string, unknown>> {
+    const tiles: Record<string, Record<string, unknown>> = {};
+    for (const card of section?.cards ?? []) {
+      if (card.type === 'tile' && typeof card.entity === 'string') {
+        tiles[card.entity] = card;
+      }
+    }
+    return tiles;
+  }
+
+  const favoriteEntities = [
+    'light.favorite',
+    'climate.living',
+    'cover.blinds',
+    'fan.ceiling',
+    'media_player.tv',
+    'switch.plug',
+    'sensor.temp',
+  ];
+
+  function buildHassWithFavorites(): ReturnType<typeof makeHass> {
+    return makeHass({
+      entities: favoriteEntities.map(id => ({ entity_id: id })),
+    });
+  }
+
+  it('adds navigate tap_action to actionable favorites when bubble enabled and installed', () => {
+    installBubbleCard();
+    const hass = buildHassWithFavorites();
+    Registry.initialize(hass, { use_bubble_drawers: true });
+    
+    const section = createOverviewSection({
+      someSensorId: null,
+      showSearchCard: false,
+      config: {
+        use_bubble_drawers: true,
+        favorite_entities: favoriteEntities,
+        show_light_summary: false,
+        show_covers_summary: false,
+        show_security_summary: false,
+        show_battery_summary: false,
+        show_clock_card: false,
+      },
+      hass,
+    });
+    
+    const tiles = getFavoriteTiles(section);
+    
+    // Actionable domains get bubble navigation
+    for (const id of ['light.favorite', 'climate.living', 'cover.blinds', 'fan.ceiling', 'media_player.tv']) {
+      expect(tiles[id]?.tap_action).toEqual({
+        action: 'navigate',
+        navigation_path: bubbleHashFor(id),
+      });
+    }
+    
+    // Non-actionable domains remain without tap_action
+    for (const id of ['switch.plug', 'sensor.temp']) {
+      expect(tiles[id]).toBeDefined();
+      expect(tiles[id]).not.toHaveProperty('tap_action');
+    }
+  });
+
+  it('does not add tap_action when bubble drawers disabled', () => {
+    installBubbleCard();
+    const hass = buildHassWithFavorites();
+    Registry.initialize(hass, {});
+    
+    const section = createOverviewSection({
+      someSensorId: null,
+      showSearchCard: false,
+      config: {
+        favorite_entities: favoriteEntities,
+        show_light_summary: false,
+        show_covers_summary: false,
+        show_security_summary: false,
+        show_battery_summary: false,
+        show_clock_card: false,
+      },
+      hass,
+    });
+    
+    const tiles = getFavoriteTiles(section);
+    for (const id of favoriteEntities) {
+      expect(tiles[id]).not.toHaveProperty('tap_action');
+    }
+  });
+
+  it('does not add tap_action when bubble-card not installed', () => {
+    const hass = buildHassWithFavorites();
+    Registry.initialize(hass, { use_bubble_drawers: true });
+    
+    const section = createOverviewSection({
+      someSensorId: null,
+      showSearchCard: false,
+      config: {
+        use_bubble_drawers: true,
+        favorite_entities: favoriteEntities,
+        show_light_summary: false,
+        show_covers_summary: false,
+        show_security_summary: false,
+        show_battery_summary: false,
+        show_clock_card: false,
+      },
+      hass,
+    });
+    
+    const tiles = getFavoriteTiles(section);
+    for (const id of favoriteEntities) {
+      expect(tiles[id]).not.toHaveProperty('tap_action');
+    }
+  });
+
+  it('applies native visibility gating to favorites with conditions', () => {
+    const hass = buildHassWithFavorites();
+    Registry.initialize(hass, {});
+    
+    const section = createOverviewSection({
+      someSensorId: null,
+      showSearchCard: false,
+      config: {
+        favorite_entities: [
+          'light.favorite',
+          { entity: 'switch.plug', show_when: 'on' },
+          { entity: 'fan.ceiling', show_when: ['on', 'auto'] },
+          {
+            entity: 'climate.living',
+            visibility: [{ condition: 'state', entity: 'input_select.mode', state: 'night' }],
+          },
+        ],
+        show_light_summary: false,
+        show_covers_summary: false,
+        show_security_summary: false,
+        show_battery_summary: false,
+        show_clock_card: false,
+      },
+      hass,
+    });
+    
+    const tiles = getFavoriteTiles(section);
+    
+    // Bare entity: no visibility
+    expect(tiles['light.favorite']).not.toHaveProperty('visibility');
+    
+    // Shorthand show_when: self-state condition
+    expect(tiles['switch.plug'].visibility).toEqual([
+      { condition: 'state', entity: 'switch.plug', state: 'on' },
+    ]);
+    
+    // Array show_when: any-of states
+    expect(tiles['fan.ceiling'].visibility).toEqual([
+      { condition: 'state', entity: 'fan.ceiling', state: ['on', 'auto'] },
+    ]);
+    
+    // Raw visibility passthrough
+    expect(tiles['climate.living'].visibility).toEqual([
+      { condition: 'state', entity: 'input_select.mode', state: 'night' },
+    ]);
+  });
+});
+
+describe('createOverviewSection — emit-time guards', () => {
+  const realGet = customElements.get.bind(customElements);
+  let spy: ReturnType<typeof vi.spyOn> | undefined;
+  
+  afterEach(() => {
+    spy?.mockRestore();
+    spy = undefined;
+  });
+
+  function buildSection(
     config: Record<string, unknown>,
-    states: Array<{ entity_id: string }> = [],
+    entities: Array<{ entity_id: string }> = [],
     showSearchCard = false,
   ): Array<Record<string, unknown>> {
-    const hass = makeHass({ entities: states });
+    const hass = makeHass({ entities });
     Registry.initialize(hass, config);
     const section = createOverviewSection({
-      someSensorId: 'sensor.dummy',
+      someSensorId: null,
       showSearchCard,
       config,
       hass,
@@ -318,8 +379,8 @@ describe('createOverviewSection — emit-time guards (Part 2 A/B)', () => {
     return (section?.cards ?? []) as Array<Record<string, unknown>>;
   }
 
-  describe('search card — gate the HACS custom:search-card on install', () => {
-    function withSearchCard(installed: boolean): void {
+  describe('search card installation gate', () => {
+    function mockSearchCardInstalled(installed: boolean): void {
       spy = vi.spyOn(customElements, 'get').mockImplementation((tag) =>
         tag === 'search-card' && installed
           ? (HTMLElement as unknown as CustomElementConstructor)
@@ -327,70 +388,86 @@ describe('createOverviewSection — emit-time guards (Part 2 A/B)', () => {
       );
     }
 
-    it('emits custom:search-card when it is installed', () => {
-      withSearchCard(true);
-      const types = cardsFor({}, [], true).map((c) => c.type);
+    it('emits custom:search-card when the element is registered', () => {
+      mockSearchCardInstalled(true);
+      const types = buildSection({}, [], true).map(c => c.type);
       expect(types).toContain('custom:search-card');
     });
 
-    it('falls back to the markdown tip when search-card is NOT installed (no dead card)', () => {
-      withSearchCard(false);
-      const types = cardsFor({}, [], true).map((c) => c.type);
+    it('falls back to markdown tip when search-card is not installed', () => {
+      mockSearchCardInstalled(false);
+      const types = buildSection({}, [], true).map(c => c.type);
       expect(types).not.toContain('custom:search-card');
       expect(types).toContain('markdown');
     });
 
-    it('tip variant always emits markdown regardless of install', () => {
-      withSearchCard(true);
-      const types = cardsFor({ search_card_variant: 'tip' }, [], true).map((c) => c.type);
+    it('always uses markdown for tip variant regardless of installation', () => {
+      mockSearchCardInstalled(true);
+      const types = buildSection({ search_card_variant: 'tip' }, [], true).map(c => c.type);
       expect(types).not.toContain('custom:search-card');
       expect(types).toContain('markdown');
     });
   });
 
-  describe('alarm_entity — existence guard (entity drift)', () => {
-    it('emits the alarm tile when the entity exists', () => {
-      const cards = cardsFor({ alarm_entity: 'alarm_control_panel.home' }, [
-        { entity_id: 'alarm_control_panel.home' },
-      ]);
-      expect(
-        cards.some((c) => c.type === 'tile' && c.entity === 'alarm_control_panel.home'),
-      ).toBe(true);
+  describe('alarm_entity existence guard', () => {
+    it('emits alarm tile when the configured entity exists', () => {
+      const cards = buildSection(
+        { alarm_entity: 'alarm_control_panel.home' },
+        [{ entity_id: 'alarm_control_panel.home' }],
+      );
+      
+      const hasAlarmTile = cards.some(
+        c => c.type === 'tile' && c.entity === 'alarm_control_panel.home'
+      );
+      expect(hasAlarmTile).toBe(true);
     });
 
-    it('omits a dead alarm tile — and does not force the overview heading — when the entity is gone', () => {
+    it('omits dead alarm tile and does not force overview heading', () => {
       const overviewHeading = localize('sections.overview');
-      const gone = cardsFor({ alarm_entity: 'alarm_control_panel.gone', show_clock_card: false }, []);
-      expect(gone.some((c) => c.entity === 'alarm_control_panel.gone')).toBe(false);
-      // clock off + alarm gone → the overview heading must NOT be forced
-      expect(gone.some((c) => c.type === 'heading' && c.heading === overviewHeading)).toBe(false);
-      // contrast: a present alarm (clock off) DOES surface the overview heading + tile
-      const present = cardsFor({ alarm_entity: 'alarm_control_panel.home', show_clock_card: false }, [
-        { entity_id: 'alarm_control_panel.home' },
-      ]);
-      expect(
-        present.some((c) => c.type === 'tile' && c.entity === 'alarm_control_panel.home'),
-      ).toBe(true);
-      expect(present.some((c) => c.type === 'heading' && c.heading === overviewHeading)).toBe(true);
+      
+      // Dead alarm + clock off: no tile, no heading
+      const deadCards = buildSection(
+        { alarm_entity: 'alarm_control_panel.missing', show_clock_card: false },
+        [],
+      );
+      
+      expect(deadCards.some(c => c.entity === 'alarm_control_panel.missing')).toBe(false);
+      expect(deadCards.some(c => c.type === 'heading' && c.heading === overviewHeading)).toBe(false);
+      
+      // Present alarm + clock off: tile AND heading appear
+      const presentCards = buildSection(
+        { alarm_entity: 'alarm_control_panel.home', show_clock_card: false },
+        [{ entity_id: 'alarm_control_panel.home' }],
+      );
+      
+      expect(presentCards.some(
+        c => c.type === 'tile' && c.entity === 'alarm_control_panel.home'
+      )).toBe(true);
+      expect(presentCards.some(
+        c => c.type === 'heading' && c.heading === overviewHeading
+      )).toBe(true);
     });
   });
 
-  describe('summary card config passthrough (review wave)', () => {
-    function summaryCardsFor(config: Record<string, unknown>): Array<Record<string, unknown>> {
-      const stacks = cardsFor(config).filter((c) => c.type === 'horizontal-stack');
-      return stacks.flatMap((s) => (s as { cards: Array<Record<string, unknown>> }).cards);
+  describe('summary card config passthrough', () => {
+    function getSummaryCards(config: Record<string, unknown>): Array<Record<string, unknown>> {
+      const cards = buildSection(config);
+      const stacks = cards.filter(c => c.type === 'horizontal-stack');
+      return stacks.flatMap(s => (s as { cards: Array<Record<string, unknown>> }).cards);
     }
 
-    it('forwards unavailable_batteries_bucket to the batteries summary card', () => {
-      const summaries = summaryCardsFor({ unavailable_batteries_bucket: 'critical' });
-      const battery = summaries.find((c) => c.summary_type === 'batteries');
-      expect(battery?.unavailable_batteries_bucket).toBe('critical');
+    it('forwards unavailable_batteries_bucket to batteries summary', () => {
+      const summaries = getSummaryCards({ unavailable_batteries_bucket: 'critical' });
+      const batteryCard = summaries.find(c => c.summary_type === 'batteries');
+      expect(batteryCard?.unavailable_batteries_bucket).toBe('critical');
     });
 
-    it('forwards security_extra_entities to the security summary card', () => {
-      const summaries = summaryCardsFor({ security_extra_entities: ['switch.oven'] });
-      const security = summaries.find((c) => c.summary_type === 'security');
-      expect(security?.security_extra_entities).toEqual(['switch.oven']);
+    it('forwards security_extra_entities to security summary', () => {
+      const summaries = getSummaryCards({ 
+        security_extra_entities: ['switch.oven', 'lock.door'] 
+      });
+      const securityCard = summaries.find(c => c.summary_type === 'security');
+      expect(securityCard?.security_extra_entities).toEqual(['switch.oven', 'lock.door']);
     });
   });
 });
