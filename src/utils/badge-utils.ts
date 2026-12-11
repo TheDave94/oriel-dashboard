@@ -1,13 +1,19 @@
-// ====================================================================
-// BADGE UTILITIES — Shared badge detection, color, and display logic
-// ====================================================================
-// Single source of truth for badge-related decisions used by both
-// RoomViewStrategy (runtime) and the Editor (configuration UI).
+// Which sensors and binary sensors earn a badge in a room view, and how
+// those badges are coloured and labelled.
+//
+// Two callers share these decisions: the room view strategy, which builds
+// the badges at dashboard-generation time, and the strategy editor, which
+// lists badge candidates and per-badge name visibility. Keeping the rules
+// here means both agree on what a badge candidate is.
+//
+// Colour keys are Home Assistant `device_class` values, plus the colour
+// names entity badges accept. Temperature and humidity are deliberately
+// absent from candidacy: a room's assigned climate sensors are rendered
+// from the area's own HA settings instead of being auto-detected here.
 
 import type { HomeAssistant } from '../types/homeassistant';
 
-// -- Badge color map (device_class → HA color name) -------------------
-
+/** Badge colour per `device_class`, for classes that get a room badge. */
 export const BADGE_COLOR_MAP: Record<string, string> = {
   temperature: 'red',
   humidity: 'indigo',
@@ -32,26 +38,67 @@ export const BADGE_COLOR_MAP: Record<string, string> = {
   energy: 'orange',
 };
 
-// -- Badge color for a specific entity --------------------------------
-
-/** Get badge color for an entity based on its device_class, with unit fallbacks */
+/**
+ * The colour to paint one entity's badge with. The entity's
+ * `device_class` decides when it has a mapped colour; otherwise the unit
+ * of measurement decides for the two units that carry their own meaning
+ * (lux for illuminance, g/m³ for absolute humidity). Anything else, and
+ * any entity with no state at all, is grey.
+ */
 export function getColorForEntity(entityId: string, hass: HomeAssistant): string {
-  const state = hass.states[entityId];
-  if (!state) return 'grey';
-  const dc = state.attributes?.device_class as string | undefined;
-  if (dc && BADGE_COLOR_MAP[dc]) return BADGE_COLOR_MAP[dc];
-  const unit = state.attributes?.unit_of_measurement as string | undefined;
+  const stateObj = hass.states[entityId];
+  if (!stateObj) return 'grey';
+
+  const deviceClass = stateObj.attributes?.device_class as string | undefined;
+  const mapped = deviceClass ? BADGE_COLOR_MAP[deviceClass] : undefined;
+  if (mapped) return mapped;
+
+  const unit = stateObj.attributes?.unit_of_measurement as string | undefined;
   if (unit === 'lx') return 'amber';
   if (unit === 'g/m³') return 'blue';
   return 'grey';
 }
 
-// -- Badge candidate detection ----------------------------------------
+/** Device classes of binary sensors that are worth a room badge. */
+const BINARY_SENSOR_BADGE_CLASSES: ReadonlySet<string> = new Set([
+  'motion',
+  'occupancy',
+  'presence',
+  'window',
+  'door',
+  'smoke',
+  'gas',
+]);
 
 /**
- * Check if a sensor/binary_sensor entity qualifies as a badge candidate.
- * Temperature and humidity are excluded (handled by HA area config).
- * Battery detection returns true but threshold check remains with the caller.
+ * Sensor classes recognised by name in the entity id when the state does
+ * not carry a `device_class` (or carries an unhelpful one). Each entry
+ * pairs the class with the id fragments that give it away.
+ */
+const NAMED_SENSOR_BADGES: ReadonlyArray<{ deviceClass: string; idFragments: readonly string[] }> = [
+  { deviceClass: 'pm1', idFragments: ['pm_1'] },
+  { deviceClass: 'pm25', idFragments: ['pm_2_5', 'pm25'] },
+  { deviceClass: 'pm10', idFragments: ['pm_10', 'pm10'] },
+  { deviceClass: 'carbon_dioxide', idFragments: ['co2'] },
+  { deviceClass: 'volatile_organic_compounds', idFragments: ['voc'] },
+];
+
+/** `pm1` written as a whole underscore-delimited token of the entity id. */
+const PM1_TOKEN = /(^|_)pm1($|_)/;
+
+/**
+ * Whether an entity should be offered as a room badge.
+ *
+ * Sensors qualify by class or unit: batteries and soil moisture first,
+ * then the air-quality classes, illuminance, absolute humidity, and
+ * instantaneous power. Cumulative energy totals (Wh, kWh) are not badges
+ * — a running total is not a live reading. Temperature and humidity
+ * readings never qualify, however they are labelled.
+ *
+ * Binary sensors qualify purely by class.
+ *
+ * Battery sensors qualify here unconditionally; whether a particular
+ * battery is low enough to badge is the caller's decision.
  */
 export function isBadgeCandidate(
   domain: string,
@@ -59,55 +106,52 @@ export function isBadgeCandidate(
   unit: string | undefined,
   entityId: string
 ): boolean {
-  if (domain === 'sensor') {
-    // Battery (caller must check threshold)
-    if (deviceClass === 'battery' || entityId.includes('battery')) return true;
-    // Soil/plant moisture sensors (e.g. plant.*, soil moisture %). Check before
-    // the generic '%'-unit reject below — soil moisture also uses '%' but is
-    // semantically distinct from air humidity.
-    if (deviceClass === 'moisture') return true;
-    // Skip temperature/humidity (handled by HA area config, not auto-detected)
-    if (deviceClass === 'temperature' || unit === '°C' || unit === '°F') return false;
-    if (deviceClass === 'humidity' || unit === '%') return false;
-    // Air quality
-    if (deviceClass === 'pm1' || entityId.includes('pm_1') || /(^|_)pm1($|_)/.test(entityId)) return true;
-    if (deviceClass === 'pm25' || entityId.includes('pm_2_5') || entityId.includes('pm25')) return true;
-    if (deviceClass === 'pm10' || entityId.includes('pm_10') || entityId.includes('pm10')) return true;
-    if (deviceClass === 'carbon_dioxide' || entityId.includes('co2')) return true;
-    if (deviceClass === 'volatile_organic_compounds' || entityId.includes('voc')) return true;
-    // Light / humidity
-    if (deviceClass === 'illuminance' || unit === 'lx') return true;
-    if (unit === 'g/m³') return true; // absolute humidity
-    // Power: instantaneous load (W, kW). Energy meter totals (Wh, kWh)
-    // are intentionally omitted — they're cumulative counters that don't
-    // make sense as a single live badge value.
-    if (deviceClass === 'power' || unit === 'W' || unit === 'kW') return true;
-    return false;
-  }
   if (domain === 'binary_sensor') {
-    return (
-      deviceClass === 'motion' ||
-      deviceClass === 'occupancy' ||
-      deviceClass === 'presence' ||
-      deviceClass === 'window' ||
-      deviceClass === 'door' ||
-      deviceClass === 'smoke' ||
-      deviceClass === 'gas'
-    );
+    return deviceClass !== undefined && BINARY_SENSOR_BADGE_CLASSES.has(deviceClass);
   }
+  if (domain !== 'sensor') return false;
+
+  // Batteries and soil moisture outrank the climate exclusions below:
+  // a soil probe reports in % just like humidity, but it is a plant
+  // reading, not room air.
+  if (deviceClass === 'battery' || entityId.includes('battery')) return true;
+  if (deviceClass === 'moisture') return true;
+
+  // Room climate comes from the area's assigned sensors, not from
+  // auto-detection — recognised by class or by temperature/percent units.
+  if (deviceClass === 'temperature' || deviceClass === 'humidity') return false;
+  if (unit === '°C' || unit === '°F' || unit === '%') return false;
+
+  // Air-quality and gas classes, by class or by entity-id spelling. The
+  // pm1 class is in the table; its underscore-token spelling needs the
+  // pattern above because `pm_1` is already covered as a fragment.
+  const namedByClassOrId = NAMED_SENSOR_BADGES.some(
+    (badge) => deviceClass === badge.deviceClass || badge.idFragments.some((fragment) => entityId.includes(fragment))
+  );
+  if (namedByClassOrId) return true;
+  if (PM1_TOKEN.test(entityId)) return true;
+
+  // Light level, absolute humidity, and live power draw.
+  if (deviceClass === 'illuminance' || unit === 'lx') return true;
+  if (unit === 'g/m³') return true;
+  if (deviceClass === 'power' || unit === 'W' || unit === 'kW') return true;
+
   return false;
 }
 
-// -- Default show_name ------------------------------------------------
-
-/** Whether a badge with this device_class shows its entity name by default */
+/**
+ * Whether a badge shows its entity name unless the user says otherwise.
+ * Only window and door contacts get names by default — a room can have
+ * several of them, and an unlabelled teal badge says nothing.
+ */
 export function isDefaultShowName(deviceClass: string | undefined): boolean {
   return deviceClass === 'window' || deviceClass === 'door';
 }
 
-// -- Show name resolution ---------------------------------------------
-
-/** Resolve whether a badge should show its entity name (config overrides > defaults) */
+/**
+ * Settle the name-visibility of one badge: an explicit hide beats an
+ * explicit show, and either beats the default.
+ */
 export function resolveShowName(
   entityId: string,
   defaultShowName: boolean,
