@@ -79,8 +79,7 @@ Raw Maps stay available for the Editor (needs all entities for show/hide toggles
 **Pre-Filtering** (applied once during init via `_isEntityVisible()`):
 - Not in `_excludeSet` (no "no_dboard" label)
 - Not in `_hiddenFromConfig` (not in `areas_options.*.groups_options.*.hidden`)
-- Not `hidden_by` (user or integration)
-- Not `disabled_by` (user or integration)
+- Not `hidden` (the boolean HA pre-computes from `hidden_by` / `disabled_by`)
 - Not `entity_category` "config" or "diagnostic"
 
 Downstream code uses pre-filtered methods directly — no redundant inline checks.
@@ -88,7 +87,7 @@ Downstream code uses pre-filtered methods directly — no redundant inline check
 ### Entity Filtering Pipeline
 
 ```
-Entity → no_dboard label? → areas_options hidden? → Registry status (hidden_by, disabled_by)?
+Entity → no_dboard label? → areas_options hidden? → Registry status (`hidden`)?
       → Category check (config/diagnostic excluded) → Platform filter → Dedup → Display
 ```
 
@@ -96,15 +95,27 @@ Entity → no_dboard label? → areas_options hidden? → Registry status (hidde
 
 Many entity properties exist ONLY in the Entity Registry, NOT in state attributes. Always use the registry as primary source:
 
-| Property | Registry (`hass.entities[id]`) | State attributes |
-|----------|-------------------------------|-----------------|
-| `hidden_by` | "user", "integration", null | NOT available |
-| `disabled_by` | "user", "integration", null | NOT available |
+| Property | `hass.entities[id]` (display entry) | State attributes |
+|----------|--------------------------------------|-----------------|
+| `hidden` | boolean, already resolved | NOT available |
 | `entity_category` | "config", "diagnostic", null | Sometimes copied, often missing |
 | `platform` | "mobile_app", "mqtt", etc. | NOT available |
 | `device_id` | device UUID | NOT available |
 
-**Rule:** Always read `hidden_by`, `disabled_by`, `entity_category`, and `platform` from the registry. Group cards (lights, covers) get entities pre-filtered from the registry array — they have these fields directly on the entity object. The summary card works with `hass.states` keys and must look up registry entries via `hass.entities?.[id]`.
+`hass.entities` carries HA's **display** projection, not the raw registry entry: it has
+`hidden` (a boolean) and not `hidden_by` / `disabled_by` (the raw reasons), and no
+`disabled` flag at all. That is what `Registry._isEntityVisible()` reads
+(`src/Registry.ts:265`), and it is enough — nothing in `src/` reads `hidden_by`.
+
+If the raw reason ever matters (e.g. distinguishing "hidden by user" from "hidden by
+integration"), it is not available here: fetch the full entity registry once with
+`hass.callWS({ type: 'config/entity_registry/list' })` in the dashboard strategy and pass
+the result down. Do not assume `hass.entities` has it.
+
+**Rule:** Read `hidden`, `entity_category` and `platform` from the display entries. Group
+cards (lights, covers) get entities pre-filtered from the registry array — they carry these
+fields directly. The summary card works from `hass.states` keys and must look up entries via
+`hass.entities?.[id]`.
 
 ### Config Hierarchy
 
