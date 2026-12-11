@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.31.3](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.2...v4.31.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **rooms:** radon sensors stop disappearing ([#464](https://github.com/TheDave94/oriel-dashboard/issues/464) upstream) ([#241](https://github.com/TheDave94/oriel-dashboard/issues/241)) ([f23f985](https://github.com/TheDave94/oriel-dashboard/commit/f23f9854e4b38dbb53e3e81a118f06f17c4f5f7e))
+
 ## [4.31.2](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.1...v4.31.2) (2026-12-11)
 
 
