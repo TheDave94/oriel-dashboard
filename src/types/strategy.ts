@@ -401,8 +401,9 @@ export interface OrielConfig {
    * generate() when a state changes, so without this a thermostat that
    * starts heating stays filed under "idle" until a reload.
    *
-   * Off by default: it replaces the static sections with a reactive card,
-   * which is a visible change to the view's structure.
+   * On by default since D17: the static buckets were factually wrong over
+   * time, and being correct out of the box matters more than keeping the
+   * section structure byte-identical. Set `false` for the old static layout.
    */
   climate_reactive_grouping?: boolean;
   /** Humidity summary tile. Default: false. Thresholds below. */

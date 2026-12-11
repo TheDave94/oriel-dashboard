@@ -1615,25 +1615,11 @@
         "type": "grid",
         "cards": [
           {
-            "type": "heading",
-            "heading": "Heating (1)",
-            "heading_style": "title",
-            "icon": "mdi:fire"
-          },
-          {
-            "type": "tile",
-            "entity": "climate.living",
-            "vertical": false,
-            "features": [
-              {
-                "type": "climate-hvac-modes"
-              }
+            "type": "custom:oriel-climate-group-card",
+            "entities": [
+              "climate.living"
             ],
-            "features_position": "inline",
-            "state_content": [
-              "hvac_action",
-              "current_temperature"
-            ]
+            "config": {}
           }
         ]
       }

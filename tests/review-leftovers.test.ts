@@ -61,7 +61,8 @@ describe('Climate view — heat-pump action buckets', () => {
       ],
     });
     const strategy = customElements.get('ll-strategy-view-oriel-climate') as any;
-    const view = await strategy.generate({ config: {} }, hass);
+    // Static buckets: this asserts the heading counts the view emits.
+    const view = await strategy.generate({ config: { climate_reactive_grouping: false } }, hass);
     const headings = (view.sections as any[])
       .map((s) => s.cards?.[0]?.heading as string)
       .filter(Boolean);

@@ -101,6 +101,7 @@ files and re-records the corpus in the same commit.
 | D14 | New opt-in `climate_group_by_area`: the climate view groups thermostats by area instead of by activity | landed | [D14-new-opt-in-climate-group-by-area.md](deltas/D14-new-opt-in-climate-group-by-area.md) |
 | D15 | New opt-in `nested_cover_groups`: a cover group’s members follow their parent in the covers view | landed | [D15-nested-cover-groups.md](deltas/D15-nested-cover-groups.md) |
 | D16 | New opt-in `climate_reactive_grouping`: the climate view re-buckets thermostats on state change instead of only at load | landed | [D16-climate-reactive-grouping.md](deltas/D16-climate-reactive-grouping.md) |
+| D17 | `climate_reactive_grouping` now defaults to on: the climate view re-buckets on state change, opt out with `false` | landed | [D17-climate-reactive-default.md](deltas/D17-climate-reactive-default.md) |
 
 
 ## 5. What I will not churn, and why

@@ -1248,25 +1248,57 @@
             "type": "grid",
             "cards": [
               {
-                "type": "heading",
-                "heading": "Heating (1)",
-                "heading_style": "title",
-                "icon": "mdi:fire"
-              },
-              {
-                "type": "tile",
-                "entity": "climate.living",
-                "vertical": false,
-                "features": [
-                  {
-                    "type": "climate-hvac-modes"
-                  }
+                "type": "custom:oriel-climate-group-card",
+                "entities": [
+                  "climate.living"
                 ],
-                "features_position": "inline",
-                "state_content": [
-                  "hvac_action",
-                  "current_temperature"
-                ]
+                "config": {
+                  "show_summary_views": true,
+                  "show_room_views": true,
+                  "group_by_floors": true,
+                  "show_clock_card": true,
+                  "show_search_card": true,
+                  "show_climate_summary": true,
+                  "show_camera_view": true,
+                  "show_humidity_summary": true,
+                  "show_maintenance_view": true,
+                  "show_routines_section": true,
+                  "summaries_columns": 3,
+                  "summaries_order": [
+                    "batteries",
+                    "covers",
+                    "security",
+                    "lights",
+                    "climate"
+                  ],
+                  "cover_state_content": [
+                    "state",
+                    "current_position"
+                  ],
+                  "tile_actions": {
+                    "global": {
+                      "action": "more-info"
+                    },
+                    "by_domain": {
+                      "cover": {
+                        "action": "toggle"
+                      }
+                    },
+                    "by_area": {
+                      "kitchen": {
+                        "action": "navigate",
+                        "navigation_path": "/kitchen"
+                      }
+                    },
+                    "by_entity": {
+                      "sensor.house_power": {
+                        "action": "none"
+                      }
+                    }
+                  },
+                  "dense_section_placement": true,
+                  "show_partially_open_covers": true
+                }
               },
               {
                 "type": "custom:oriel-section-metrics",
@@ -1277,8 +1309,8 @@
                 }
               }
             ],
-            "oriel_section_key": "Heating (1)#0",
-            "row_span": 2
+            "oriel_section_key": "custom:oriel-climate-group-card#0",
+            "row_span": 3
           }
         ]
       },
@@ -3452,25 +3484,57 @@
         "type": "grid",
         "cards": [
           {
-            "type": "heading",
-            "heading": "Heating (1)",
-            "heading_style": "title",
-            "icon": "mdi:fire"
-          },
-          {
-            "type": "tile",
-            "entity": "climate.living",
-            "vertical": false,
-            "features": [
-              {
-                "type": "climate-hvac-modes"
-              }
+            "type": "custom:oriel-climate-group-card",
+            "entities": [
+              "climate.living"
             ],
-            "features_position": "inline",
-            "state_content": [
-              "hvac_action",
-              "current_temperature"
-            ]
+            "config": {
+              "show_summary_views": true,
+              "show_room_views": true,
+              "group_by_floors": true,
+              "show_clock_card": true,
+              "show_search_card": true,
+              "show_climate_summary": true,
+              "show_camera_view": true,
+              "show_humidity_summary": true,
+              "show_maintenance_view": true,
+              "show_routines_section": true,
+              "summaries_columns": 3,
+              "summaries_order": [
+                "batteries",
+                "covers",
+                "security",
+                "lights",
+                "climate"
+              ],
+              "cover_state_content": [
+                "state",
+                "current_position"
+              ],
+              "tile_actions": {
+                "global": {
+                  "action": "more-info"
+                },
+                "by_domain": {
+                  "cover": {
+                    "action": "toggle"
+                  }
+                },
+                "by_area": {
+                  "kitchen": {
+                    "action": "navigate",
+                    "navigation_path": "/kitchen"
+                  }
+                },
+                "by_entity": {
+                  "sensor.house_power": {
+                    "action": "none"
+                  }
+                }
+              },
+              "dense_section_placement": true,
+              "show_partially_open_covers": true
+            }
           },
           {
             "type": "custom:oriel-section-metrics",
@@ -3481,8 +3545,8 @@
             }
           }
         ],
-        "oriel_section_key": "Heating (1)#0",
-        "row_span": 2
+        "oriel_section_key": "custom:oriel-climate-group-card#0",
+        "row_span": 3
       }
     ]
   },

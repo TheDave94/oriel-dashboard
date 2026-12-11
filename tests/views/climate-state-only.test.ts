@@ -30,7 +30,8 @@ function tileEntities(view: any): string[] {
 async function generate(spec: Parameters<typeof makeHass>[0]): Promise<any> {
   const hass = makeHass(spec);
   const strategy = customElements.get('ll-strategy-view-oriel-climate') as any;
-  return strategy.generate({ config: {} }, hass);
+  // Static buckets: this suite inspects emitted sections, not the card.
+  return strategy.generate({ config: { climate_reactive_grouping: false } }, hass);
 }
 
 describe('Climate view — state-only climate entities', () => {

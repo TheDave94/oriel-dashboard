@@ -149,13 +149,20 @@ class OrielViewClimate extends HTMLElement {
     // Reactive grouping: one card that re-buckets on every hass update.
     // This is the only way to keep the buckets truthful between reloads —
     // see the config key's comment.
-    if (dashboard.climate_reactive_grouping === true) {
+    // Area grouping is its own layout with its own sections; the reactive
+    // card cannot express it, so when both are set the area layout wins
+    // rather than both being emitted.
+    const reactive =
+      dashboard.climate_reactive_grouping !== false && dashboard.climate_group_by_area !== true;
+    if (reactive) {
       sections.push({
         type: 'grid',
         cards: [
           {
             type: 'custom:oriel-climate-group-card',
             entities: climateIds,
+            ...(bubbleDrawers ? { bubble_drawers: true } : {}),
+            config: dashboard,
           },
         ],
       } as LovelaceSectionConfig);
@@ -163,7 +170,7 @@ class OrielViewClimate extends HTMLElement {
     if (dashboard.climate_group_by_area === true) {
       sections.push(...areaGroupedSections(climateIds, hass, bubbleDrawers));
     }
-    for (const { bucket, textKey, icon } of dashboard.climate_group_by_area === true || dashboard.climate_reactive_grouping === true ? [] : BUCKETS) {
+    for (const { bucket, textKey, icon } of dashboard.climate_group_by_area === true || reactive ? [] : BUCKETS) {
       const entities = byBucket[bucket];
       if (entities.length === 0) continue;
       sections.push({

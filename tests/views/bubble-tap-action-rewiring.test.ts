@@ -143,7 +143,12 @@ async function generateClimateView(
   });
   Registry.resetForTesting();
   const strategy = customElements.get('ll-strategy-view-oriel-climate') as any;
-  return await strategy.generate({ config: dashboardConfig }, hass);
+  // Static sections for the tile-inspection assertions; the reactive card
+  // applies the same rewiring internally and is covered by its own test.
+  return await strategy.generate(
+    { config: { climate_reactive_grouping: false, ...dashboardConfig } },
+    hass
+  );
 }
 
 async function generateLightsView(dashboardConfig: Record<string, unknown>): Promise<ViewLike> {

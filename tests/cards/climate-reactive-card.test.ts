@@ -120,3 +120,29 @@ describe('oriel-climate-group-card', () => {
     expect(heads[0]).toMatch(/Off/);
   });
 });
+
+describe('parity with the static sections', () => {
+  const mountWith = (cfg: Record<string, unknown>): any => {
+    const card = document.createElement('oriel-climate-group-card') as any;
+    card.setConfig({
+      type: 'custom:oriel-climate-group-card',
+      entities: ['climate.living'],
+      ...cfg,
+    });
+    return card;
+  };
+
+  it('rewires the tile to the Bubble pop-up when drawers are on', () => {
+    const card = mountWith({ bubble_drawers: true });
+    card.hass = hassWith({ 'climate.living': { state: 'heat', hvac_action: 'heating' } });
+    const tile = card.querySelector('hui-tile-card') as any;
+    expect(tile.config?.tap_action?.action).toBe('navigate');
+  });
+
+  it('leaves the tap action alone when drawers are off', () => {
+    const card = mountWith({});
+    card.hass = hassWith({ 'climate.living': { state: 'heat', hvac_action: 'heating' } });
+    const tile = card.querySelector('hui-tile-card') as any;
+    expect(tile.config?.tap_action).toBeUndefined();
+  });
+});
