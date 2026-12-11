@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.35.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.34.0...v4.35.0) (2026-12-11)
+
+
+### Features
+
+* **security:** no_security label, scoped to the security surface ([#257](https://github.com/TheDave94/oriel-dashboard/issues/257)) ([919eca8](https://github.com/TheDave94/oriel-dashboard/commit/919eca8fdf32f8459687ecdc5c8f561a4994d01c))
+
 ## [4.34.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.33.0...v4.34.0) (2026-12-11)
 
 
