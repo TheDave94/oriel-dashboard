@@ -47,6 +47,7 @@ import re
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -59,7 +60,13 @@ UA = {"User-Agent": "hacs-install-sim"}
 
 def _get(url: str, *, as_json: bool = False, binary: bool = False):
     headers = dict(UA)
-    if (token := os.environ.get("GITHUB_TOKEN")) and "api.github.com" in url:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if (
+        (token := os.environ.get("GITHUB_TOKEN"))
+        and parsed.scheme == "https"
+        and host == "api.github.com"
+    ):
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=60) as resp:
