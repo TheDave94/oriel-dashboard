@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.41.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.40.0...v4.41.0) (2026-12-11)
+
+
+### Features
+
+* **climate:** optional reactive grouping, so buckets stop going stale ([#274](https://github.com/TheDave94/oriel-dashboard/issues/274)) ([371589f](https://github.com/TheDave94/oriel-dashboard/commit/371589fa734bd1278b2abdf5dc2f88d3dfb23940))
+
 ## [4.40.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.39.0...v4.40.0) (2026-12-11)
 
 
