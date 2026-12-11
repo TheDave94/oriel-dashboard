@@ -76,6 +76,45 @@ interface CoverFields {
   device_class?: string;
   current_position?: number;
 }
+/**
+ * Which of the three groups a cover belongs to, as a pure decision.
+ *
+ * Extracted so the boundary rules can be tested without mounting the card:
+ * a moving cover sits at a boundary while in transit (opening reports 0 %,
+ * closing reports 100 %), and with `show_partially_open` on it matched
+ * neither group and vanished from the dashboard mid-travel (upstream 481). A cover
+ * in state 'unknown' matched nothing at all and was invisible and
+ * uncounted (upstream 454/474).
+ */
+export function coverMatchesGroup(
+  kind: 'open' | 'closed' | 'partially_open',
+  state: string | undefined,
+  position: number | undefined,
+  partialSeparate: boolean
+): boolean {
+  const hasPos = typeof position === 'number';
+  const moving = state === 'opening' || state === 'closing';
+
+  if (kind === 'partially_open') {
+    return (state === 'open' || moving) && hasPos && position > 0 && position < 100;
+  }
+
+  if (kind === 'open') {
+    if (state !== 'open' && state !== 'opening') return false;
+    if (!partialSeparate) return true;
+    if (!hasPos || position >= 100) return true;
+    // Just started opening: still on its way to open, so it belongs here
+    // rather than nowhere.
+    return moving && position <= 0;
+  }
+
+  // closed
+  if (state === 'closed' || state === 'unknown') return true;
+  if (state !== 'closing') return false;
+  if (partialSeparate && hasPos && position > 0 && position < 100) return false;
+  return true;
+}
+
 const fieldsOf = (st: { attributes?: Record<string, unknown> } | undefined): CoverFields =>
   (st?.attributes ?? {}) as CoverFields;
 
@@ -213,29 +252,8 @@ class OrielCoversGroupCard extends LitElement {
       const st = this.hass.states[id];
       if (!st) continue;
 
-      const pos = fieldsOf(st).current_position;
-      const hasPos = typeof pos === 'number';
-      const moving = st.state === 'opening' || st.state === 'closing';
-
-      if (kind === 'partially_open') {
-        if (st.state === 'open' || moving) {
-          if (hasPos && pos > 0 && pos < 100) matched.push(id);
-        }
-      } else if (kind === 'open') {
-        if (st.state === 'open' || st.state === 'opening') {
-          if (partialSeparate) {
-            if (!hasPos || pos >= 100) matched.push(id);
-          } else {
-            matched.push(id);
-          }
-        }
-      } else {
-        if (st.state === 'closed') {
-          matched.push(id);
-        } else if (st.state === 'closing') {
-          if (partialSeparate && hasPos && pos > 0) continue;
-          matched.push(id);
-        }
+      if (coverMatchesGroup(kind, st.state, fieldsOf(st).current_position, partialSeparate)) {
+        matched.push(id);
       }
     }
 
