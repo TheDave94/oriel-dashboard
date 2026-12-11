@@ -19,8 +19,8 @@ declare global {
   }
 }
 
-interface LightsGroupConfig {
-  config?: any;
+interface LightsPanelConfig {
+  config?: unknown;
   entities?: string[];
   group_type: 'on' | 'off' | 'all';
   group_by_floors?: boolean;
@@ -30,50 +30,42 @@ interface LightsGroupConfig {
   heading_icon?: string;
   area?: AreaRegistryEntry;
   default_expanded?: boolean;
-  /** Density variant — drives the --oriel-* CSS tokens. */
   density?: 'comfortable' | 'compact';
-  /**
-   * Set by the parent strategy after gating on
-   * `use_bubble_drawers && isBubbleCardInstalled()`. When true, the
-   * card rewrites each emitted tile's tap_action to navigate to the
-   * matching Bubble Card pop-up hash.
-   */
   bubble_drawers?: boolean;
 }
 
-interface FloorGroup {
+interface FloorBucket {
   floorId: string | null;
   floorName: string;
   floorIcon: string;
-  lights: string[];
+  members: string[];
 }
 
-interface LightHierarchyNode {
-  entityId: string;
-  childIds: string[];
+interface TreeNode {
+  id: string;
+  kids: string[];
 }
 
-interface LovelaceCardElement extends HTMLElement {
+interface CardHost extends HTMLElement {
   hass?: HomeAssistant;
-  setConfig(config: Record<string, unknown>): void;
+  setConfig(cfg: Record<string, unknown>): void;
 }
 
-const LIGHT_BRIGHTNESS_MODES = ['brightness', 'color_temp', 'hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'white'];
+const BRIGHTNESS_CAPABLE = ['brightness', 'color_temp', 'hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'white'];
 
 class OrielLightsGroupCard extends LitElement {
   @property({ attribute: false }) accessor hass: HomeAssistant | undefined;
 
-  private _config!: LightsGroupConfig;
-  private _cachedSourceIds: Set<string> | null = null;
-  private _cachedAreaForEntity: Map<string, string | null> | null = null;
-  private _lastLightsList = '';
+  private panelCfg!: LightsPanelConfig;
+  private sourcePool: Set<string> | null = null;
+  private areaCache: Map<string, string | null> | null = null;
+  private shownKey = '';
 
-  // Reusable tile card pool (keyed by entity_id)
-  private _tileCards: Map<string, LovelaceCardElement> = new Map();
-  private _headingCard: LovelaceCardElement | null = null;
-  private _floorHeadingCards: Map<string, LovelaceCardElement> = new Map();
-  private _groupContainers: Map<string, HTMLElement> = new Map();
-  private _groupExpansion: Map<string, boolean> = new Map();
+  private _tileCards: Map<string, CardHost> = new Map();
+  private masterHeading: CardHost | null = null;
+  private _floorHeadingCards: Map<string, CardHost> = new Map();
+  private groupShells: Map<string, HTMLElement> = new Map();
+  private openState: Map<string, boolean> = new Map();
 
   static styles = css`
     :host {
@@ -93,8 +85,6 @@ class OrielLightsGroupCard extends LitElement {
       --oriel-tile-min: 300px;
       --oriel-child-min: 260px;
     }
-    /* Narrow lanes (< 400px): tighter gaps, narrower tile-min so the
-       cards still fit one-per-row instead of overflowing. */
     @container oriel-lights (max-width: 400px) {
       :host {
         --oriel-gap: var(--ha-space-1, 6px);
@@ -105,8 +95,6 @@ class OrielLightsGroupCard extends LitElement {
         --oriel-child-min: 220px;
       }
     }
-    /* Wide lanes (> 800px): comfortable defaults are already right;
-       no override needed. */
     :host([density="compact"]) {
       --oriel-gap: var(--ha-space-1, 6px) !important;
       --oriel-block-pad: var(--ha-space-2, 10px) !important;
@@ -120,23 +108,23 @@ class OrielLightsGroupCard extends LitElement {
       --oriel-block-pad: var(--ha-space-3, 12px) !important;
       --oriel-tile-min: 300px !important;
     }
-    .lights-section {
+    .panel-stack {
       display: flex;
       flex-direction: column;
       gap: var(--oriel-gap);
       width: 100%;
     }
-    .light-grid {
+    .tile-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(var(--oriel-tile-min), 1fr));
       gap: var(--oriel-gap);
     }
-    .floor-section {
+    .floor-wrap {
       display: flex;
       flex-direction: column;
       gap: var(--oriel-gap);
     }
-    .group-block {
+    .cluster-box {
       grid-column: 1 / -1;
       display: flex;
       flex-direction: column;
@@ -146,13 +134,13 @@ class OrielLightsGroupCard extends LitElement {
       border-radius: var(--oriel-block-radius);
       background: color-mix(in srgb, var(--card-background-color) 92%, var(--primary-color) 8%);
     }
-    .group-header {
+    .cluster-head {
       display: grid;
       grid-template-columns: auto 1fr;
       gap: var(--oriel-gap);
       align-items: start;
     }
-    .group-toggle {
+    .cluster-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -166,36 +154,32 @@ class OrielLightsGroupCard extends LitElement {
       cursor: pointer;
       transition: transform 0.2s ease;
     }
-    .group-toggle:hover {
+    .cluster-btn:hover {
       background: color-mix(in srgb, var(--secondary-background-color) 75%, var(--primary-color) 25%);
     }
-    .group-toggle ha-icon {
+    .cluster-btn ha-icon {
       --mdc-icon-size: 18px;
       transition: transform 0.2s ease;
     }
-    .group-toggle[aria-expanded='true'] ha-icon {
+    .cluster-btn[aria-expanded='true'] ha-icon {
       transform: rotate(90deg);
     }
-    .group-children {
+    .cluster-kids {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(var(--oriel-child-min), 1fr));
       gap: var(--oriel-gap);
-      /* Logical inline-start: matches the toggle's left side in LTR,
-         right side in RTL — inherits HA's parent dir. */
       padding-inline-start: calc(var(--oriel-toggle-size) + var(--oriel-gap));
     }
-    .group-children[hidden] {
+    .cluster-kids[hidden] {
       display: none;
     }
   `;
 
-  setConfig(config: LightsGroupConfig): void {
+  setConfig(config: LightsPanelConfig): void {
     if (!['on', 'off', 'all'].includes(config.group_type)) {
       throw new Error('You need to define group_type (on/off/all)');
     }
-    this._config = config;
-    // Reflect density onto the host so the static :host([density="compact"])
-    // CSS rules pick it up. No-op when omitted (defaults to comfortable).
+    this.panelCfg = config;
     if (config.density === 'compact') {
       this.setAttribute('density', 'compact');
     } else {
@@ -203,11 +187,6 @@ class OrielLightsGroupCard extends LitElement {
     }
   }
 
-  // Full-width, content-measured. When this card needs to sit beside another
-  // (Lights On/Off), the view wraps them in a horizontal-stack — two
-  // half-width sections-grid cards (columns:6) overlap horizontally in HA's
-  // grid, so the card itself defaults to full-width (correct for the single
-  // card in a room view, and harmless inside a horizontal-stack).
   getGridOptions(): {
     columns: number | 'full';
     rows: number | 'auto';
@@ -218,301 +197,246 @@ class OrielLightsGroupCard extends LitElement {
     return { columns: 'full', rows: 'auto' };
   }
 
-  protected willUpdate(changedProps: PropertyValues): void {
-    if (!changedProps.has('hass') || !this.hass) return;
-
+  protected willUpdate(changed: PropertyValues): void {
+    if (!changed.has('hass') || !this.hass) return;
     trackHassUpdate('lights-group');
-    const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
-
-    if (!oldHass || oldHass.entities !== this.hass.entities) {
-      this._cachedSourceIds = null;
-      this._cachedAreaForEntity = null;
-      // Registry changes can rename entities / change supported features /
-      // reassign areas — all baked into tile configs at creation time.
-      // Rare event, so a full pool rebuild here is cheap; state changes
-      // never reach this branch (hass.entities is identity-stable).
-      this._invalidateTilePool();
+    const prev = changed.get('hass') as HomeAssistant | undefined;
+    if (!prev || prev.entities !== this.hass.entities) {
+      this.sourcePool = null;
+      this.areaCache = null;
+      this.purgeTilePool();
     }
-
-    // Build cache if needed
-    if (!this._cachedSourceIds) {
+    if (!this.sourcePool) {
       if (!Registry.initialized) return;
-      this._cachedSourceIds = new Set(this._getSourceLightEntities());
+      this.sourcePool = new Set(this.seedSourceIds());
     }
-
-    // Always propagate hass to child cards
-    this._propagateHass(this.hass);
+    this.fanOutHass(this.hass);
   }
 
-  private _propagateHass(hass: HomeAssistant): void {
-    if (this._headingCard) this._headingCard.hass = hass;
-    for (const card of this._tileCards.values()) {
-      card.hass = hass;
-    }
-    // Floor heading badges carry state-based visibility conditions —
-    // they go stale without fresh hass even when membership is unchanged.
-    for (const card of this._floorHeadingCards.values()) {
-      card.hass = hass;
-    }
+  private fanOutHass(hass: HomeAssistant): void {
+    if (this.masterHeading) this.masterHeading.hass = hass;
+    this._tileCards.forEach((host) => {
+      host.hass = hass;
+    });
+    this._floorHeadingCards.forEach((host) => {
+      host.hass = hass;
+    });
   }
 
-  /** Drop all pooled tiles/containers so they rebuild with fresh configs. */
-  private _invalidateTilePool(): void {
-    if (this._tileCards.size === 0 && this._groupContainers.size === 0) return;
-    for (const card of this._tileCards.values()) {
-      card.parentNode?.removeChild(card);
-    }
-    for (const container of this._groupContainers.values()) {
-      container.parentNode?.removeChild(container);
-    }
+  private purgeTilePool(): void {
+    if (this._tileCards.size === 0 && this.groupShells.size === 0) return;
+    this._tileCards.forEach((host) => {
+      host.parentNode?.removeChild(host);
+    });
+    this.groupShells.forEach((el) => {
+      el.parentNode?.removeChild(el);
+    });
     this._tileCards.clear();
-    this._groupContainers.clear();
-    // Force the next updated() pass to reconcile even if the rendered
-    // light list is unchanged (its dedup key would otherwise skip it).
-    this._lastLightsList = '';
+    this.groupShells.clear();
+    this.shownKey = '';
   }
 
-  private _getState(entityId: string): HassEntity | undefined {
+  private stateOf(id: string): HassEntity | undefined {
     if (!this.hass) return undefined;
-    const state = Reflect.get(this.hass.states as Record<string, unknown>, entityId);
-    return state as HassEntity | undefined;
+    return Reflect.get(this.hass.states as Record<string, unknown>, id) as HassEntity | undefined;
   }
 
-  private _getSourceLightEntities(): string[] {
-    if (Array.isArray(this._config.entities) && this._config.entities.length > 0) {
-      return this._config.entities.filter((id) => id.startsWith('light.') && this._getState(id) !== undefined);
+  private seedSourceIds(): string[] {
+    const wanted = this.panelCfg.entities;
+    if (Array.isArray(wanted) && wanted.length > 0) {
+      return wanted.filter((id) => id.startsWith('light.') && this.stateOf(id) !== undefined);
     }
-    return Registry.getVisibleEntityIdsForDomain('light').filter((id) => this._getState(id) !== undefined);
+    return Registry.getVisibleEntityIdsForDomain('light').filter((id) => this.stateOf(id) !== undefined);
   }
 
-  private _getRelevantLights(lightIds?: Iterable<string>): string[] {
+  private visibleLights(pool?: Iterable<string>): string[] {
     if (!this.hass) return [];
-    const sourceIds = lightIds ? Array.from(lightIds) : Array.from(this._cachedSourceIds || []);
-    if (sourceIds.length === 0) return [];
-
-    if (this._config.group_type === 'all') {
-      return [...sourceIds].sort((a, b) => this._sortByLastChanged(a, b));
+    const ids = pool ? Array.from(pool) : Array.from(this.sourcePool || []);
+    if (ids.length === 0) return [];
+    if (this.panelCfg.group_type === 'all') {
+      return [...ids].sort((a, b) => this.orderIds(a, b));
     }
-
-    const targetState = this._config.group_type === 'on' ? 'on' : 'off';
-
-    const relevant: string[] = [];
-    for (const id of sourceIds) {
-      const state = this._getState(id);
-      if (state && state.state === targetState) relevant.push(id);
+    const wanted = this.panelCfg.group_type === 'on' ? 'on' : 'off';
+    const matched: string[] = [];
+    for (const id of ids) {
+      const st = this.stateOf(id);
+      if (st && st.state === wanted) matched.push(id);
     }
-
-    return relevant.sort((a, b) => this._sortByLastChanged(a, b));
+    return matched.sort((a, b) => this.orderIds(a, b));
   }
 
-  private _sortByLastChanged(a: string, b: string): number {
-    // When sort_by === 'name', fall through to a friendly-name comparison.
-    // Default behaviour ('last_changed') is preserved for existing dashboards.
-    if (this._config.sort_by === 'name') {
-      const nameA = this._getFriendlyName(a);
-      const nameB = this._getFriendlyName(b);
-      return nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+  private orderIds(a: string, b: string): number {
+    if (this.panelCfg.sort_by === 'name') {
+      return this.labelOf(a).localeCompare(this.labelOf(b), undefined, { sensitivity: 'base' });
     }
-    const stateA = this._getState(a);
-    const stateB = this._getState(b);
-    if (!stateA || !stateB) return 0;
-    return new Date(stateB.last_changed).getTime() - new Date(stateA.last_changed).getTime();
+    const sa = this.stateOf(a);
+    const sb = this.stateOf(b);
+    if (!sa || !sb) return 0;
+    return new Date(sb.last_changed).getTime() - new Date(sa.last_changed).getTime();
   }
 
-  private _getFriendlyName(entityId: string): string {
-    const state = this._getState(entityId);
-    return (state?.attributes?.friendly_name as string | undefined) ?? entityId;
+  private labelOf(id: string): string {
+    const st = this.stateOf(id);
+    return (st?.attributes?.friendly_name as string | undefined) ?? id;
   }
 
-  private _getAreaForEntity(entityId: string): string | null {
-    if (!this._cachedAreaForEntity) {
-      this._cachedAreaForEntity = new Map();
+  private areaOf(id: string): string | null {
+    if (!this.areaCache) this.areaCache = new Map();
+    if (this.areaCache.has(id)) return this.areaCache.get(id) ?? null;
+    const entry = Registry.getEntity(id);
+    let areaId: string | null = entry?.area_id ?? null;
+    if (!areaId && entry?.device_id) {
+      const dev = Registry.getDevice(entry.device_id);
+      areaId = dev?.area_id ?? null;
     }
-    if (this._cachedAreaForEntity.has(entityId)) {
-      return this._cachedAreaForEntity.get(entityId) ?? null;
-    }
-    const entity = Registry.getEntity(entityId);
-    let areaId: string | null = entity?.area_id ?? null;
-    if (!areaId && entity?.device_id) {
-      const device = Registry.getDevice(entity.device_id);
-      areaId = device?.area_id ?? null;
-    }
-    this._cachedAreaForEntity.set(entityId, areaId);
+    this.areaCache.set(id, areaId);
     return areaId;
   }
 
-  private _getDisplayName(entityId: string): string | undefined {
+  private _getDisplayName(id: string): string | undefined {
     if (!this.hass) return undefined;
-    if (this._config.area) {
-      // Single-area (room) context — strip the redundant area from the name.
-      return stripAreaName(entityId, this._config.area, this.hass);
+    if (this.panelCfg.area) {
+      return stripAreaName(id, this.panelCfg.area, this.hass);
     }
-    // Cross-area (summary) context — when the area-context capability is on,
-    // prefix the entity's area so identically named lights in different rooms
-    // are distinguishable. Uses the card's cached area resolver to stay
-    // tile-pooling friendly (no per-render registry lookups). See issue #131.
-    if (showAreaInSummaries(this._config.config || {})) {
-      const areaId = this._getAreaForEntity(entityId);
+    const summaryCfg = (this.panelCfg.config as Record<string, unknown> | undefined) || {};
+    if (showAreaInSummaries(summaryCfg as never)) {
+      const areaId = this.areaOf(id);
       const areaName = areaId ? this.hass.areas?.[areaId]?.name : undefined;
       if (areaName) {
-        const friendly = this.hass.states[entityId]?.attributes?.friendly_name as string | undefined;
-        return joinAreaName(areaName, friendly ?? entityId.split('.')[1] ?? entityId);
+        const friendly = this.hass.states[id]?.attributes?.friendly_name as string | undefined;
+        return joinAreaName(areaName, friendly ?? id.split('.')[1] ?? id);
       }
     }
     return undefined;
   }
 
-  private _getGroupChildIds(entityId: string, candidateSet: Set<string>): string[] {
-    const entityState = this._getState(entityId);
-    const members = entityState?.attributes?.entity_id;
+  private memberIds(id: string, allowed: Set<string>): string[] {
+    const members = this.stateOf(id)?.attributes?.entity_id;
     if (!Array.isArray(members)) return [];
-
-    const childIds = members.filter(
-      (id): id is string => typeof id === 'string' && id.startsWith('light.') && id !== entityId && candidateSet.has(id)
-    );
-
-    return [...new Set(childIds)].sort((a, b) => this._sortByLastChanged(a, b));
+    const uniq = new Set<string>();
+    for (const m of members) {
+      if (typeof m === 'string' && m.startsWith('light.') && m !== id && allowed.has(m)) {
+        uniq.add(m);
+      }
+    }
+    return [...uniq].sort((a, b) => this.orderIds(a, b));
   }
 
-  private _collectDescendants(
-    entityId: string,
-    rawChildren: Map<string, string[]>,
-    descendantCache: Map<string, Set<string>>,
-    visiting: Set<string>
+  private descendantsOf(
+    id: string,
+    directMap: Map<string, string[]>,
+    memo: Map<string, Set<string>>,
+    active: Set<string>
   ): Set<string> {
-    const cached = descendantCache.get(entityId);
-    if (cached) return cached;
-    if (visiting.has(entityId)) return new Set();
-
-    visiting.add(entityId);
-    const descendants = new Set<string>();
-    for (const childId of rawChildren.get(entityId) || []) {
-      descendants.add(childId);
-      for (const nestedId of this._collectDescendants(childId, rawChildren, descendantCache, visiting)) {
-        descendants.add(nestedId);
-      }
+    const hit = memo.get(id);
+    if (hit) return hit;
+    if (active.has(id)) return new Set();
+    active.add(id);
+    const acc = new Set<string>();
+    for (const kid of directMap.get(id) || []) {
+      acc.add(kid);
+      this.descendantsOf(kid, directMap, memo, active).forEach((d) => acc.add(d));
     }
-    visiting.delete(entityId);
-    descendantCache.set(entityId, descendants);
-    return descendants;
+    active.delete(id);
+    memo.set(id, acc);
+    return acc;
   }
 
-  private _buildHierarchy(lightIds: string[]): { topLevelIds: string[]; nodes: Map<string, LightHierarchyNode> } {
-    if (this._config.nested_groups !== true) {
-      const nodes = new Map<string, LightHierarchyNode>();
-      for (const entityId of lightIds) {
-        nodes.set(entityId, { entityId, childIds: [] });
-      }
-      return { topLevelIds: [...lightIds], nodes };
+  private buildTree(visible: string[]): { roots: string[]; nodes: Map<string, TreeNode> } {
+    if (this.panelCfg.nested_groups !== true) {
+      const nodes = new Map<string, TreeNode>();
+      visible.forEach((id) => nodes.set(id, { id, kids: [] }));
+      return { roots: [...visible], nodes };
     }
 
-    // Candidate set starts from state-matched visible lights, but for
-    // the *purpose of nesting only* we also surface members of any
-    // visible group — even ones the user has hidden globally
-    // (`hidden_by: user`) or whose individual state doesn't match the
-    // current on/off partition. The membership relationship is
-    // authoritative inside a parent group; the visibility filter only
-    // applies to standalone tiles. Hidden / opposite-state members
-    // still won't appear at top level (see `topLevelIds` filter below);
-    // they only render nested under their parent.
-    const candidateSet = new Set(lightIds);
-    for (const parentId of lightIds) {
-      const members = this._getState(parentId)?.attributes?.entity_id;
+    const candidate = new Set(visible);
+    for (const parentId of visible) {
+      const members = this.stateOf(parentId)?.attributes?.entity_id;
       if (!Array.isArray(members)) continue;
       for (const m of members) {
         if (typeof m !== 'string' || !m.startsWith('light.')) continue;
-        if (!this._getState(m)) continue; // skip entities without state
-        candidateSet.add(m);
+        if (!this.stateOf(m)) continue;
+        candidate.add(m);
       }
     }
-    const rawChildren = new Map<string, string[]>();
-    for (const entityId of candidateSet) {
-      rawChildren.set(entityId, this._getGroupChildIds(entityId, candidateSet));
-    }
 
-    const descendantCache = new Map<string, Set<string>>();
-    const nodes = new Map<string, LightHierarchyNode>();
-    const allNestedChildIds = new Set<string>();
-    // Walk the *expanded* candidateSet (state-matched visible parents
-    // PLUS any group member surfaced via the expansion above) so hidden
-    // children that are themselves groups still get their own sub-tree
-    // recorded in the nodes map.
-    for (const entityId of candidateSet) {
-      const directChildIds = rawChildren.get(entityId) || [];
-      const prunedChildIds = directChildIds.filter((childId) => {
-        return !directChildIds.some((siblingId) => {
-          if (siblingId === childId) return false;
-          return this._collectDescendants(siblingId, rawChildren, descendantCache, new Set<string>()).has(childId);
+    const direct = new Map<string, string[]>();
+    candidate.forEach((id) => {
+      direct.set(id, this.memberIds(id, candidate));
+    });
+
+    const memo = new Map<string, Set<string>>();
+    const nodes = new Map<string, TreeNode>();
+    const nestedSet = new Set<string>();
+
+    candidate.forEach((id) => {
+      const kids = direct.get(id) || [];
+      const pruned = kids.filter((kid) => {
+        return !kids.some((sib) => {
+          if (sib === kid) return false;
+          return this.descendantsOf(sib, direct, memo, new Set<string>()).has(kid);
         });
       });
-      nodes.set(entityId, { entityId, childIds: prunedChildIds });
-      for (const childId of prunedChildIds) {
-        allNestedChildIds.add(childId);
-      }
-    }
+      nodes.set(id, { id, kids: pruned });
+      pruned.forEach((k) => nestedSet.add(k));
+    });
 
-    // Top-level still comes from `lightIds` (the original
-    // visible+state-matched set). Hidden children added to candidateSet
-    // are never top-level — they only render nested inside their
-    // parent's container.
-    const topLevelIds = lightIds
-      .filter((entityId) => !allNestedChildIds.has(entityId))
-      .sort((a, b) => this._sortByLastChanged(a, b));
+    const roots = visible
+      .filter((id) => !nestedSet.has(id))
+      .sort((a, b) => this.orderIds(a, b));
 
-    return { topLevelIds, nodes };
+    return { roots, nodes };
   }
 
-  private _groupByFloors(lights: string[]): FloorGroup[] {
+  private partitionByFloor(ids: string[]): FloorBucket[] {
     if (!this.hass) return [];
+    const areaToFloor = new Map<string, string | null>();
+    Object.values(this.hass.areas).forEach((area: AreaRegistryEntry) => {
+      areaToFloor.set(area.area_id, area.floor_id ?? null);
+    });
 
-    const areas: AreaRegistryEntry[] = Object.values(this.hass.areas);
-    const areaFloorMap = new Map<string, string | null>();
-    for (const area of areas) {
-      areaFloorMap.set(area.area_id, area.floor_id ?? null);
+    const buckets = new Map<string | null, string[]>();
+    for (const id of ids) {
+      const areaId = this.areaOf(id);
+      const floorId = areaId ? (areaToFloor.get(areaId) ?? null) : null;
+      const list = buckets.get(floorId);
+      if (list) list.push(id);
+      else buckets.set(floorId, [id]);
     }
 
-    // Partition lights by floor
-    const floorMap = new Map<string | null, string[]>();
-    for (const id of lights) {
-      const areaId = this._getAreaForEntity(id);
-      const floorId = areaId ? (areaFloorMap.get(areaId) ?? null) : null;
-      if (!floorMap.has(floorId)) floorMap.set(floorId, []);
-      floorMap.get(floorId)?.push(id);
-    }
-
-    // Floor order: user-configured (floors_display.order) → HA registry order,
-    // via the shared helper so this matches the overview + covers views. (#129)
     const floors = this.hass.floors;
-    const floorOrder = getOrderedFloorIds(this.hass, this._config.config?.floors_display);
-    const sortedKeys = [
-      ...floorOrder.filter((id) => floorMap.has(id)),
-      ...(floorMap.has(null) ? [null] : []),
+    const displayCfg = (this.panelCfg.config as { floors_display?: unknown } | undefined)?.floors_display;
+    const ordered = getOrderedFloorIds(this.hass, displayCfg as never);
+    const keys: (string | null)[] = [
+      ...ordered.filter((fid) => buckets.has(fid)),
+      ...(buckets.has(null) ? [null] : []),
     ];
 
-    return sortedKeys.map((floorId) => {
-      const floor = floorId ? floors[floorId] : null;
+    return keys.map((fid) => {
+      const floor = fid ? floors[fid] : null;
       return {
-        floorId,
+        floorId: fid,
         floorName: floor?.name || localize('lights.floor_other'),
         floorIcon: floor?.icon || 'mdi:home-outline',
-        lights: floorMap.get(floorId) ?? [],
+        members: buckets.get(fid) ?? [],
       };
     });
   }
 
-  private _getFloorDomKey(floorId: string | null): string {
-    return floorId ?? '_none';
+  private floorKey(fid: string | null): string {
+    return fid ?? '_none';
   }
 
-  private _buildHeadingConfig(lights: string[], label?: string, icon?: string): any {
-    const isOn = this._config.group_type === 'on';
-    const isAll = this._config.group_type === 'all';
-    const heading = label
-      ? `${label} (${lights.length})`
-      : `${isAll ? (this._config.heading_label || localize('room.lighting')) : (isOn ? localize('lights.on') : localize('lights.off'))} (${lights.length})`;
+  private headingFor(ids: string[], label?: string, icon?: string): Record<string, unknown> {
+    const kind = this.panelCfg.group_type;
+    const isOn = kind === 'on';
+    const isAll = kind === 'all';
+    const headingText = label
+      ? `${label} (${ids.length})`
+      : `${isAll ? (this.panelCfg.heading_label || localize('room.lighting')) : isOn ? localize('lights.on') : localize('lights.off')} (${ids.length})`;
 
-    const badges =
-      lights.length === 0
+    const actions =
+      ids.length === 0
         ? []
         : [
             {
@@ -522,9 +446,11 @@ class OrielLightsGroupCard extends LitElement {
               tap_action: {
                 action: 'perform-action',
                 perform_action: 'light.turn_on',
-                target: { entity_id: lights },
+                target: { entity_id: ids },
               },
-              visibility: [{ condition: 'or', conditions: lights.map((entity) => ({ condition: 'state', entity, state: 'off' })) }],
+              visibility: [
+                { condition: 'or', conditions: ids.map((e) => ({ condition: 'state', entity: e, state: 'off' })) },
+              ],
             },
             {
               type: 'button',
@@ -533,314 +459,276 @@ class OrielLightsGroupCard extends LitElement {
               tap_action: {
                 action: 'perform-action',
                 perform_action: 'light.turn_off',
-                target: { entity_id: lights },
+                target: { entity_id: ids },
               },
-              visibility: [{ condition: 'or', conditions: lights.map((entity) => ({ condition: 'state', entity, state: 'on' })) }],
+              visibility: [
+                { condition: 'or', conditions: ids.map((e) => ({ condition: 'state', entity: e, state: 'on' })) },
+              ],
             },
           ];
 
     return {
       type: 'heading',
-      heading,
+      heading: headingText,
       icon:
         icon ||
-        this._config.heading_icon ||
+        this.panelCfg.heading_icon ||
         (isAll ? 'mdi:lightbulb-group' : isOn ? 'mdi:lightbulb-group' : 'mdi:lightbulb-group-off'),
-      badges,
+      badges: actions,
     };
   }
 
-  private _getOrCreateTileCard(entityId: string): LovelaceCardElement {
-    const existingCard = this._tileCards.get(entityId);
-    if (existingCard) return existingCard;
+  private _getOrCreateTileCard(id: string): CardHost {
+    const pooled = this._tileCards.get(id);
+    if (pooled) return pooled;
 
-    const card = document.createElement('hui-tile-card') as LovelaceCardElement;
-    card.hass = this.hass;
-    let cardConfig: Record<string, unknown> = { type: 'tile', entity: entityId, vertical: false, state_content: 'last_changed' };
-    const displayName = this._getDisplayName(entityId);
-    if (displayName) {
-      cardConfig.name = displayName;
+    const host = document.createElement('hui-tile-card') as CardHost;
+    host.hass = this.hass;
+    let cfg: Record<string, unknown> = {
+      type: 'tile',
+      entity: id,
+      vertical: false,
+      state_content: 'last_changed',
+    };
+    const title = this._getDisplayName(id);
+    if (title) cfg.name = title;
+
+    const modes = this.stateOf(id)?.attributes?.supported_color_modes as string[] | undefined;
+    const canDim = modes?.some((m) => BRIGHTNESS_CAPABLE.includes(m)) || false;
+    if (this.panelCfg.group_type !== 'off' && canDim) {
+      cfg.features = [{ type: 'light-brightness' }];
+      cfg.features_position = 'inline';
     }
-    const state = this._getState(entityId);
-    const modes = state?.attributes?.supported_color_modes as string[] | undefined;
-    const hasBrightness = modes?.some((m: string) => LIGHT_BRIGHTNESS_MODES.includes(m)) || false;
-    if (this._config.group_type !== 'off' && hasBrightness) {
-      // Keep the slider on supported lights in all interactive views.
-      // HA handles disabled/irrelevant controls for unsupported runtime states.
-      cardConfig.features = [{ type: 'light-brightness' }];
-      cardConfig.features_position = 'inline';
+    if (this.panelCfg.bubble_drawers === true) {
+      cfg = withBubbleTapAction(cfg, id);
     }
-    if (this._config.bubble_drawers === true) {
-      cardConfig = withBubbleTapAction(cardConfig, entityId);
-    }
-    card.setConfig(cardConfig);
-    card.dataset.entityId = entityId;
-    this._tileCards.set(entityId, card);
-    return card;
+    host.setConfig(cfg);
+    host.dataset.entityId = id;
+    this._tileCards.set(id, host);
+    return host;
   }
 
-  private _isExpanded(entityId: string): boolean {
-    return this._groupExpansion.get(entityId) ?? (this._config.default_expanded === true);
+  private isBranchOpen(id: string): boolean {
+    return this.openState.get(id) ?? this.panelCfg.default_expanded === true;
   }
 
-  private _getOrCreateGroupContainer(entityId: string): HTMLElement {
-    let container = this._groupContainers.get(entityId);
-    if (container) return container;
+  private shellFor(id: string): HTMLElement {
+    const existing = this.groupShells.get(id);
+    if (existing) return existing;
 
-    container = document.createElement('div');
-    container.className = 'group-block';
-    container.dataset.entityId = entityId;
-    const groupHeader = document.createElement('div');
-    groupHeader.className = 'group-header';
+    const shell = document.createElement('div');
+    shell.className = 'cluster-box';
+    shell.dataset.entityId = id;
 
-    const toggleButton = document.createElement('button');
-    toggleButton.className = 'group-toggle';
-    toggleButton.type = 'button';
-    toggleButton.setAttribute('aria-expanded', 'false');
+    const headRow = document.createElement('div');
+    headRow.className = 'cluster-head';
 
-    const toggleIcon = document.createElement('ha-icon');
-    toggleIcon.setAttribute('icon', 'mdi:chevron-right');
-    toggleButton.appendChild(toggleIcon);
+    const btn = document.createElement('button');
+    btn.className = 'cluster-btn';
+    btn.type = 'button';
+    btn.setAttribute('aria-expanded', 'false');
 
-    const groupCardHost = document.createElement('div');
-    groupCardHost.className = 'group-card-slot';
+    const chevron = document.createElement('ha-icon');
+    chevron.setAttribute('icon', 'mdi:chevron-right');
+    btn.appendChild(chevron);
 
-    groupHeader.append(toggleButton, groupCardHost);
+    const slot = document.createElement('div');
+    slot.className = 'group-card-slot';
 
-    const childContainer = document.createElement('div');
-    childContainer.className = 'group-children';
-    childContainer.hidden = true;
+    headRow.append(btn, slot);
 
-    container.append(groupHeader, childContainer);
+    const kidsBox = document.createElement('div');
+    kidsBox.className = 'cluster-kids';
+    kidsBox.hidden = true;
 
-    toggleButton.addEventListener('click', () => {
-      const expanded = !this._isExpanded(entityId);
-      this._groupExpansion.set(entityId, expanded);
-      toggleButton.setAttribute('aria-expanded', String(expanded));
-      childContainer.hidden = !expanded;
+    shell.append(headRow, kidsBox);
+
+    btn.addEventListener('click', () => {
+      const next = !this.isBranchOpen(id);
+      this.openState.set(id, next);
+      btn.setAttribute('aria-expanded', String(next));
+      kidsBox.hidden = !next;
     });
 
-    this._groupContainers.set(entityId, container);
-    return container;
+    this.groupShells.set(id, shell);
+    return shell;
   }
 
-  private _resolveHierarchyContainer(entityId: string, hasChildren: boolean): HTMLElement {
-    if (hasChildren) {
-      return this._getOrCreateGroupContainer(entityId);
-    }
-    return this._getOrCreateTileCard(entityId) as unknown as HTMLElement;
+  private nodeElement(id: string, hasKids: boolean): HTMLElement {
+    if (hasKids) return this.shellFor(id);
+    return this._getOrCreateTileCard(id) as unknown as HTMLElement;
   }
 
-  private _placeHierarchyNode(parentElement: HTMLElement, childElement: HTMLElement, referenceNode: ChildNode | null): void {
-    if (childElement !== referenceNode) {
-      parentElement.insertBefore(childElement, referenceNode);
-    }
+  private insertAt(parent: HTMLElement, child: HTMLElement, ref: ChildNode | null): void {
+    if (child !== ref) parent.insertBefore(child, ref);
   }
 
-  private _syncGroupContainer(
-    groupContainerElement: HTMLElement,
-    entityId: string,
-    childIds: string[],
-    nodes: Map<string, LightHierarchyNode>
-  ): void {
-    const groupCardHostElement = groupContainerElement.querySelector('.group-card-slot') as HTMLElement;
-    const groupCard = this._getOrCreateTileCard(entityId);
-    if (groupCard.parentNode !== groupCardHostElement) {
-      groupCardHostElement.replaceChildren(groupCard);
-    }
+  private syncBranch(shell: HTMLElement, id: string, kidIds: string[], nodes: Map<string, TreeNode>): void {
+    const slot = shell.querySelector('.group-card-slot') as HTMLElement;
+    const tile = this._getOrCreateTileCard(id);
+    if (tile.parentNode !== slot) slot.replaceChildren(tile);
 
-    const childContainerElement = groupContainerElement.querySelector('.group-children') as HTMLElement;
-    const expanded = this._isExpanded(entityId);
-    const toggleButtonElement = groupContainerElement.querySelector('.group-toggle') as HTMLButtonElement;
-    toggleButtonElement.setAttribute('aria-expanded', String(expanded));
-    childContainerElement.hidden = !expanded;
-    this._reconcileHierarchy(childContainerElement, childIds, nodes);
+    const kidsBox = shell.querySelector('.cluster-kids') as HTMLElement;
+    const open = this.isBranchOpen(id);
+    const btn = shell.querySelector('.cluster-btn') as HTMLButtonElement;
+    btn.setAttribute('aria-expanded', String(open));
+    kidsBox.hidden = !open;
+    this.syncForest(kidsBox, kidIds, nodes);
   }
 
-  /**
-   * Collect every entity id the current render pass actually displays —
-   * top-level tiles plus all nested children. With nested_groups, the
-   * hierarchy renders group members that are NOT in the relevant-lights
-   * list (hidden or opposite-state members shown under their parent), so
-   * pool cleanup must key off this set, never off the flat lights list.
-   */
-  private _collectRenderedIds(topLevelIds: string[], nodes: Map<string, LightHierarchyNode>, into: Set<string>): void {
-    const stack = [...topLevelIds];
+  private collectShown(roots: string[], nodes: Map<string, TreeNode>, sink: Set<string>): void {
+    const stack = [...roots];
     while (stack.length > 0) {
-      const entityId = stack.pop() as string;
-      if (into.has(entityId)) continue;
-      into.add(entityId);
-      const childIds = nodes.get(entityId)?.childIds;
-      if (childIds && childIds.length > 0) stack.push(...childIds);
+      const current = stack.pop() as string;
+      if (sink.has(current)) continue;
+      sink.add(current);
+      const kids = nodes.get(current)?.kids;
+      if (kids && kids.length > 0) stack.push(...kids);
     }
   }
 
-  /** Remove pooled tiles/containers not rendered in the current pass. */
-  private _cleanupStalePoolEntries(renderedIds: Set<string>): void {
-    for (const [id, card] of this._tileCards) {
-      if (!renderedIds.has(id)) {
-        if (card.parentNode) card.parentNode.removeChild(card);
+  private dropStale(shownIds: Set<string>): void {
+    for (const [id, host] of this._tileCards) {
+      if (!shownIds.has(id)) {
+        host.parentNode?.removeChild(host);
         this._tileCards.delete(id);
       }
     }
-    for (const [id, container] of this._groupContainers) {
-      if (!renderedIds.has(id)) {
-        if (container.parentNode) container.parentNode.removeChild(container);
-        this._groupContainers.delete(id);
+    for (const [id, shell] of this.groupShells) {
+      if (!shownIds.has(id)) {
+        shell.parentNode?.removeChild(shell);
+        this.groupShells.delete(id);
       }
     }
   }
 
-  private _reconcileHierarchy(container: HTMLElement, nodeIds: string[], nodes: Map<string, LightHierarchyNode>): void {
-    let previousNode: ChildNode | null = null;
-
-    for (const entityId of nodeIds) {
-      const node = nodes.get(entityId);
-      const childIds = node?.childIds || [];
-      const hierarchyContainerElement = this._resolveHierarchyContainer(entityId, childIds.length > 0);
-      const nextSibling: ChildNode | null = previousNode ? previousNode.nextSibling : container.firstChild;
-      this._placeHierarchyNode(container, hierarchyContainerElement, nextSibling);
-      previousNode = hierarchyContainerElement;
-
-      if (childIds.length > 0) {
-        this._syncGroupContainer(hierarchyContainerElement, entityId, childIds, nodes);
-      }
+  private syncForest(container: HTMLElement, ids: string[], nodes: Map<string, TreeNode>): void {
+    let anchor: ChildNode | null = null;
+    for (const id of ids) {
+      const node = nodes.get(id);
+      const kids = node?.kids || [];
+      const el = this.nodeElement(id, kids.length > 0);
+      const ref: ChildNode | null = anchor ? anchor.nextSibling : container.firstChild;
+      this.insertAt(container, el, ref);
+      anchor = el;
+      if (kids.length > 0) this.syncBranch(el, id, kids, nodes);
     }
-
-    while (previousNode && previousNode.nextSibling) {
-      container.removeChild(previousNode.nextSibling);
+    while (anchor && anchor.nextSibling) {
+      container.removeChild(anchor.nextSibling);
     }
   }
 
   protected render() {
-    if (!this.hass || !this._cachedSourceIds) return nothing;
+    if (!this.hass || !this.sourcePool) return nothing;
 
-    const lights = this._getRelevantLights();
-    if (lights.length === 0) {
+    const visible = this.visibleLights();
+    if (visible.length === 0) {
       this.hidden = true;
       return nothing;
     }
     this.hidden = false;
 
-    if (this._config.group_by_floors) {
-      const floorGroups = this._groupByFloors(lights);
+    if (this.panelCfg.group_by_floors) {
+      const buckets = this.partitionByFloor(visible);
       return html`
-        <div class="lights-section">
+        <div class="panel-stack">
           <div id="heading"></div>
-          ${floorGroups.map(
-            (group) => {
-              const floorKey = this._getFloorDomKey(group.floorId);
-              return html`
-              <div class="floor-section">
-                <div id=${`floor-heading-${floorKey}`}></div>
-                <div class="light-grid" id=${`floor-grid-${floorKey}`}></div>
+          ${buckets.map((bucket) => {
+            const fk = this.floorKey(bucket.floorId);
+            return html`
+              <div class="floor-wrap">
+                <div id=${`floor-heading-${fk}`}></div>
+                <div class="tile-grid" id=${`floor-grid-${fk}`}></div>
               </div>
             `;
-            }
-          )}
+          })}
         </div>
       `;
     }
 
     return html`
-      <div class="lights-section">
+      <div class="panel-stack">
         <div id="heading"></div>
-        <div class="light-grid" id="grid"></div>
+        <div class="tile-grid" id="grid"></div>
       </div>
     `;
   }
 
-  private _getOrCreateFloorHeadingCard(key: string): LovelaceCardElement {
-    let card = this._floorHeadingCards.get(key);
-    if (card) return card;
-    card = document.createElement('hui-heading-card') as LovelaceCardElement;
-    this._floorHeadingCards.set(key, card);
-    return card;
+  private floorHeadingFor(key: string): CardHost {
+    let host = this._floorHeadingCards.get(key);
+    if (host) return host;
+    host = document.createElement('hui-heading-card') as CardHost;
+    this._floorHeadingCards.set(key, host);
+    return host;
   }
 
-  protected updated(changedProps: PropertyValues): void {
-    super.updated(changedProps);
-    if (!this.hass || !this._cachedSourceIds) return;
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    if (!this.hass || !this.sourcePool) return;
 
-    const lights = this._getRelevantLights();
-    const lightsKey = lights.join(',');
-    if (this._lastLightsList === lightsKey) return;
-    this._lastLightsList = lightsKey;
+    const visible = this.visibleLights();
+    const keySig = visible.join(',');
+    if (this.shownKey === keySig) return;
+    this.shownKey = keySig;
+    if (visible.length === 0) return;
 
-    if (lights.length === 0) return;
+    if (this.panelCfg.group_by_floors) {
+      const buckets = this.partitionByFloor(visible);
 
-    if (this._config.group_by_floors) {
-      const floorGroups = this._groupByFloors(lights);
-
-      // Reconcile main heading (total count)
-      const headingSlot = this.shadowRoot?.getElementById('heading');
-      if (headingSlot) {
-        if (!this._headingCard) {
-          this._headingCard = document.createElement('hui-heading-card') as LovelaceCardElement;
+      const headSlot = this.shadowRoot?.getElementById('heading');
+      if (headSlot) {
+        if (!this.masterHeading) {
+          this.masterHeading = document.createElement('hui-heading-card') as CardHost;
         }
-        const mainHeadingCard = this._headingCard;
-        headingSlot.appendChild(mainHeadingCard);
-        mainHeadingCard.hass = this.hass;
-        mainHeadingCard.setConfig(this._buildHeadingConfig(lights));
+        headSlot.appendChild(this.masterHeading);
+        this.masterHeading.hass = this.hass;
+        this.masterHeading.setConfig(this.headingFor(visible));
       }
 
-      // Reconcile per-floor sections
-      const renderedIds = new Set<string>();
-      for (const group of floorGroups) {
-        const key = group.floorId || '_none';
-        const floorHeadingSlot = this.shadowRoot?.getElementById(`floor-heading-${key}`);
-        if (floorHeadingSlot) {
-          const headingCard = this._getOrCreateFloorHeadingCard(key);
-          if (!headingCard.parentNode) floorHeadingSlot.appendChild(headingCard);
-          headingCard.hass = this.hass;
-          headingCard.setConfig(this._buildHeadingConfig(group.lights, group.floorName, group.floorIcon));
+      const shownIds = new Set<string>();
+      for (const bucket of buckets) {
+        const fk = this.floorKey(bucket.floorId);
+        const fHeadSlot = this.shadowRoot?.getElementById(`floor-heading-${fk}`);
+        if (fHeadSlot) {
+          const fHead = this.floorHeadingFor(fk);
+          if (!fHead.parentNode) fHeadSlot.appendChild(fHead);
+          fHead.hass = this.hass;
+          fHead.setConfig(this.headingFor(bucket.members, bucket.floorName, bucket.floorIcon));
         }
 
-        const hierarchy = this._buildHierarchy(group.lights);
-        this._collectRenderedIds(hierarchy.topLevelIds, hierarchy.nodes, renderedIds);
-        const grid = this.shadowRoot?.getElementById(`floor-grid-${key}`);
-        if (grid) {
-          this._reconcileHierarchy(grid, hierarchy.topLevelIds, hierarchy.nodes);
-        }
+        const tree = this.buildTree(bucket.members);
+        this.collectShown(tree.roots, tree.nodes, shownIds);
+        const gridEl = this.shadowRoot?.getElementById(`floor-grid-${fk}`);
+        if (gridEl) this.syncForest(gridEl, tree.roots, tree.nodes);
       }
 
-      // Clean up stale pool entries — after reconciliation, keyed off the
-      // rendered set (incl. nested children not in `lights`), so freshly
-      // inserted nested tiles are never torn down again.
-      this._cleanupStalePoolEntries(renderedIds);
+      this.dropStale(shownIds);
       return;
     }
 
-    // Flat mode (no floor grouping)
-    const headingSlot = this.shadowRoot?.getElementById('heading');
-    if (headingSlot) {
-      if (!this._headingCard) {
-        this._headingCard = document.createElement('hui-heading-card') as LovelaceCardElement;
+    const headSlot = this.shadowRoot?.getElementById('heading');
+    if (headSlot) {
+      if (!this.masterHeading) {
+        this.masterHeading = document.createElement('hui-heading-card') as CardHost;
       }
-      const mainHeadingCard = this._headingCard;
-      headingSlot.appendChild(mainHeadingCard);
-      mainHeadingCard.hass = this.hass;
-      mainHeadingCard.setConfig(this._buildHeadingConfig(lights));
+      headSlot.appendChild(this.masterHeading);
+      this.masterHeading.hass = this.hass;
+      this.masterHeading.setConfig(this.headingFor(visible));
     }
 
-    const grid = this.shadowRoot?.getElementById('grid');
-    if (!grid) return;
+    const gridEl = this.shadowRoot?.getElementById('grid');
+    if (!gridEl) return;
 
-    const hierarchy = this._buildHierarchy(lights);
-    const renderedIds = new Set<string>();
-    this._collectRenderedIds(hierarchy.topLevelIds, hierarchy.nodes, renderedIds);
-
-    this._reconcileHierarchy(grid, hierarchy.topLevelIds, hierarchy.nodes);
-
-    // Cleanup after reconciliation, keyed off the rendered set — cleaning
-    // against the flat `lights` list first would destroy pooled tiles for
-    // nested children (hidden / opposite-state group members) every pass.
-    this._cleanupStalePoolEntries(renderedIds);
+    const tree = this.buildTree(visible);
+    const shownIds = new Set<string>();
+    this.collectShown(tree.roots, tree.nodes, shownIds);
+    this.syncForest(gridEl, tree.roots, tree.nodes);
+    this.dropStale(shownIds);
   }
 
   getCardSize(): number {
-    const lights = this._getRelevantLights();
-    return Math.ceil(lights.length / 3) + 1;
+    const visible = this.visibleLights();
+    return Math.ceil(visible.length / 3) + 1;
   }
 
   public static getStubConfig(): { group_type: 'on' | 'off' | 'all' } {
@@ -889,6 +777,3 @@ class OrielLightsGroupCard extends LitElement {
 }
 
 customElements.define('oriel-lights-group-card', OrielLightsGroupCard);
-
-// Deliberately NOT registered in window.customCards — Registry-coupled,
-// renders nothing standalone (see SummaryCard.ts for the rationale).
