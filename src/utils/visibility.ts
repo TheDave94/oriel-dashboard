@@ -14,6 +14,7 @@
 import type { HomeAssistant } from '../types/homeassistant';
 import type { OrielConfig } from '../types/strategy';
 
+import { orielWarn } from './log';
 /**
  * One visibility predicate. Any subset of fields may be set; all
  * fields that ARE set must match for the rule to pass. (logical AND
@@ -62,7 +63,7 @@ function parseMinutes(hhmm: string | undefined): number | null {
   const padded = /^\d:/.test(hhmm) ? `0${hhmm}` : hhmm;
   const m = HHMM.exec(padded);
   if (!m) {
-    console.warn(`[oriel] visibility rule: invalid time "${hhmm}" (expected HH:MM) — bound ignored`);
+    orielWarn(`[oriel] visibility rule: invalid time "${hhmm}" (expected HH:MM) — bound ignored`);
     return null;
   }
   return Number(m[1]) * 60 + Number(m[2]);
@@ -145,7 +146,7 @@ export function evaluateVisibility(
   } else if (rule.mode_entity || rule.mode_is) {
     // Half a mode pair is a config mistake — silently passing made the
     // rule look active while doing nothing.
-    console.warn('[oriel] visibility rule: mode_entity and mode_is must be set together — mode condition ignored');
+    orielWarn('[oriel] visibility rule: mode_entity and mode_is must be set together — mode condition ignored');
   }
 
   return true;

@@ -4,6 +4,7 @@ import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
 import { findKnownCard, isCardInstalled, type KnownCard } from '../utils/section-card-registry';
 
+import { orielWarn } from '../utils/log';
 // Overview section for floor-care robots: vacuum.* entities first,
 // then lawn_mower.* ones. Each shown entity gets a tile with its
 // state and last-changed time — or, when the user picked a known
@@ -41,7 +42,7 @@ function presentedCards(robotIds: string[], presentation: string | undefined): L
   if (!entry || entry.section !== 'vacuums') return null;
 
   if (!isCardInstalled(entry.elementTag)) {
-    console.warn(
+    orielWarn(
       `[oriel] vacuums_presentation="${presentation}" requires HACS plugin '${entry.hacs?.name ?? entry.elementTag}' which isn't installed. Falling back to default tile-per-vacuum layout.`
     );
     return null;

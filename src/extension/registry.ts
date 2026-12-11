@@ -57,6 +57,7 @@ import type {
 } from '../types/lovelace';
 import type { OrielConfig } from '../types/strategy';
 
+import { orielWarn } from '../utils/log';
 /** Highest API version this strategy understands. Bumped to 2 in v4.6.0. */
 export const EXTENSION_API_VERSION = 2;
 
@@ -94,7 +95,7 @@ const badgeRegistry = new Map<string, BadgeExtensionSpec>();
 
 function isCompatible(apiVersion: number, key: string): boolean {
   if (apiVersion > EXTENSION_API_VERSION) {
-    console.warn(
+    orielWarn(
       `[oriel] extension "${key}" requires apiVersion ${apiVersion} but strategy supports max ${EXTENSION_API_VERSION}. Skipping.`,
     );
     return false;
@@ -104,12 +105,12 @@ function isCompatible(apiVersion: number, key: string): boolean {
 
 function registerSection(spec: SectionExtensionSpec): void {
   if (!spec || !spec.key || typeof spec.build !== 'function') {
-    console.warn('[oriel] registerSection: invalid spec', spec);
+    orielWarn('[oriel] registerSection: invalid spec', spec);
     return;
   }
   if (!isCompatible(spec.apiVersion, spec.key)) return;
   if (sectionRegistry.has(spec.key)) {
-    console.warn(
+    orielWarn(
       `[oriel] extension section "${spec.key}" is already registered; ignoring duplicate.`,
     );
     return;
@@ -119,12 +120,12 @@ function registerSection(spec: SectionExtensionSpec): void {
 
 function registerBadge(spec: BadgeExtensionSpec): void {
   if (!spec || !spec.key || typeof spec.build !== 'function') {
-    console.warn('[oriel] registerBadge: invalid spec', spec);
+    orielWarn('[oriel] registerBadge: invalid spec', spec);
     return;
   }
   if (!isCompatible(spec.apiVersion, spec.key)) return;
   if (badgeRegistry.has(spec.key)) {
-    console.warn(
+    orielWarn(
       `[oriel] extension badge "${spec.key}" is already registered; ignoring duplicate.`,
     );
     return;
@@ -256,7 +257,7 @@ export async function buildExtensionSections(
       // apiVersion must not bypass the gate — `undefined >= 2` is false,
       // which used to feed malformed configs straight into HA's renderer.
       if (spec.apiVersion !== 1 && !isValidSectionShape(result)) {
-        console.warn(
+        orielWarn(
           `[oriel] extension section "${spec.key}" returned an invalid shape (missing or non-string \`type\`); skipping.`,
           result,
         );
@@ -264,7 +265,7 @@ export async function buildExtensionSections(
       }
       out.push(withAttribution(result as LovelaceSectionConfig, spec.key));
     } catch (err) {
-      console.warn(`[oriel] extension section "${spec.key}" failed:`, err);
+      orielWarn(`[oriel] extension section "${spec.key}" failed:`, err);
     }
   }
   return out;
@@ -283,7 +284,7 @@ export async function buildExtensionBadges(
       );
       if (result == null) continue;
       if (spec.apiVersion >= 2 && !isValidBadgeShape(result)) {
-        console.warn(
+        orielWarn(
           `[oriel] extension badge "${spec.key}" returned an invalid shape (missing or non-string \`type\`); skipping.`,
           result,
         );
@@ -291,7 +292,7 @@ export async function buildExtensionBadges(
       }
       out.push(result as LovelaceBadgeConfig);
     } catch (err) {
-      console.warn(`[oriel] extension badge "${spec.key}" failed:`, err);
+      orielWarn(`[oriel] extension badge "${spec.key}" failed:`, err);
     }
   }
   return out;

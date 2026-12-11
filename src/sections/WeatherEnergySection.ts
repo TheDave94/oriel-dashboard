@@ -22,6 +22,7 @@ import {
 } from '../utils/pollen';
 import { detectAirwatchInstalled } from '../utils/airquality';
 
+import { orielWarn } from '../utils/log';
 // Entity identifiers: domain.object_id with lowercase alphanumerics/underscores.
 const ENTITY_PATTERN = /^[a-z_]+\.[a-z0-9_]+$/;
 
@@ -123,7 +124,7 @@ function makePresentationCard(
         if (isCardInstalled(registryEntry.elementTag)) {
           return registryEntry.buildConfig(weatherEntity) as LovelaceCardConfig;
         }
-        console.warn(
+        orielWarn(
           `[oriel] weather_presentation="${presentation}" requires HACS plugin ` +
             `'${registryEntry.hacs?.name ?? registryEntry.elementTag}' which isn't installed. ` +
             `Falling back to forecast-daily.`,
@@ -296,7 +297,7 @@ export function createEnergySection(
         cards.push(registryEntry.buildConfig() as LovelaceCardConfig);
         return { type: 'grid', cards };
       }
-      console.warn(
+      orielWarn(
         `[oriel] energy_presentation="${presentation}" requires HACS plugin ` +
           `'${registryEntry.hacs?.name ?? registryEntry.elementTag}' which isn't installed. ` +
           `Falling back to built-in energy-distribution card.`,
