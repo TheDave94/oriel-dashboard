@@ -56,7 +56,7 @@ describe('oriel-air-quality-card', () => {
     el.hass = { states: {}, locale: { language: 'de' } };
     await el.updateComplete;
     const text = el.shadowRoot!.textContent || '';
-    expect(text).toContain('gesamt'); // de for editor.air_quality_overall
+    expect(text).toContain('Gesamt'); // de for editor.air_quality_overall
     expect(text).not.toContain('overall'); // would appear if it fell back to English
   });
 
