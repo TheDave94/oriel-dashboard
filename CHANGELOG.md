@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.29.2](https://github.com/TheDave94/oriel-dashboard/compare/v4.29.1...v4.29.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ci:** pin browser e2e to ubuntu-24.04 and clear gate/doc drift ([#224](https://github.com/TheDave94/oriel-dashboard/issues/224)) ([42aee80](https://github.com/TheDave94/oriel-dashboard/commit/42aee8004349028b66251315fba9457f18b209eb))
+
 ## [4.29.1](https://github.com/TheDave94/oriel-dashboard/compare/v4.29.0...v4.29.1) (2026-07-14)
 
 
