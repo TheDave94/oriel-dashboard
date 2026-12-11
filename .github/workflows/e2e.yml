@@ -76,7 +76,11 @@ jobs:
   browser:
     name: Browser E2E (Playwright, real HA)
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    # Pinned: `ubuntu-latest` moved to 26.04 and Playwright 1.60 refuses to
+    # install browsers there ("ERROR: Playwright does not support chromium on
+    # ubuntu26.04-x64"), which failed this job on main (run 48803140405).
+    # Revisit when Playwright ships 26.04 support.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -149,7 +153,9 @@ jobs:
   demo-browser:
     name: Browser E2E (demo HA)
     if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    # Pinned for the same reason as `browser` above: ubuntu-latest is 26.04,
+    # which Playwright 1.60 cannot install a browser on (main run 48803140405).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5

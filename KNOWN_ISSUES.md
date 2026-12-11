@@ -1,12 +1,5 @@
 # Known Issues
 
-> **⚠️ NEW FILE — pending David's approval.** Drafted by a CC session
-> (2026-06-02) to capture confirmed bugs surfaced when oriel was exercised inside
-> a fully-populated demo HA. It is **not yet committed**. If you'd rather these
-> live in `ROADMAP.md §2` (near-term plan) than a separate doc, say so and they'll
-> be moved — but these are *confirmed bugs*, not roadmap features, so a dedicated
-> known-issues queue is the cleaner home.
-
 A live queue of confirmed defects to fix, with file location, severity, and
 acceptance. This is **not** a wishlist (`ROADMAP.md` holds intended feature work)
 and **not** a deferral log (`DEFERRED.md` holds explicitly-held-back items).
@@ -87,37 +80,40 @@ actionable half.
   `tests/e2e-browser/sparkline-apex.spec.ts` (e2e — asserts a nonzero bounding
   box on the live demo).
 
-### F2 — `localize()` miss-semantics return the key (root fix)  · severity: medium · ⚠️ partially addressed
+### F2 — `localize()` miss-semantics return the key (root fix)  · severity: medium · ✅ FIXED v4.17.4 (#123)
 
+- **Root fix shipped v4.17.4 (#123):** `localize()` now returns `''` on a miss
+  (`src/utils/localize.ts:50-61`), so the `localize(key) || 'fallback'` idiom
+  fires everywhere. Covered by `tests/utils/localize.test.ts` ("miss-semantics
+  (F2-root)"), and the no-raw-key-in-DOM guarantee by
+  `tests/e2e-browser/no-raw-localization-keys.spec.ts`. The notes below are the
+  historical record of the bug and the interim v4.17.1 stopgap.
 - **Symptom already fixed (v4.17.1, #114):** raw localization keys no longer leak
   into the rendered UI, and that's guarded by
   `tests/e2e-browser/no-raw-localization-keys.spec.ts`. The concrete leak (F1's
   missing `sections.routines`) is closed.
-- **What remains open:** the underlying `localize()` miss-semantics. On a missing
-  key, `localize()` still returns the key-string (truthy), so the
-  `localize(...) || 'fallback'` idiom never fires — every defensive fallback is
-  silently bypassed. This root change was **deferred** because it touches every
-  `localize()` callsite (`src/utils/localize.ts`; representative callsite
-  `src/views/OverviewViewStrategy.ts:391`).
-- **Fix shape:** decide miss-semantics — either return empty/`undefined` on a miss
-  so `||` fallbacks fire, or sweep callsites to an explicit default param. Audit
-  all callsites either way. Medium.
-- **Done when:** a missing key yields the intended fallback (or an explicit
-  default) rather than the key-string. (The "no raw key in DOM" guarantee is
-  already enforced by the e2e guard above.)
+- **What had remained open (now closed):** the underlying `localize()`
+  miss-semantics. On a missing key, `localize()` returned the key-string
+  (truthy), so the `localize(...) || 'fallback'` idiom never fired. Fixed in
+  v4.17.4 (#123): `src/utils/localize.ts` returns `''` on a miss.
+- **Done:** a missing key yields the intended fallback (`''`), and the "no raw
+  key in DOM" guarantee is enforced by the e2e guard above.
 
-### F3 — custom-card schema field is `parsed_config`, not `card`/`config`  · severity: medium
+### F3 — custom-card schema field is `parsed_config`, not `card`/`config`  · severity: medium · ✅ FIXED v4.17.2 (#118)
 
+- **Fix (shipped v4.17.2, #118):** `card` and `config` are accepted as
+  render-time aliases for `parsed_config`, normalized once at strategy entry
+  (`src/utils/normalize-custom.ts`, wired in `src/oriel.ts:208-209`), with
+  precedence `parsed_config ?? card ?? config` so editor output always wins. An
+  entry with none of the three now warns instead of failing silently. Covered by
+  `tests/utils/normalize-custom.test.ts`.
 - **Where:** `src/types/strategy.ts` (CustomCard schema).
-- **Bug:** the field is named `parsed_config`. YAML-direct users hand-writing the
-  strategy reach for the natural `card:`/`config:`, which is ignored — the card
-  **silently doesn't render**. Editor-internal terminology has leaked into the
-  user-facing contract.
-- **Fix shape:** accept `card`/`config` as the user-facing alias (keep
-  `parsed_config` for back-compat / editor output), or at minimum document the
-  required field loudly and warn on the common mistake. Medium.
-- **Done when:** a hand-written custom card using the documented field renders,
-  and the previously-silent failure is either accepted or surfaced with a warning.
+- **Bug (historical):** the field was named `parsed_config`. YAML-direct users
+  hand-writing the strategy reached for the natural `card:`/`config:`, which was
+  ignored — the card **silently didn't render**. Editor-internal terminology had
+  leaked into the user-facing contract.
+- **Done:** a hand-written custom card using `card:`/`config:` renders, and an
+  entry with no config surfaces a `[oriel]` warning instead of silence.
 
 ### F1 — `sections.routines` translation key missing  · severity: minor (i18n) · ✅ FIXED v4.17.1 (#114)
 
