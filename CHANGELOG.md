@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.39.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.38.0...v4.39.0) (2026-12-11)
+
+
+### Features
+
+* **climate:** optional area grouping for the climate view ([#264](https://github.com/TheDave94/oriel-dashboard/issues/264)) ([4daecd9](https://github.com/TheDave94/oriel-dashboard/commit/4daecd9a7a05cc499b1ae020445f79901501d42d))
+
 ## [4.38.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.37.0...v4.38.0) (2026-12-11)
 
 
