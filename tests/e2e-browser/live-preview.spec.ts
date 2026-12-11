@@ -168,13 +168,36 @@ async function waitForPreviewState(
   { timeout = 10_000, interval = 250 }: { timeout?: number; interval?: number } = {},
 ): Promise<{ yaml: string; stats: string[] } | null> {
   const deadline = Date.now() + timeout;
-  let state = await readPreviewState(page);
+  let state = await safeRead(page);
   while (Date.now() < deadline) {
     if (state && state.yaml.includes('views:')) return state;
     await page.waitForTimeout(interval);
-    state = await readPreviewState(page);
+    state = await safeRead(page);
   }
   return state;
+}
+
+/**
+ * readPreviewState, tolerating a document swap.
+ *
+ * Changing the config makes Home Assistant rebuild the dashboard the editor
+ * is mounted in; when that lands between `evaluate` being sent and answered,
+ * Playwright raises "Execution context was destroyed, most likely because of
+ * a navigation". That is a race in the harness, not a preview failure: wait
+ * for the new document to settle and read again rather than failing the run.
+ */
+async function safeRead(page: Page): Promise<{ yaml: string; stats: string[] } | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await readPreviewState(page);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!/Execution context was destroyed|navigat/i.test(message)) throw err;
+      await page.waitForLoadState('load').catch(() => undefined);
+      await page.waitForTimeout(500);
+    }
+  }
+  return readPreviewState(page);
 }
 
 test.describe('Live preview', () => {

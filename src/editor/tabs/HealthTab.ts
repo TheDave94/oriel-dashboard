@@ -35,7 +35,7 @@ export function renderHealthTab(ctx: HealthTabContext): TemplateResult | typeof 
   if (issues.length === 0) return nothing;
 
   return html`
-    <div class="section">
+    <div class="section health-section">
       <div class="section-title">
         ${localize('editor.health.title') || 'Dashboard health check'}
       </div>
