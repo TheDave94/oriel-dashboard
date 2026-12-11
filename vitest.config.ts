@@ -1,24 +1,25 @@
 import { defineConfig } from 'vitest/config';
 import babel, { defineRolldownBabelPreset } from '@rolldown/plugin-babel';
 
-// Vite 8 swapped esbuild → OXC as its default transformer, and OXC does
-// not yet lower TC39 Stage-3 native decorators or the `accessor` keyword
-// (see oxc-project/oxc#9170 and the Vite 8 migration guide). Our Lit
-// cards use that syntax in 16 source files, so vitest 4 ends up handing
-// raw `@property accessor x` to Node's `vm.Script`, which V8 rejects
-// with `SyntaxError: Invalid or unexpected token`.
+// Why Babel is in this file at all:
 //
-// Recommended workaround (Vite discussion #21891): keep OXC as the
-// primary transformer and bolt Babel onto the pipeline for files that
-// actually contain decorators. Babel also strips TypeScript from those
-// files so OXC doesn't receive decorator-generated initializers attached
-// to definite-assignment assertions. The `rolldown.filter.code` hook
-// narrows Babel's input to files containing `@` so the fast OXC path
-// still handles everything else.
+// Vite 8 replaced its esbuild transformer with OXC. OXC is fast, but
+// it does not yet lower TC39 stage-3 native decorators or the
+// `accessor` keyword (oxc-project/oxc#9170, Vite 8 migration guide).
+// Oriel's Lit cards use exactly that syntax, in 16 source files, so
+// under vitest 4 those files reach Node's vm.Script untransformed
+// and V8 rejects them outright.
 //
-// Drop this plugin (and the @rolldown/plugin-babel + Babel devDeps)
-// once oxc#9170 lands and OXC lowers Stage-3 decorators natively.
-const decoratorsPreset = defineRolldownBabelPreset({
+// The fix (the workaround recommended in Vite discussion #21891) is
+// to leave OXC in charge of everything it can handle and apply
+// Babel only where decorators appear. The rolldown `code` filter
+// restricts Babel to inputs containing `@`, so plain modules keep
+// the fast path and decorated files get TypeScript stripping plus
+// the 2023-11 decorator semantics they were written against.
+//
+// Remove this preset — and the Babel/Rolldown devDependencies —
+// once OXC lowers stage-3 decorators natively.
+const stage3DecoratorPreset = defineRolldownBabelPreset({
   preset: () => ({
     plugins: [
       '@babel/plugin-transform-typescript',
@@ -33,21 +34,31 @@ const decoratorsPreset = defineRolldownBabelPreset({
 export default defineConfig({
   plugins: [
     babel({
-      presets: [decoratorsPreset],
+      presets: [stage3DecoratorPreset],
     }),
   ],
   test: {
+    // Unit tests live under tests/ and are named *.test.ts;
+    // the live-HA suites stay out of this run (they are invoked
+    // explicitly, with credentials, outside the unit gate).
     include: ['tests/**/*.test.ts'],
-    // happy-dom gives us document / window / customElements / Shadow DOM
-    // so we can mount and assert against the LitElement custom cards.
-    // ~5x faster than jsdom for this workload and has the APIs Lit
-    // needs (CSSStyleSheet, MutationObserver, MediaQueryList).
+
+    // happy-dom supplies document, window, customElements and
+    // Shadow DOM — enough to mount LitElement cards and assert on
+    // them — at roughly a fifth of jsdom's cost for this suite,
+    // including the CSSStyleSheet / MutationObserver /
+    // MediaQueryList surface Lit expects.
     environment: 'happy-dom',
     globals: false,
-    // Single shared setup wires LitElement + helper stubs (HA's <ha-card>,
-    // <ha-icon>, <action-handler> are not real customElements outside HA,
-    // so we register lightweight shims).
+
+    // One shared setup registers LitElement plus lightweight
+    // stand-ins for the HA-provided elements (<ha-card>,
+    // <ha-icon>, <action-handler>) that do not exist outside HA.
     setupFiles: ['./tests/setup.ts'],
+
+    // Coverage is a reporting aid, not a gate threshold: v8 over
+    // the shipped sources, excluding type-only modules and the
+    // editor (covered by its own tests elsewhere).
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],

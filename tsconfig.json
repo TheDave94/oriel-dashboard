@@ -1,30 +1,60 @@
 {
+  // Oriel's own build settings. Only the application sources under
+  // src/ are part of the shipped bundle, so only they are type-checked
+  // by the tsc gate; the test runner transpiles tests on its own path.
   "include": ["src/**/*"],
   "compilerOptions": {
+    // Language level: ES2020 modules, resolved the classic Node way
+    // (bare specifiers such as `lit` and `js-yaml` walk node_modules).
     "target": "ES2020",
     "module": "ES2020",
     "moduleResolution": "Node",
+
+    // Emit location and artefacts for the webpack/ts-loader build.
     "outDir": "./dist",
+    "sourceMap": true,
+
+    // Interop needed by the codebase as written: JSON translation
+    // modules are imported directly, plain JS may sit next to the
+    // TypeScript, and default imports of CJS-shaped packages
+    // (js-yaml, HA/Lit typings) must type-check without ceremony.
     "resolveJsonModule": true,
     "allowJs": true,
-    "sourceMap": true,
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
+
+    // Strictness is the contract for this registry-heavy code: every
+    // implicit-any, implicit-this, missing-return, nullable-deref and
+    // fallthrough hazard stays an error. The individual flags are
+    // spelled out (in addition to `strict`) so that relaxing `strict`
+    // later cannot silently loosen them.
     "strict": true,
     "noImplicitAny": true,
     "noImplicitThis": true,
     "noImplicitReturns": true,
     "strictNullChecks": true,
     "noFallthroughCasesInSwitch": true,
-    // Indexed access of T returns `T | undefined`, forcing every
-    // `hass.states[id]` / `entities[i]` to be guarded explicitly.
-    // Catches the "value isn't there" bug class at type-check time.
+
+    // Registry lookups dominate the hot paths: an absent entity id is
+    // routine, not exceptional. Indexed access therefore yields
+    // `T | undefined`, which forces each `hass.states[id]` /
+    // `entities[i]` read to be guarded where it happens instead of
+    // blowing up later at runtime on a wall panel.
     "noUncheckedIndexedAccess": true,
+
+    // File names are case-sensitive on the servers this ships to,
+    // even when a contributor's laptop filesystem is not.
     "forceConsistentCasingInFileNames": true,
+
+    // Do not re-litigate the declaration files bundled with lit,
+    // Home Assistant and js-yaml on every run; our own sources are
+    // still fully checked.
     "skipLibCheck": true,
-    // Cards use stage-3 standard decorators (`@property() accessor x`)
-    // since v2.2 — the `accessor` keyword owns the slot, so the
-    // [[Define]] semantics no longer conflict with Lit's reactivity.
+
+    // Cards declare reactive fields with the standard stage-3
+    // decorator spelling (`@property() accessor x`). `accessor` owns
+    // the property slot itself, so class fields must use [[Define]]
+    // semantics to cooperate with Lit rather than fight it.
     "useDefineForClassFields": true
   }
 }
