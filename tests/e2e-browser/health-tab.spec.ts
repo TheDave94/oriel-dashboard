@@ -121,12 +121,34 @@ async function mountEditor(page: Page, initialConfig: Record<string, unknown>): 
 }
 
 /**
+ * `page.evaluate`, tolerant of the document being swapped underneath it.
+ *
+ * Clicking Fix fires `config-changed`, Home Assistant rebuilds the dashboard
+ * the editor is mounted in, and an evaluate that is in flight when that
+ * happens dies with "Execution context was destroyed". That is a race in the
+ * harness, not a health-tab failure; wait for the new document and read again.
+ */
+async function evaluateAfterSettle<T>(page: Page, fn: () => T): Promise<T> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await page.evaluate(fn);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!/Execution context was destroyed|navigat/i.test(message)) throw err;
+      await page.waitForLoadState('load').catch(() => undefined);
+      await page.waitForTimeout(500);
+    }
+  }
+  return page.evaluate(fn);
+}
+
+/**
  * Read out the number of Health-tab issue rows currently rendered
  * inside the editor's shadow DOM. Returns 0 when the section is not
  * present (which is the expected state for clean configs).
  */
 async function countHealthIssues(page: Page): Promise<number> {
-  return page.evaluate(() => {
+  return evaluateAfterSettle(page, () => {
     const host = document.querySelector('#oriel-test-host');
     const editor = host?.querySelector('oriel-editor') as HTMLElement | null;
     if (!editor?.shadowRoot) return -1;
@@ -148,7 +170,7 @@ async function countHealthIssues(page: Page): Promise<number> {
  * Click the first "Fix" button rendered in the Health section.
  */
 async function clickFirstFix(page: Page): Promise<void> {
-  await page.evaluate(() => {
+  await evaluateAfterSettle(page, () => {
     const host = document.querySelector('#oriel-test-host');
     const editor = host?.querySelector('oriel-editor') as HTMLElement | null;
     if (!editor?.shadowRoot) throw new Error('editor not mounted');
