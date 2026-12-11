@@ -139,6 +139,23 @@ function removeBinarySensorsShadowedByPercentSensors(entityIds: string[], hass: 
  * after the registry exclusions, the platform opt-outs and the
  * battery-level test, with same-device binary duplicates removed.
  */
+/**
+ * Whether the user asked for this battery to be left out of the batteries
+ * surface, by entity id or by the device it belongs to. Local to that
+ * surface: the entity keeps its tiles everywhere else (upstream 492/508).
+ */
+function isIgnoredBattery(
+  entityId: string,
+  entry: EntityRegistryEntry | undefined,
+  config: OrielConfig
+): boolean {
+  if (config.battery_ignored_entities?.includes(entityId)) return true;
+  const devices = config.battery_ignored_devices;
+  if (!devices || devices.length === 0) return false;
+  const deviceId = entry?.device_id;
+  return typeof deviceId === 'string' && devices.includes(deviceId);
+}
+
 export function getBatteryEntities(hass: HomeAssistant, config: OrielConfig): string[] {
   const candidates = [...Registry.getEntityIdsForDomain('sensor'), ...Registry.getEntityIdsForDomain('binary_sensor')];
   const batteryIds: string[] = [];
@@ -148,6 +165,7 @@ export function getBatteryEntities(hass: HomeAssistant, config: OrielConfig): st
     const entry = Registry.getEntity(entityId);
     if (!passesRegistryExclusions(entityId, entry)) continue;
     if (droppedByPlatformOptOut(entry, config)) continue;
+    if (isIgnoredBattery(entityId, entry, config)) continue;
     if (reportsBatteryLevel(entityId, state)) batteryIds.push(entityId);
   }
   return removeBinarySensorsShadowedByPercentSensors(batteryIds, hass);

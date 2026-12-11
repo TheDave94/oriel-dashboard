@@ -601,6 +601,15 @@ export interface OrielConfig {
   hide_mobile_app_batteries?: boolean;
   /** Hide battery_notes helper entities. Default: false. */
   hide_battery_notes_entities?: boolean;
+  /**
+   * Battery entities to leave out of the batteries view and its summary,
+   * by entity id. A phone whose battery is always low, a sensor whose level
+   * is meaningless, a spare device in a drawer - excluding it from *this*
+   * surface is not the same as hiding the entity everywhere (upstream 492/508).
+   */
+  battery_ignored_entities?: string[];
+  /** Same, by device id: every battery entity on that device is left out. */
+  battery_ignored_devices?: string[];
   /** Below this percent a battery counts as critical. Default: 20. */
   battery_critical_threshold?: number;
   /** Below this percent a battery counts as low. Default: 50. */
