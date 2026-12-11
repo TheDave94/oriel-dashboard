@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.31.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.30.0...v4.31.0) (2026-12-11)
+
+
+### Features
+
+* **tiles:** cover state line + configurable tap actions for generated tiles ([#218](https://github.com/TheDave94/oriel-dashboard/issues/218)) ([#227](https://github.com/TheDave94/oriel-dashboard/issues/227)) ([882094f](https://github.com/TheDave94/oriel-dashboard/commit/882094f6531fadc4680293962fd1d6cb8bbf709e))
+
 ## [4.30.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.29.2...v4.30.0) (2026-12-11)
 
 
