@@ -1,107 +1,118 @@
-// ====================================================================
-// PERFORMANCE DEBUG — Activated via ?oriel_debug=true query parameter
-// ====================================================================
-// Logs timing data to browser console. Playwright reads console messages
-// to analyze performance without modifying production behavior.
-// ====================================================================
+// Opt-in diagnostics, switched on by putting `oriel_debug` in the page's
+// query string (any value, including none — presence is the switch).
+//
+// Everything here is a no-op while the switch is off, so callers can
+// sprinkle timers and log lines through hot paths without paying for
+// them, and without guarding each call. While it is on, timings go to
+// the console as Performance measures (readable later by the debug
+// panel and by `__s42_dump`), messages go to the console and to the
+// floating panel, and `set hass` traffic is counted per component.
 
-const DEBUG_PARAM = 'oriel_debug';
+/** Query parameter whose presence turns diagnostics on. */
+const PARAM_NAME = 'oriel_debug';
 
-/** Check if debug mode is active (cached after first check) */
-let _debugActive: boolean | null = null;
+/** Mark and measure names carry this prefix, so they are easy to find. */
+const MEASURE_PREFIX = 'oriel';
+
+/** Cached answer for {@link isDebugActive}; `undefined` = not asked yet. */
+let debugActive: boolean | undefined;
 
 export function isDebugActive(): boolean {
-  if (_debugActive !== null) return _debugActive;
-  try {
-    _debugActive = new URLSearchParams(window.location.search).has(DEBUG_PARAM);
-  } catch {
-    _debugActive = false;
+  if (debugActive === undefined) {
+    try {
+      debugActive = new URLSearchParams(window.location.search).has(PARAM_NAME);
+    } catch {
+      // No window to read a query string from (tests, workers) — off.
+      debugActive = false;
+    }
   }
-  return _debugActive;
+  return debugActive;
 }
 
-/** Start a named performance timer */
+/** Open a named timing span. */
 export function timeStart(label: string): void {
   if (!isDebugActive()) return;
-  performance.mark(`oriel-start-${label}`);
+  performance.mark(`${MEASURE_PREFIX}-start-${label}`);
 }
 
-/** End a named timer and log the duration */
+/** Close a span opened by {@link timeStart} and log how long it took. */
 export function timeEnd(label: string): void {
   if (!isDebugActive()) return;
-  const startMark = `oriel-start-${label}`;
-  const endMark = `oriel-end-${label}`;
+  const endMark = `${MEASURE_PREFIX}-end-${label}`;
   performance.mark(endMark);
   try {
-    const measure = performance.measure(`oriel-${label}`, startMark, endMark);
+    const measure = performance.measure(`${MEASURE_PREFIX}-${label}`, `${MEASURE_PREFIX}-start-${label}`, endMark);
     console.log(`[oriel-perf] ${label}: ${measure.duration.toFixed(2)}ms`);
   } catch {
-    // Start mark missing — timer was never started
+    // The start mark was never set, so there is nothing to measure.
   }
 }
 
-/** Log a debug message (only when debug active) */
+/** Log a diagnostic message, to the console and to the debug panel. */
 export function debugLog(message: string, ...args: unknown[]): void {
   if (!isDebugActive()) return;
   console.log(`[oriel-debug] ${message}`, ...args);
-  // Also feed the floating debug panel — lazy-imported so the panel
-  // module isn't part of the main chunk in production.
-  void import('./debug-panel').then(({ pushLog, installDebugPanel }) => {
+
+  // The panel is a separate, lazily loaded module so it stays out of the
+  // main bundle for everyone who never turns diagnostics on. Arguments
+  // are rendered into the panel line as JSON.
+  const panelLine = args.length > 0 ? `${message} ${args.map((arg) => JSON.stringify(arg)).join(' ')}` : message;
+  void import('./debug-panel').then(({ installDebugPanel, pushLog }) => {
     installDebugPanel();
-    pushLog(
-      args.length > 0
-        ? `${message} ${args.map((a) => JSON.stringify(a)).join(' ')}`
-        : message,
-    );
+    pushLog(panelLine);
   });
 }
 
-/** Track how often set hass() is called on a component */
-const _hassCallCounts = new Map<string, number>();
-let _hassLogInterval: ReturnType<typeof setInterval> | null = null;
+// Per-component `set hass` counts since the last report. A single timer,
+// started by the first tracked update, reports and clears them every
+// five seconds for as long as the page lives.
+const hassUpdateCounts = new Map<string, number>();
+let reportTimer: ReturnType<typeof setInterval> | null = null;
 
+function reportHassUpdateCounts(): void {
+  if (hassUpdateCounts.size === 0) return;
+  const counts = [...hassUpdateCounts].map(([name, count]) => `${name}=${count}`).join(', ');
+  console.log(`[oriel-perf] hass-updates/5s: ${counts}`);
+  hassUpdateCounts.clear();
+}
+
+/** Count one `set hass` call on a component, for the periodic report. */
 export function trackHassUpdate(componentName: string): void {
   if (!isDebugActive()) return;
-  _hassCallCounts.set(componentName, (_hassCallCounts.get(componentName) || 0) + 1);
-
-  // Log aggregated counts every 5 seconds
-  if (!_hassLogInterval) {
-    _hassLogInterval = setInterval(() => {
-      if (_hassCallCounts.size === 0) return;
-      const entries = Array.from(_hassCallCounts.entries())
-        .map(([name, count]) => `${name}=${count}`)
-        .join(', ');
-      console.log(`[oriel-perf] hass-updates/5s: ${entries}`);
-      _hassCallCounts.clear();
-    }, 5000);
+  hassUpdateCounts.set(componentName, (hassUpdateCounts.get(componentName) ?? 0) + 1);
+  if (reportTimer === null) {
+    reportTimer = setInterval(reportHassUpdateCounts, 5000);
   }
 }
 
-/** Dump all s42 performance measures to console as sorted table */
-function dumpAllMeasures(): void {
-  const entries = performance
+/** Print every recorded measure, oldest first, plus their total. */
+function showRecordedMeasures(): void {
+  const prefix = `${MEASURE_PREFIX}-`;
+  const measures = performance
     .getEntriesByType('measure')
-    .filter((e) => e.name.startsWith('oriel-'))
+    .filter((entry) => entry.name.startsWith(prefix))
     .sort((a, b) => a.startTime - b.startTime);
 
-  if (entries.length === 0) {
+  if (measures.length === 0) {
     console.log('[oriel-perf] No measures recorded. Load page with ?oriel_debug=true');
     return;
   }
 
   console.table(
-    entries.map((e) => ({
-      name: e.name.replace('oriel-', ''),
-      start: `${e.startTime.toFixed(1)}ms`,
-      duration: `${e.duration.toFixed(2)}ms`,
+    measures.map((entry) => ({
+      name: entry.name.slice(prefix.length),
+      start: `${entry.startTime.toFixed(1)}ms`,
+      duration: `${entry.duration.toFixed(2)}ms`,
     }))
   );
 
-  const total = entries.reduce((sum, e) => sum + e.duration, 0);
-  console.log(`[oriel-perf] Total measured: ${total.toFixed(2)}ms across ${entries.length} measures`);
+  const totalDuration = measures.reduce((sum, entry) => sum + entry.duration, 0);
+  console.log(`[oriel-perf] Total measured: ${totalDuration.toFixed(2)}ms across ${measures.length} measures`);
 }
 
-// Expose globally for console access
+// Console handle for the measure dump above. The name is part of the
+// diagnostics contract people already have in their muscle memory, so
+// it stays exactly as it was.
 if (typeof window !== 'undefined') {
-  (window as any).__s42_dump = dumpAllMeasures;
+  (window as unknown as Record<string, unknown>).__s42_dump = showRecordedMeasures;
 }
