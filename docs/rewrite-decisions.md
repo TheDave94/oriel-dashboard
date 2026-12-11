@@ -100,6 +100,7 @@ files and re-records the corpus in the same commit.
 | D13 | New opt-in `views_order`: tab order of the generated views, by path | landed | [D13-new-opt-in-views-order-tab-order-of-the.md](deltas/D13-new-opt-in-views-order-tab-order-of-the.md) |
 | D14 | New opt-in `climate_group_by_area`: the climate view groups thermostats by area instead of by activity | landed | [D14-new-opt-in-climate-group-by-area.md](deltas/D14-new-opt-in-climate-group-by-area.md) |
 | D15 | New opt-in `nested_cover_groups`: a cover group’s members follow their parent in the covers view | landed | [D15-nested-cover-groups.md](deltas/D15-nested-cover-groups.md) |
+| D16 | New opt-in `climate_reactive_grouping`: the climate view re-buckets thermostats on state change instead of only at load | landed | [D16-climate-reactive-grouping.md](deltas/D16-climate-reactive-grouping.md) |
 
 
 ## 5. What I will not churn, and why

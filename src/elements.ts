@@ -44,6 +44,7 @@ export const CARD_TAGS = [
   'oriel-routines-card',
   'oriel-screensaver-card',
   'oriel-camera-card',
+  'oriel-climate-group-card',
   'oriel-section-metrics',
   'oriel-lazy-card',
   'oriel-voice-fab',
