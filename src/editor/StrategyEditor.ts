@@ -318,7 +318,7 @@ class OrielEditor extends LitElement {
   // -- Styles -----------------------------------------------------------
 
   static styles = css`
-    /* -- Base layout --------------------------------------------------- */
+    /* === Container & sections === */
     .card-config {
       padding: 16px;
       font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
@@ -342,8 +342,19 @@ class OrielEditor extends LitElement {
       color: var(--primary-text-color);
       letter-spacing: 0.01em;
     }
+    .section-divider {
+      margin: 28px 0 12px;
+      padding: 0;
+    }
+    .section-divider-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--secondary-text-color);
+    }
 
-    /* -- Form rows ----------------------------------------------------- */
+    /* === Form controls === */
     .form-row {
       display: flex;
       align-items: center;
@@ -387,7 +398,6 @@ class OrielEditor extends LitElement {
       color: var(--primary-text-color);
     }
 
-    /* -- Native <select> — HA-like ------------------------------------- */
     select,
     .form-row select {
       cursor: pointer;
@@ -417,7 +427,6 @@ class OrielEditor extends LitElement {
       border-color: var(--primary-color);
     }
 
-    /* -- Native <input type="text/number"> — HA-like ------------------- */
     input[type="text"],
     input[type="number"] {
       font-family: inherit;
@@ -445,7 +454,6 @@ class OrielEditor extends LitElement {
       opacity: 0.7;
     }
 
-    /* -- Native <textarea> — YAML editors ------------------------------ */
     textarea {
       font-family: "Roboto Mono", "SFMono-Regular", "Consolas", "Liberation Mono", monospace;
       font-size: 12px;
@@ -475,7 +483,6 @@ class OrielEditor extends LitElement {
       font-family: inherit;
     }
 
-    /* -- Buttons — HA-like --------------------------------------------- */
     button {
       font-family: inherit;
       font-size: 14px;
@@ -514,7 +521,7 @@ class OrielEditor extends LitElement {
       border-color: var(--error-color, #db4437);
     }
 
-    /* -- Area list ----------------------------------------------------- */
+    /* === Area list === */
     .area-list {
       border: 1px solid var(--divider-color);
       border-radius: var(--ha-card-border-radius, 12px);
@@ -592,7 +599,7 @@ class OrielEditor extends LitElement {
       font-style: italic;
     }
 
-    /* -- Section order list --------------------------------------------- */
+    /* === Section order === */
     .section-order-list {
       border: 1px solid var(--divider-color);
       border-radius: var(--ha-card-border-radius, 12px);
@@ -690,7 +697,7 @@ class OrielEditor extends LitElement {
       cursor: pointer;
     }
 
-    /* -- Entity groups ------------------------------------------------- */
+    /* === Entity groups === */
     .entity-groups {
       padding-top: 8px;
     }
@@ -752,8 +759,6 @@ class OrielEditor extends LitElement {
       font-size: 12px;
       transition: transform 0.2s;
     }
-
-    /* -- Entity list --------------------------------------------------- */
     .entity-list {
       padding: 8px 12px 8px 36px;
       border-top: 1px solid var(--divider-color);
@@ -787,7 +792,7 @@ class OrielEditor extends LitElement {
       font-style: italic;
     }
 
-    /* -- Badge entity management --------------------------------------- */
+    /* === Badge management === */
     .badge-separator {
       padding: 8px 0 4px;
       font-size: 12px;
@@ -858,7 +863,7 @@ class OrielEditor extends LitElement {
       white-space: nowrap;
     }
 
-    /* -- Entity search picker ------------------------------------------ */
+    /* === Entity search picker === */
     .entity-search-picker {
       position: relative;
       flex: 1;
@@ -932,7 +937,7 @@ class OrielEditor extends LitElement {
       font-size: 13px;
     }
 
-    /* -- Favorites / Room Pins list items ------------------------------ */
+    /* === Entity list items (favorites, room pins) === */
     .entity-list-container {
       border: 1px solid var(--divider-color);
       border-radius: var(--ha-card-border-radius, 12px);
@@ -991,7 +996,7 @@ class OrielEditor extends LitElement {
       margin-top: 2px;
     }
 
-    /* -- Custom view/card/badge items ---------------------------------- */
+    /* === Custom items === */
     .custom-item {
       border: 1px solid var(--divider-color);
       border-radius: var(--ha-card-border-radius, 12px);
@@ -1042,113 +1047,7 @@ class OrielEditor extends LitElement {
       min-height: 16px;
     }
 
-    /* -- Section dividers ---------------------------------------------- */
-    .section-divider {
-      margin: 28px 0 12px;
-      padding: 0;
-    }
-    .section-divider-title {
-      font-size: 13px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--secondary-text-color);
-    }
-
-    /* -- Mobile responsive --------------------------------------------- */
-    @media (max-width: 600px) {
-      .card-config {
-        padding: 12px 8px;
-      }
-      .section {
-        margin-bottom: 16px;
-      }
-      .section-title {
-        font-size: 15px;
-        margin-bottom: 8px;
-      }
-      .form-row {
-        flex-wrap: wrap;
-        gap: 4px;
-      }
-      .form-row label {
-        font-size: 13px;
-      }
-      .description {
-        margin-left: 26px;
-        margin-bottom: 12px;
-        font-size: 11px;
-      }
-
-      select,
-      .form-row select {
-        width: 100%;
-        min-width: 0;
-        font-size: 13px;
-        padding: 8px 28px 8px 10px;
-      }
-      input[type="text"],
-      input[type="number"] {
-        width: 100%;
-        font-size: 13px;
-        padding: 8px 10px;
-      }
-      textarea {
-        font-size: 11px;
-        padding: 10px;
-        min-height: 60px;
-      }
-
-      .entity-search-picker {
-        width: 100%;
-      }
-      .entity-search-results {
-        max-height: 240px;
-      }
-      .entity-search-result {
-        padding: 8px 10px;
-      }
-
-      .area-header {
-        padding: 10px 12px;
-      }
-      .area-content {
-        padding: 0 8px 8px 24px;
-      }
-      .entity-list {
-        padding: 6px 8px 6px 16px;
-      }
-
-      .custom-item {
-        padding: 12px;
-      }
-      .custom-item-row {
-        flex-direction: column;
-      }
-
-      .entity-list-item {
-        padding: 8px 10px;
-      }
-      .entity-list-item .item-entity-id {
-        display: block;
-        margin-left: 0;
-        margin-top: 2px;
-      }
-
-      .badge-add-section {
-        flex-wrap: wrap;
-      }
-
-      .btn-primary {
-        padding: 8px 16px;
-        font-size: 13px;
-      }
-    }
-
-    /* -- Setup wizard (v3.1.0) ----------------------------------------- */
-    ${unsafeCSS(SETUP_TAB_CSS)}
-
-    /* -- Migration banner (v3.4.3) ------------------------------------- */
+    /* === Banners === */
     .oriel-migration-banner {
       background: color-mix(in srgb, var(--info-color, #2196f3) 12%, transparent);
       border: 1px solid var(--info-color, #2196f3);
@@ -1190,8 +1089,6 @@ class OrielEditor extends LitElement {
       display: flex;
       justify-content: flex-end;
     }
-
-    /* -- Usage suggestion banner (v3.5.1) ------------------------------ */
     .oriel-usage-banner {
       background: color-mix(in srgb, var(--accent-color, #ff9800) 12%, transparent);
       border: 1px solid var(--accent-color, #ff9800);
@@ -1231,29 +1128,93 @@ class OrielEditor extends LitElement {
       padding: 6px 14px;
       cursor: pointer;
     }
+
+    /* === Setup wizard styles (from SetupTab) === */
+    ${unsafeCSS(SETUP_TAB_CSS)}
+
+    /* === Responsive adjustments === */
+    @media (max-width: 600px) {
+      .card-config {
+        padding: 12px 8px;
+      }
+      .section {
+        margin-bottom: 16px;
+      }
+      .section-title {
+        font-size: 15px;
+        margin-bottom: 8px;
+      }
+      .form-row {
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .form-row label {
+        font-size: 13px;
+      }
+      .description {
+        margin-left: 26px;
+        margin-bottom: 12px;
+        font-size: 11px;
+      }
+      select,
+      .form-row select {
+        width: 100%;
+        min-width: 0;
+        font-size: 13px;
+        padding: 8px 28px 8px 10px;
+      }
+      input[type="text"],
+      input[type="number"] {
+        width: 100%;
+        font-size: 13px;
+        padding: 8px 10px;
+      }
+      textarea {
+        font-size: 11px;
+        padding: 10px;
+        min-height: 60px;
+      }
+      .entity-search-picker {
+        width: 100%;
+      }
+      .entity-search-results {
+        max-height: 240px;
+      }
+      .entity-search-result {
+        padding: 8px 10px;
+      }
+      .area-header {
+        padding: 10px 12px;
+      }
+      .area-content {
+        padding: 0 8px 8px 24px;
+      }
+      .entity-list {
+        padding: 6px 8px 6px 16px;
+      }
+      .custom-item {
+        padding: 12px;
+      }
+      .custom-item-row {
+        flex-direction: column;
+      }
+      .entity-list-item {
+        padding: 8px 10px;
+      }
+      .entity-list-item .item-entity-id {
+        display: block;
+        margin-left: 0;
+        margin-top: 2px;
+      }
+      .badge-add-section {
+        flex-wrap: wrap;
+      }
+      .btn-primary {
+        padding: 8px 16px;
+        font-size: 13px;
+      }
+    }
   `;
-
-  // -- Main render ------------------------------------------------------
-
-  /**
-   * Open the current dashboard URL in a new tab so the user can see
-   * the effects of their config without manually navigating. Tries
-   * to derive the dashboard URL from the editor's location — the
-   * editor opens inside HA's dashboard editor modal, so the
-   * referrer URL contains the dashboard's storage URL path. Falls
-   * back to opening / which lands on HA's default dashboard.
-   *
-   * Roadmap A3 (lighter): can't render a live preview without an
-   * iframe sandbox, but eliminating the "navigate manually to see
-   * the result" friction is the bulk of the UX win.
-   */
-  /**
-   * Toggle the live-preview side panel. First-time enable lazy-
-   * instantiates the runner + kicks off an initial generate(). Disable
-   * cancels any pending timer and clears state. The runner is reused
-   * across visible/hidden cycles within the same editor lifetime to
-   * avoid re-importing the strategy module on every toggle.
-   */
   private _toggleLivePreview(): void {
     if (this._livePreviewState.visible) {
       this._livePreviewRunner?.cancel();
