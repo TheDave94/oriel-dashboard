@@ -72,6 +72,7 @@ const loadModules = (): Promise<unknown[]> => Promise.all([
   import('./cards/LightsGroupCard'),
   import('./cards/CoversGroupCard'),
   import('./cards/ZonePresenceCard'),
+  import('./cards/ClimateGroupCard'),
   import('./cards/LazyCard'),
   import('./cards/SectionMetricsCard'),
   import('./cards/ScreensaverCard'),

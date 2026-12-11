@@ -395,6 +395,16 @@ export interface OrielConfig {
    * house with several identically named thermostats stays readable.
    */
   climate_group_by_area?: boolean;
+  /**
+   * Climate view: re-bucket thermostats on every state change instead of
+   * only at generate() time (upstream 546). HA never re-runs a strategy's
+   * generate() when a state changes, so without this a thermostat that
+   * starts heating stays filed under "idle" until a reload.
+   *
+   * Off by default: it replaces the static sections with a reactive card,
+   * which is a visible change to the view's structure.
+   */
+  climate_reactive_grouping?: boolean;
   /** Humidity summary tile. Default: false. Thresholds below. */
   show_humidity_summary?: boolean;
   /** Below this humidity percent the tile reads "Dry". Default: 30. */
