@@ -11,7 +11,7 @@ import type { OrielConfig, CustomCard, CustomSection } from '../types/strategy';
 import { DEFAULT_SECTIONS_ORDER } from '../types/strategy';
 import type { LovelaceViewConfig, LovelaceSectionConfig, LovelaceBadgeConfig, LovelaceCardConfig } from '../types/lovelace';
 import { Registry } from '../Registry';
-import { collectPersons, findWeatherEntity, findDummySensor } from '../utils/entity-filter';
+import { collectPersons, findWeatherEntity } from '../utils/entity-filter';
 import { getVisibleAreas } from '../utils/name-utils';
 import { createPersonBadges } from '../utils/badge-builder';
 import { createOverviewSection, createCustomCardsSection } from '../sections/OverviewSection';
@@ -205,7 +205,6 @@ class OrielViewOverview extends HTMLElement {
       configuredWeather && hass.states[configuredWeather]
         ? configuredWeather
         : findWeatherEntity(hass);
-    const someSensorId = findDummySensor(hass);
 
     // Person badges (default-on; user can suppress via config to swap in
     // their own person badges through custom_badges instead).
@@ -252,8 +251,11 @@ class OrielViewOverview extends HTMLElement {
     // Build built-in sections. Custom cards targeting the in-overview
     // positions (#63 overview_top, #153 summaries) are consumed here rather
     // than by the generic per-section append loop below.
+    // `someSensorId` is still declared by OverviewSectionParams but is
+    // never read by createOverviewSection, so it is passed as null
+    // rather than computed from a dummy-sensor lookup.
     const overviewSection = createOverviewSection({
-      someSensorId,
+      someSensorId: null,
       showSearchCard,
       config: dashboardConfig,
       hass,
