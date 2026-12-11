@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.37.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.36.0...v4.37.0) (2026-12-11)
+
+
+### Features
+
+* **views:** views_order - choose the tab order of generated views ([#263](https://github.com/TheDave94/oriel-dashboard/issues/263)) ([4523dcc](https://github.com/TheDave94/oriel-dashboard/commit/4523dcc3b2de08fe658f9d607303e62a43941ce2))
+
 ## [4.36.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.35.2...v4.36.0) (2026-12-11)
 
 
