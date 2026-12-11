@@ -33,11 +33,8 @@ name: Release Build
 # install and proving they install. Either can be retried independently.
 
 on:
-  # 'created' fires for DRAFT releases; 'published' is kept so a manually
-  # published (non-draft) release still builds. release-please-config.json
-  # sets draft: true, so the normal path is created -> build -> publish.
   release:
-    types: [created, published]
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -57,40 +54,12 @@ jobs:
     steps:
       - name: Determine ref
         id: ref
-        # The API lookup below needs a token, and this step runs BEFORE
-        # actions/checkout, so there is no `origin` remote yet — asking git
-        # about the tag here can only fail, which is what made the first
-        # dispatch build a tag that did not exist.
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          # A DRAFT release carries a tag_name but the git tag does not exist
-          # yet - GitHub creates it when the draft is published. Building a
-          # draft therefore uses target_commitish, or checkout fails on a ref
-          # that is not there.
-          ref="${{ github.event.inputs.tag }}"
-          if [ -z "$ref" ]; then ref="${{ github.event.release.tag_name }}"; fi
-          if [ -n "$ref" ]; then
-            # A DRAFT release has a tag_name but no git tag yet, so ask the
-            # API what commit it points at. This replaces a `git ls-remote`
-            # check that cannot work before checkout.
-            # The releases-by-tag endpoint does NOT return drafts (404), so a
-            # draft has to be found in the release listing, which does include
-            # them for an authenticated caller.
-            target=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-              --jq ".[] | select(.tag_name == \"$ref\") | select(.draft) | .target_commitish" 2>/dev/null || true)
-            # Only trust a plausible ref: an API error body is not a commit.
-            if echo "$target" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
-              echo "draft release: building its target commit $target"
-              ref="$target"
-            fi
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            echo "ref=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
           fi
-          if [ -z "$ref" ]; then
-            echo "::error::no ref to build from"
-            exit 1
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "building $ref"
 
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
@@ -121,34 +90,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Every `gh release ...` subcommand resolves the release BY TAG, and
-          # a draft is not reachable by tag (404) - which is why this upload
-          # failed with "release not found" while the draft plainly existed.
-          # Drafts are only addressable by id, so the id is resolved once and
-          # used for both the upload and the publish.
-          tag="${{ github.event.release.tag_name }}"
-          if [ -z "$tag" ]; then tag="${{ github.event.inputs.tag }}"; fi
-          rid=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-            --jq ".[] | select(.tag_name == \"$tag\") | .id" 2>/dev/null | head -1)
-          if [ -z "$rid" ]; then
-            # Not a draft (or not found): fall back to the tag-based path that
-            # works for published releases.
-            gh release upload "${{ steps.ref.outputs.ref }}" dist/* --clobber
-            echo "uploaded by tag"
-            exit 0
-          fi
-
-          for f in dist/*; do
-            name=$(basename "$f")
-            gh api -X POST "repos/${GITHUB_REPOSITORY}/releases/$rid/assets?name=$name" \
-              -H "Content-Type: application/octet-stream" --input "$f" >/dev/null
-          done
-          echo "uploaded $(ls dist | wc -l) assets to release $rid"
-
-          # Publish only now that the assets are on it, so a failure above
-          # leaves an invisible draft rather than a live release with holes.
-          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/$rid" -F draft=false >/dev/null
-          echo "published $tag"
+          cd dist
+          # --clobber overwrites any existing same-named asset (idempotent rerun).
+          gh release upload "${{ steps.ref.outputs.ref }}" * --clobber
 
   verify-install:
     name: Verify HACS install of published assets

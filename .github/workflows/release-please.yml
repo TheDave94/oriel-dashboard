@@ -81,20 +81,6 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           release-type: node
 
-      # Draft releases do NOT fire GitHub's `release` events, so the build
-      # cannot be triggered by the draft's creation. Dispatch it explicitly
-      # for the tag release-please just produced; release-build builds from
-      # the draft's target commit, uploads the assets, then publishes it.
-      - name: Dispatch the asset build for the new draft
-        if: ${{ steps.release.outputs.releases_created == 'true' }}
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          tag="${{ steps.release.outputs.tag_name }}"
-          if [ -z "$tag" ]; then echo "no tag produced, nothing to build"; exit 0; fi
-          echo "dispatching release-build for $tag"
-          gh workflow run release-build.yml --repo "$GITHUB_REPOSITORY" -f tag="$tag"
-
       # ## Autonomous release flow
       #
       # Arms GitHub's native auto-merge on the release PR as soon as
