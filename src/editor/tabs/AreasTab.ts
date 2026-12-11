@@ -18,7 +18,7 @@ import { localize } from '../../utils/localize';
 import { getOrderedFloorIds } from '../../utils/name-utils';
 
 export const ROOM_SECTION_LABEL: Record<RoomSectionKey, string> = {
-  lights: 'room.lighting', locks: 'room.locks', climate: 'room.climate',
+  lights: 'room.lighting', switches: 'room.switches', locks: 'room.locks', climate: 'room.climate',
   covers: 'room.covers', curtains: 'room.curtains', windows: 'room.windows',
   media: 'room.media', scenes: 'room.scenes', vacuums: 'room.vacuums', misc: 'room.misc',
   automations: 'room.automations', scripts: 'room.scripts',

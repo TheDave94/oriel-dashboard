@@ -767,13 +767,20 @@ function scriptTile(entityId: string, ctx: TileContext): LovelaceCardConfig {
  * section), fans, switches, humidifiers, valves, water heaters and
  * sirens, most-recently-changed first.
  */
-function buildMiscCards(rooms: RoomEntities, ctx: TileContext, vacuumsHaveOwnSection: boolean): LovelaceCardConfig[] {
+function buildMiscCards(
+  rooms: RoomEntities,
+  ctx: TileContext,
+  vacuumsHaveOwnSection: boolean,
+  switchesHaveOwnSection = false
+): LovelaceCardConfig[] {
   const miscCards: LovelaceCardConfig[] = [];
   if (!vacuumsHaveOwnSection) {
     for (const entityId of rooms.vacuum) miscCards.push(vacuumTile(entityId, ctx));
   }
   for (const entityId of rooms.fan) miscCards.push(fanTile(entityId, ctx));
-  for (const entityId of rooms.switches) miscCards.push(switchTile(entityId, ctx));
+  if (!switchesHaveOwnSection) {
+    for (const entityId of rooms.switches) miscCards.push(switchTile(entityId, ctx));
+  }
   for (const entityId of rooms.humidifier) miscCards.push(humidifierTile(entityId, ctx));
   for (const entityId of rooms.valve) miscCards.push(valveTile(entityId, ctx));
   for (const entityId of rooms.water_heater) miscCards.push(waterHeaterTile(entityId, ctx));
@@ -1161,7 +1168,24 @@ class OrielViewRoom extends HTMLElement {
       );
     }
 
-    const miscCards = buildMiscCards(roomEntities, tileCtx, vacuumsHaveOwnSection);
+    const switchesHaveOwnSection =
+      dashboardConfig.show_switches_in_rooms === true && roomEntities.switches.length > 0;
+    if (switchesHaveOwnSection) {
+      groupSections.set('switches', {
+        type: 'grid',
+        cards: [
+          {
+            type: 'heading',
+            heading: localize('room.switches'),
+            heading_style: 'title',
+            icon: 'mdi:power-socket-de',
+          },
+          ...roomEntities.switches.map((entityId) => switchTile(entityId, tileCtx)),
+        ],
+      });
+    }
+
+    const miscCards = buildMiscCards(roomEntities, tileCtx, vacuumsHaveOwnSection, switchesHaveOwnSection);
     if (miscCards.length > 0) {
       groupSections.set('misc', {
         type: 'grid',
