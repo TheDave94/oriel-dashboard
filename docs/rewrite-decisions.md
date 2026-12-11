@@ -79,7 +79,7 @@ commit, a reason, and the user-visible consequence.
 
 | ID | Change | Why | Cost | State |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| **D1** | Every `en`/`de` string re-authored (323 en / 376 de values differ). Dashboard title `Dynamic Dashboard` → `Oriel dashboard`; heading labels made uniform. | Clean-room rule 3: inherited strings cannot be edited, only rewritten. | Section keys are derived from heading text, so keys like `Other Areas#0` become `Other areas#0` once; the measured-height store is keyed per view, so persisted measurements reset once. Six inherited test pins moved to the new copy (same intent). | landed, `3af2288` |
 
 ## 5. What I will not churn, and why
 
