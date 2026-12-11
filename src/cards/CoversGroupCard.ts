@@ -11,6 +11,7 @@ import { trackHassUpdate } from '../utils/debug';
 import { localize } from '../utils/localize';
 import { showAreaInSummaries, joinAreaName, getOrderedFloorIds } from '../utils/name-utils';
 import { withBubbleTapAction } from '../utils/bubble-integration';
+import { coverStateContent } from '../utils/tile-actions';
 
 interface LovelaceCardElement extends HTMLElement {
   hass?: HomeAssistant;
@@ -440,7 +441,7 @@ class OrielCoversGroupCard extends LitElement {
       features: [{ type: 'cover-open-close' }],
       vertical: false,
       features_position: 'inline',
-      state_content: ['current_position', 'last_changed'],
+      state_content: coverStateContent(this._config.config || {}),
     };
     if (this._config.bubble_drawers === true) {
       tileConfig = withBubbleTapAction(tileConfig, entityId);

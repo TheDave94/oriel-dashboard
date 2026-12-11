@@ -36,6 +36,7 @@ import {
 // Per-domain support predicates live in utils/domain-features — the
 // single source of truth shared with the Bubble pop-up control builder.
 import { fanSupportsSpeed, mediaPlayerSupportsPlayback } from '../utils/domain-features';
+import { applyTileActions, coverStateContent } from '../utils/tile-actions';
 
 class OrielViewRoom extends HTMLElement {
   static async generate(config: any, hass: HomeAssistant): Promise<LovelaceViewConfig> {
@@ -628,7 +629,7 @@ class OrielViewRoom extends HTMLElement {
             features: [{ type: 'cover-open-close' }],
             vertical: false,
             features_position: 'inline',
-            state_content: ['current_position', 'last_changed'],
+            state_content: coverStateContent(dashboardConfig),
           },
           hass,
           e,
@@ -647,7 +648,7 @@ class OrielViewRoom extends HTMLElement {
             features: [{ type: 'cover-open-close' }],
             vertical: false,
             features_position: 'inline',
-            state_content: ['current_position', 'last_changed'],
+            state_content: coverStateContent(dashboardConfig),
           },
           hass,
           e,
@@ -666,7 +667,7 @@ class OrielViewRoom extends HTMLElement {
             features: [{ type: 'cover-open-close' }],
             vertical: false,
             features_position: 'inline',
-            state_content: ['current_position', 'last_changed'],
+            state_content: coverStateContent(dashboardConfig),
           },
           hass,
           e,
@@ -1085,6 +1086,10 @@ class OrielViewRoom extends HTMLElement {
     debugLog(
       `Room ${area.area_id}: ${visibleEntities.length} visible entities, ${finalSections.length} sections, ${badges.length} badges${overrides ? ' (override)' : ''}`
     );
+    // #218: user tap-action overrides land last so they also win over the
+    // Bubble Card rewiring decided above.
+    applyTileActions(finalSections, dashboardConfig, area.area_id);
+
     timeEnd(`room-generate-${area.area_id}`);
     return {
       type: 'sections',
