@@ -1,26 +1,41 @@
-// ====================================================================
-// Agenda Section Builder
-// ====================================================================
-// Renders an "Agenda" section on the overview using HA's built-in
-// `calendar` card. Auto-hides when no calendar.* entities exist.
-// ====================================================================
-
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
 
+// Overview section for calendars: one built-in calendar card fed with
+// every visible calendar entity, or the subset the user picked in the
+// strategy config. No calendars to show means no section at all.
+
+/** Calendar ids the registry reports visible and that also have a live state here. */
+function listedCalendarIds(hass: HomeAssistant): string[] {
+  return Registry.getVisibleEntityIdsForDomain('calendar').filter((entityId) => hass.states[entityId] !== undefined);
+}
+
 /**
- * Creates the agenda section.
- * Returns null when there are no calendar entities (or none selected),
- * even if the toggle is enabled — modular auto-hide.
- *
- * @param hass HA state
- * @param enabled toggle from config
- * @param calendarEntities optional explicit list (config). When empty/undefined,
- *                        all calendar.* entities are included.
- * @param hideHeading whether the section heading should be suppressed
+ * Narrow the listed ids down to a configured choice. An empty or
+ * absent choice means "everything listed"; a non-empty choice keeps
+ * only its entries that are listed, in the order they were written.
  */
+function chooseCalendars(listed: string[], configured: string[] | undefined): string[] {
+  if (!Array.isArray(configured) || configured.length === 0) return listed;
+  const listedSet = new Set(listed);
+  return configured.filter((entityId) => listedSet.has(entityId));
+}
+
+/** The section title card, unless the caller asked for it to be omitted. */
+function titleCard(hideHeading: boolean): LovelaceCardConfig[] {
+  if (hideHeading) return [];
+  return [
+    {
+      type: 'heading',
+      heading_style: 'title',
+      heading: localize('sections.agenda'),
+      icon: 'mdi:calendar',
+    },
+  ];
+}
+
 export function createAgendaSection(
   hass: HomeAssistant,
   enabled: boolean,
@@ -29,38 +44,18 @@ export function createAgendaSection(
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  // All calendar.* entities visible in this hass instance (no_dboard / hidden filtered)
-  const visible = Registry.getVisibleEntityIdsForDomain('calendar').filter(
-    (id) => hass.states[id] !== undefined
-  );
+  const chosen = chooseCalendars(listedCalendarIds(hass), calendarEntities);
+  if (chosen.length === 0) return null;
 
-  // Pick configured list (filtered to existing) OR fall back to all visible
-  let selected: string[];
-  if (Array.isArray(calendarEntities) && calendarEntities.length > 0) {
-    selected = calendarEntities.filter((id) => visible.includes(id));
-  } else {
-    selected = visible;
-  }
-
-  if (selected.length === 0) return null;
-
-  const cards: LovelaceCardConfig[] = [];
-  if (!hideHeading) {
-    cards.push({
-      type: 'heading',
-      heading_style: 'title',
-      heading: localize('sections.agenda'),
-      icon: 'mdi:calendar',
-    });
-  }
-
-  // HA's built-in calendar card. initial_view 'listWeek' gives a compact upcoming-list
-  // appearance; for a single calendar, the card naturally shows just that one.
-  cards.push({
-    type: 'calendar',
-    entities: selected,
-    initial_view: 'listWeek',
-  });
-
-  return { type: 'grid', cards };
+  return {
+    type: 'grid',
+    cards: [
+      ...titleCard(hideHeading),
+      {
+        type: 'calendar',
+        entities: chosen,
+        initial_view: 'listWeek',
+      },
+    ],
+  };
 }
