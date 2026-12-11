@@ -121,23 +121,34 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cd dist
-          # --clobber overwrites any existing same-named asset (idempotent rerun).
-          gh release upload "${{ steps.ref.outputs.ref }}" * --clobber
-          # Publish the draft only after the assets are on it. A failure
-          # above therefore leaves a draft (invisible to users) instead of a
-          # release with missing assets.
-          if true; then
-            # A draft is invisible to users, so publishing it is only correct
-            # once the assets are on it - which is this point in the job.
-            tag="${{ github.event.release.tag_name }}"
-            if [ -z "$tag" ]; then tag="${{ github.event.inputs.tag }}"; fi
-            is_draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo false)
-            if [ "$is_draft" = "true" ]; then
-              gh release edit "$tag" --draft=false
-              echo "published $tag"
-            fi
+          # Every `gh release ...` subcommand resolves the release BY TAG, and
+          # a draft is not reachable by tag (404) - which is why this upload
+          # failed with "release not found" while the draft plainly existed.
+          # Drafts are only addressable by id, so the id is resolved once and
+          # used for both the upload and the publish.
+          tag="${{ github.event.release.tag_name }}"
+          if [ -z "$tag" ]; then tag="${{ github.event.inputs.tag }}"; fi
+          rid=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .id" 2>/dev/null | head -1)
+          if [ -z "$rid" ]; then
+            # Not a draft (or not found): fall back to the tag-based path that
+            # works for published releases.
+            gh release upload "${{ steps.ref.outputs.ref }}" dist/* --clobber
+            echo "uploaded by tag"
+            exit 0
           fi
+
+          for f in dist/*; do
+            name=$(basename "$f")
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/releases/$rid/assets?name=$name" \
+              -H "Content-Type: application/octet-stream" --input "$f" >/dev/null
+          done
+          echo "uploaded $(ls dist | wc -l) assets to release $rid"
+
+          # Publish only now that the assets are on it, so a failure above
+          # leaves an invisible draft rather than a live release with holes.
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/$rid" -F draft=false >/dev/null
+          echo "published $tag"
 
   verify-install:
     name: Verify HACS install of published assets
