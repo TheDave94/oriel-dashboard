@@ -128,7 +128,8 @@
     "heating": "Heating",
     "cooling": "Cooling",
     "idle": "Idle",
-    "off": "Off"
+    "off": "Off",
+    "unassigned": "No area"
   },
   "camera": {
     "no_area": "No area"

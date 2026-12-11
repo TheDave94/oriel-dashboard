@@ -98,6 +98,7 @@ files and re-records the corpus in the same commit.
 | D11 | New opt-in `show_switches_in_rooms`: switches and outlets get their own room section ins | landed (in #259) | [D11-new-opt-in-show-switches-in-rooms-switch.md](deltas/D11-new-opt-in-show-switches-in-rooms-switch.md) |
 | D12 | New opt-in `area_card_display: 'picture'` renders overview area cards with the picture a | landed | [D12-new-opt-in-area-card-display-picture-ren.md](deltas/D12-new-opt-in-area-card-display-picture-ren.md) |
 | D13 | New opt-in `views_order`: tab order of the generated views, by path | landed | [D13-new-opt-in-views-order-tab-order-of-the.md](deltas/D13-new-opt-in-views-order-tab-order-of-the.md) |
+| D14 | New opt-in `climate_group_by_area`: the climate view groups thermostats by area instead of by activity | landed | [D14-new-opt-in-climate-group-by-area.md](deltas/D14-new-opt-in-climate-group-by-area.md) |
 
 
 ## 5. What I will not churn, and why

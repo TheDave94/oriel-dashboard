@@ -61,6 +61,60 @@ function bucketFor(stateValue: string, hvacAction: string | undefined): ClimateB
   return 'idle';
 }
 
+/**
+ * Sections for the area-grouped layout: one per area, in area-name order,
+ * each carrying its climate tiles under an area heading. Entities with no
+ * area land in a trailing section so nothing is lost.
+ */
+function areaGroupedSections(
+  climateIds: string[],
+  hass: HomeAssistant,
+  bubbleDrawers: boolean
+): LovelaceSectionConfig[] {
+  const byArea = new Map<string, string[]>();
+  const unassigned: string[] = [];
+  for (const id of climateIds) {
+    const areaId = Registry.getAreaIdForEntity(id);
+    if (!areaId) {
+      unassigned.push(id);
+      continue;
+    }
+    const list = byArea.get(areaId) ?? [];
+    list.push(id);
+    byArea.set(areaId, list);
+  }
+
+  const areaNames = [...byArea.keys()].sort((a, b) =>
+    (hass.areas[a]?.name ?? a).localeCompare(hass.areas[b]?.name ?? b)
+  );
+
+  const sections: LovelaceSectionConfig[] = [];
+  const push = (heading: string, ids: string[]): void => {
+    if (ids.length === 0) return;
+    sections.push({
+      type: 'grid',
+      cards: [
+        { type: 'heading', heading: `${heading} (${ids.length})`, heading_style: 'title', icon: 'mdi:thermostat' },
+        ...ids.map((entity) => {
+          const tile = {
+            type: 'tile',
+            entity,
+            vertical: false,
+            features: [{ type: 'climate-hvac-modes' }],
+            features_position: 'inline',
+            state_content: ['hvac_action', 'current_temperature'],
+          };
+          return bubbleDrawers ? withBubbleTapAction(tile, entity) : tile;
+        }),
+      ],
+    });
+  };
+
+  for (const areaId of areaNames) push(hass.areas[areaId]?.name ?? areaId, byArea.get(areaId) ?? []);
+  push(localize('climate.unassigned'), unassigned);
+  return sections;
+}
+
 class OrielViewClimate extends HTMLElement {
   static async generate(
     config: ClimateViewStrategyParams,
@@ -91,7 +145,10 @@ class OrielViewClimate extends HTMLElement {
     }
 
     const sections: LovelaceSectionConfig[] = [];
-    for (const { bucket, textKey, icon } of BUCKETS) {
+    if (dashboard.climate_group_by_area === true) {
+      sections.push(...areaGroupedSections(climateIds, hass, bubbleDrawers));
+    }
+    for (const { bucket, textKey, icon } of dashboard.climate_group_by_area === true ? [] : BUCKETS) {
       const entities = byBucket[bucket];
       if (entities.length === 0) continue;
       sections.push({

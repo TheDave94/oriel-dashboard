@@ -388,6 +388,13 @@ export interface OrielConfig {
   show_battery_summary?: boolean;
   /** Climate summary tile. Default: false. */
   show_climate_summary?: boolean;
+  /**
+   * Group the climate view by area instead of by activity (upstream 467/528).
+   * Off by default: the activity buckets answer "what is running now", which
+   * is what the view was built for. On, each area gets its own section, so a
+   * house with several identically named thermostats stays readable.
+   */
+  climate_group_by_area?: boolean;
   /** Humidity summary tile. Default: false. Thresholds below. */
   show_humidity_summary?: boolean;
   /** Below this humidity percent the tile reads "Dry". Default: 30. */
