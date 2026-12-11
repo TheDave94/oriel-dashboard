@@ -1,26 +1,37 @@
-// ====================================================================
-// Todos Section Builder
-// ====================================================================
-// Renders one HA-native `todo-list` card per selected todo.* entity.
-// Auto-hides when no todo entities exist or none are selected.
-// ====================================================================
-
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
 
-/**
- * Creates the todos section.
- * Returns null when no todo.* entities exist or all configured ones are
- * missing — modular auto-hide.
- *
- * @param hass HA state
- * @param enabled toggle from config
- * @param todoEntities optional explicit list (config). When empty/undefined,
- *                     all visible todo.* entities are included.
- * @param hideHeading suppress the section heading
- */
+// Overview section for to-do lists: one built-in todo-list card per
+// todo entity shown. The section disappears entirely when there is
+// nothing to list.
+
+/** Todo ids the registry reports visible and that also have a live state here. */
+function listedTodoIds(hass: HomeAssistant): string[] {
+  return Registry.getVisibleEntityIdsForDomain('todo').filter((entityId) => hass.states[entityId] !== undefined);
+}
+
+/** Configured subset of the listed ids, or all listed ids when no subset is set. */
+function chooseTodos(listed: string[], configured: string[] | undefined): string[] {
+  if (!Array.isArray(configured) || configured.length === 0) return listed;
+  const listedSet = new Set(listed);
+  return configured.filter((entityId) => listedSet.has(entityId));
+}
+
+/** The section title card, unless the caller asked for it to be omitted. */
+function titleCard(hideHeading: boolean): LovelaceCardConfig[] {
+  if (hideHeading) return [];
+  return [
+    {
+      type: 'heading',
+      heading_style: 'title',
+      heading: localize('sections.todos'),
+      icon: 'mdi:format-list-checks',
+    },
+  ];
+}
+
 export function createTodosSection(
   hass: HomeAssistant,
   enabled: boolean,
@@ -29,37 +40,19 @@ export function createTodosSection(
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const visible = Registry.getVisibleEntityIdsForDomain('todo').filter(
-    (id) => hass.states[id] !== undefined
-  );
+  const chosen = chooseTodos(listedTodoIds(hass), todoEntities);
+  if (chosen.length === 0) return null;
 
-  let selected: string[];
-  if (Array.isArray(todoEntities) && todoEntities.length > 0) {
-    selected = todoEntities.filter((id) => visible.includes(id));
-  } else {
-    selected = visible;
-  }
-
-  if (selected.length === 0) return null;
-
-  const cards: LovelaceCardConfig[] = [];
-  if (!hideHeading) {
-    cards.push({
-      type: 'heading',
-      heading_style: 'title',
-      heading: localize('sections.todos'),
-      icon: 'mdi:format-list-checks',
-    });
-  }
-
-  // One todo-list card per selected entity. HA's built-in todo-list card
-  // shows pending items inline with checkboxes and an add-item field.
-  for (const entityId of selected) {
-    cards.push({
-      type: 'todo-list',
-      entity: entityId,
-    });
-  }
-
-  return { type: 'grid', cards };
+  return {
+    type: 'grid',
+    cards: [
+      ...titleCard(hideHeading),
+      ...chosen.map(
+        (entityId): LovelaceCardConfig => ({
+          type: 'todo-list',
+          entity: entityId,
+        })
+      ),
+    ],
+  };
 }
