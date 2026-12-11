@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.35.2](https://github.com/TheDave94/oriel-dashboard/compare/v4.35.1...v4.35.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **security:** "Everything secure" only when it was actually verified ([#254](https://github.com/TheDave94/oriel-dashboard/issues/254)) ([20c0b78](https://github.com/TheDave94/oriel-dashboard/commit/20c0b787cd62778495868479310ee5c7d2111586))
+
 ## [4.35.1](https://github.com/TheDave94/oriel-dashboard/compare/v4.35.0...v4.35.1) (2026-12-11)
 
 
