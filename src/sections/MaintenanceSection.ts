@@ -2,6 +2,7 @@ import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
+import type { OrielConfig } from '../types/strategy';
 
 // Overview row for software that is waiting to be installed.
 //
@@ -23,11 +24,29 @@ function updateIsPending(hass: HomeAssistant, entityId: string): boolean {
   return hass.states[entityId]?.state === 'on';
 }
 
+/**
+ * Whether the user asked for this update to stay out of the row, by entity
+ * id or by the device the entity belongs to.
+ */
+function isIgnored(entityId: string, config: OrielConfig | undefined): boolean {
+  if (!config) return false;
+  if (config.maintenance_ignored_entities?.includes(entityId)) return true;
+  const devices = config.maintenance_ignored_devices;
+  if (!devices || devices.length === 0) return false;
+  const deviceId = Registry.getEntity(entityId)?.device_id;
+  return typeof deviceId === 'string' && devices.includes(deviceId);
+}
+
 /** All update ids, in registry order, whose update is still waiting. */
-function pendingUpdateIdsInRegistryOrder(hass: HomeAssistant): string[] {
+function pendingUpdateIdsInRegistryOrder(
+  hass: HomeAssistant,
+  config?: OrielConfig
+): string[] {
   const pending: string[] = [];
   for (const entityId of Registry.getUpdateEntityIds()) {
-    if (updateIsPending(hass, entityId)) pending.push(entityId);
+    if (!updateIsPending(hass, entityId)) continue;
+    if (isIgnored(entityId, config)) continue;
+    pending.push(entityId);
   }
   return pending;
 }
@@ -56,11 +75,12 @@ function pendingUpdateTile(entityId: string): LovelaceCardConfig {
 export function createMaintenanceSection(
   hass: HomeAssistant,
   enabled: boolean,
-  hideHeading: boolean = false
+  hideHeading: boolean = false,
+  config?: OrielConfig
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const pendingIds = pendingUpdateIdsInRegistryOrder(hass);
+  const pendingIds = pendingUpdateIdsInRegistryOrder(hass, config);
   if (pendingIds.length === 0) return null;
 
   const cards = pendingIds.map(pendingUpdateTile);

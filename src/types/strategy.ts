@@ -680,6 +680,15 @@ export interface OrielConfig {
   show_maintenance_activity?: boolean;
   /** Maintenance section on the overview; auto-hides when nothing is pending. Default: false. */
   show_maintenance_section?: boolean;
+  /**
+   * Update entities to keep **out** of the maintenance row, by entity id.
+   * A device that is deliberately powered off (a camera on a switch, a
+   * seasonal device) otherwise raises an update that can never be taken,
+   * and the row becomes a permanent false alarm (upstream 395/431/485).
+   */
+  maintenance_ignored_entities?: string[];
+  /** Same, by device id: every update entity on that device is ignored. */
+  maintenance_ignored_devices?: string[];
 
   // ------------------------------------------------------------------
   // Plants, agenda, todos & persons
