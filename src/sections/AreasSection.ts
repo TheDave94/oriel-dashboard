@@ -131,10 +131,16 @@ function makeAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCar
       ? detectAreaAlerts(area.area_id, hass, wantAlerts, wantOpenings)
       : undefined;
 
+  // 'picture' only when the area actually has one: HA renders nothing
+  // useful for a picture card without a picture, so a configured mode must
+  // fall back per-area rather than blank the card.
+  const wantPicture = Registry.config.area_card_display === 'picture';
+  const displayType = wantPicture && area.picture ? 'picture' : 'compact';
+
   const baseCard: LovelaceCardConfig = {
     type: 'area',
     area: area.area_id,
-    display_type: 'compact',
+    display_type: displayType,
     sensor_classes: sensorClasses.length > 0 ? sensorClasses : undefined,
     alert_classes: alertClasses && alertClasses.length > 0 ? alertClasses : undefined,
     features: controls.length > 0 ? [{ type: 'area-controls', controls }] : [],

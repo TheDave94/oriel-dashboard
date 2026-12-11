@@ -559,6 +559,13 @@ export interface OrielConfig {
   room_mode_icon?: string;
   /** Switches section on area cards. Default: false. */
   show_switches_on_areas?: boolean;
+  /**
+   * How area cards render on the overview (upstream 380/386). `compact` is
+   * Home Assistant's default and Oriel's previous behaviour; `picture` uses
+   * the picture already assigned to the area in HA. Areas without a picture
+   * fall back to compact, so a picture setting never blanks a card.
+   */
+  area_card_display?: 'compact' | 'picture';
   /** Alert badges on area cards. Default: false. */
   show_alerts_on_areas?: boolean;
   /** Window-contact alert badges on area cards. Default: false. */
