@@ -1,6 +1,17 @@
-// ====================================================================
-// VIEW STRATEGY — SECURITY (Locks, Doors, Garages, Windows, Smoke/Gas)
-// ====================================================================
+// Security view: locks, doors, gates, garages, openings, smoke/gas and
+// water sensors, each split into the half that needs attention and the
+// half that is settled, plus optional cameras and a 24-hour activity
+// logbook.
+//
+// What counts as settled depends on the group: `locked` for locks,
+// `closed` for covers, `off` for contact and hazard sensors. Anything
+// else with a readable state is attention — that includes states that
+// are merely in transit (`locking`, `opening`) and faults (`jammed`,
+// an open lock), because a security surface that hides a jammed bolt
+// or a half-open garage is worse than useless. Entities reporting
+// unavailable/unknown are left out of both halves: they say nothing
+// about security either way, and the unavailable-entity alerting
+// already covers that failure mode elsewhere.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import { densePlacement } from '../utils/view-builder';
@@ -17,48 +28,43 @@ interface SecurityViewStrategyParams {
   config?: OrielConfig;
 }
 
-// -- Activity log (24h logbook à la HA's security panel) --------------
+// Entities carrying this label still appear in the security groups but
+// are kept out of the activity logbook — interior contacts whose
+// history there is only noise, for instance. Same convention as the
+// `no_dboard` label that hides entities from the dashboard entirely.
+const SECTLOG_SILENCED_LABEL = 'no_seclog';
 
-// Entities carrying this label stay in the security sections but are
-// excluded from the activity logbook — e.g. interior door contacts whose
-// history is just noise there (same label convention as `no_dboard`).
-// Ported from upstream simon42 #336.
-const SECLOG_EXCLUDE_LABEL = 'no_seclog';
-
-function isExcludedFromSecurityLog(entityId: string): boolean {
-  return Registry.getEntity(entityId)?.labels?.includes(SECLOG_EXCLUDE_LABEL) === true;
+function optedOutOfLog(entityId: string): boolean {
+  const labels = Registry.getEntity(entityId)?.labels;
+  return labels?.includes(SECTLOG_SILENCED_LABEL) ?? false;
 }
 
 /**
- * 24h logbook section over the view's security entities + persons.
- * Returns null when disabled, when the logbook integration isn't loaded,
- * or when nothing would appear in it. Exported for tests.
+ * The 24-hour logbook section: security entities (plus any cameras the
+ * caller included) and people, minus opted-out ones. Missing when the
+ * activity feed is switched off, when HA has no logbook integration,
+ * or when nothing would be listed. Exported for tests.
  */
 export function buildActivitySection(
   hass: HomeAssistant,
   dashboardConfig: OrielConfig,
-  securityEntityIds: string[],
+  securityEntityIds: string[]
 ): LovelaceSectionConfig | null {
   if (dashboardConfig.show_security_activity === false) return null;
-  if (!hass.config?.components?.includes('logbook')) return null;
+  if (hass.config?.components?.includes('logbook') !== true) return null;
 
-  const logbookEntityIds = [
-    ...securityEntityIds,
-    ...Registry.getVisibleEntityIdsForDomain('person'),
-  ].filter((id) => !isExcludedFromSecurityLog(id));
-  if (logbookEntityIds.length === 0) return null;
+  const watched = [...securityEntityIds, ...Registry.getVisibleEntityIdsForDomain('person')].filter(
+    (entityId) => !optedOutOfLog(entityId)
+  );
+  if (watched.length === 0) return null;
 
   return {
     type: 'grid',
     cards: [
-      {
-        type: 'heading',
-        heading: localize('security.activity'),
-        heading_style: 'title',
-      },
+      { type: 'heading', heading: localize('security.activity'), heading_style: 'title' },
       {
         type: 'logbook',
-        target: { entity_id: logbookEntityIds },
+        target: { entity_id: watched },
         hours_to_show: 24,
         grid_options: { columns: 12 },
       },
@@ -66,391 +72,336 @@ export function buildActivitySection(
   };
 }
 
-// -- Cameras shown in the security view --------------------------------
+// -- Cameras shown inside the security view ---------------------------
+
+function stillImageCard(entityId: string): LovelaceCardConfig {
+  return {
+    type: 'picture-entity',
+    entity: entityId,
+    camera_image: entityId,
+    camera_view: 'auto',
+    show_state: false,
+    show_name: false,
+    grid_options: { columns: 6, rows: 2 },
+  };
+}
 
 /**
- * Lean still-image camera cards (HA security panel style) — no name, no
- * state, half width. The rich picture-glance construction stays exclusive
- * to the camera view. Heading deep-links there when it's enabled.
- * Exported for tests.
+ * Bare camera stills — no name, no state — in the manner of HA's own
+ * security panel. The richer picture-glance arrangement remains the
+ * camera view's job, so the heading merely links across to it when
+ * that view exists. Exported for tests.
  */
-export function buildCamerasSection(
-  cameraIds: string[],
-  cameraViewEnabled: boolean,
-): LovelaceSectionConfig | null {
+export function buildCamerasSection(cameraIds: string[], cameraViewEnabled: boolean): LovelaceSectionConfig | null {
   if (cameraIds.length === 0) return null;
+
+  const heading: LovelaceCardConfig = {
+    type: 'heading',
+    heading: localize('security.cameras'),
+    heading_style: 'subtitle',
+    icon: 'mdi:cctv',
+  };
+  if (cameraViewEnabled) {
+    heading.tap_action = { action: 'navigate', navigation_path: 'cameras' };
+  }
+  return { type: 'grid', cards: [heading, ...cameraIds.map(stillImageCard)] };
+}
+
+// -- Tiles --------------------------------------------------------------
+
+/**
+ * The single tile shape used throughout this view. A control feature,
+ * when the group has one, rides inline on the tile (as in the room
+ * views); sensor tiles carry no feature at all. One builder keeps the
+ * groups from drifting apart — locks once lost their inline feature
+ * that way (see #181).
+ */
+function tileFor(
+  entityId: string,
+  options: { feature?: string; contents?: string | string[] } = {}
+): LovelaceCardConfig {
+  const contents = options.contents ?? 'last_changed';
+  return {
+    type: 'tile',
+    ...phoneFullWidth(),
+    entity: entityId,
+    ...(options.feature ? { features: [{ type: options.feature }], features_position: 'inline' } : {}),
+    state_content: contents,
+  };
+}
+
+// -- Grouping the security entities -------------------------------------
+
+type GroupKey = 'locks' | 'doors' | 'motorisedWindows' | 'garages' | 'openings' | 'smokeAndGas' | 'waterLeak';
+
+type GroupMap = Record<GroupKey, string[]>;
+
+const OPENING_CLASSES = new Set(['door', 'window', 'garage_door', 'opening']);
+const HAZARD_CLASSES = new Set(['smoke', 'gas', 'heat']);
+const UNREADABLE = new Set(['unavailable', 'unknown']);
+
+function hasSwitchSibling(deviceId: string): boolean {
+  return Registry.getEntityIdsForDevice(deviceId).some((sibling) => sibling.startsWith('switch.'));
+}
+
+/**
+ * Which security group an entity belongs to, if any. Binary opening
+ * sensors on devices that also expose a switch are relay-state
+ * mirrors rather than contacts (a SONOFF ZBMINIR2's "opening" sensor
+ * follows its relay), so they are dropped; platforms on the security
+ * exclusion list are dropped too (see entity-filter).
+ */
+function groupFor(entityId: string, deviceClass: string | undefined): GroupKey | null {
+  if (entityId.startsWith('lock.')) return 'locks';
+
+  if (entityId.startsWith('cover.')) {
+    switch (deviceClass) {
+      case 'garage':
+        return 'garages';
+      case 'window':
+        return 'motorisedWindows';
+      case 'door':
+      case 'gate':
+        return 'doors';
+      default:
+        return null;
+    }
+  }
+
+  if (!entityId.startsWith('binary_sensor.')) return null;
+
+  const entry = Registry.getEntity(entityId);
+  if (entry?.platform && SECURITY_EXCLUDED_PLATFORMS.has(entry.platform)) return null;
+  if (deviceClass === 'opening' && entry?.device_id && hasSwitchSibling(entry.device_id)) {
+    return null;
+  }
+  if (deviceClass && OPENING_CLASSES.has(deviceClass)) return 'openings';
+  if (deviceClass && HAZARD_CLASSES.has(deviceClass)) return 'smokeAndGas';
+  return deviceClass === 'moisture' ? 'waterLeak' : null;
+}
+
+function collectGroups(hass: HomeAssistant): GroupMap {
+  const groups: GroupMap = {
+    locks: [],
+    doors: [],
+    motorisedWindows: [],
+    garages: [],
+    openings: [],
+    smokeAndGas: [],
+    waterLeak: [],
+  };
+
+  const candidates = ['lock', 'cover', 'binary_sensor'].flatMap((domain) =>
+    Registry.getVisibleEntityIdsForDomain(domain)
+  );
+  for (const entityId of candidates) {
+    const state = hass.states[entityId];
+    if (!state) continue;
+    const group = groupFor(entityId, state.attributes?.device_class);
+    if (group) groups[group].push(entityId);
+  }
+  return groups;
+}
+
+// -- Turning a group into a section -------------------------------------
+
+/** A heading badge that acts on every attention entity at once. */
+interface BulkAction {
+  verb: string;
+  badgeIcon: string;
+}
+
+interface GroupSpec {
+  key: GroupKey;
+  calmState: string;
+  alertHeadingKey: string;
+  calmHeadingKey: string;
+  alertIcon: string;
+  calmIcon: string;
+  tileFeature?: string;
+  bulk?: BulkAction;
+}
+
+// Display order matters: locks first, then the motorised entries,
+// then the passive sensors. The logbook target is built in this same
+// order.
+const GROUP_SPECS: GroupSpec[] = [
+  {
+    key: 'locks',
+    calmState: 'locked',
+    alertHeadingKey: 'security.locks_unlocked',
+    calmHeadingKey: 'security.locks_locked',
+    alertIcon: 'mdi:lock-open',
+    calmIcon: 'mdi:lock',
+    tileFeature: 'lock-commands',
+    bulk: { verb: 'lock.lock', badgeIcon: 'mdi:lock' },
+  },
+  {
+    key: 'doors',
+    calmState: 'closed',
+    alertHeadingKey: 'security.doors_open',
+    calmHeadingKey: 'security.doors_closed',
+    alertIcon: 'mdi:door-open',
+    calmIcon: 'mdi:door-closed',
+    tileFeature: 'cover-open-close',
+    bulk: { verb: 'cover.close_cover', badgeIcon: 'mdi:arrow-down' },
+  },
+  {
+    key: 'motorisedWindows',
+    calmState: 'closed',
+    alertHeadingKey: 'security.motorized_windows_open',
+    calmHeadingKey: 'security.motorized_windows_closed',
+    alertIcon: 'mdi:window-open-variant',
+    calmIcon: 'mdi:window-closed-variant',
+    tileFeature: 'cover-open-close',
+    bulk: { verb: 'cover.close_cover', badgeIcon: 'mdi:arrow-down' },
+  },
+  {
+    key: 'garages',
+    calmState: 'closed',
+    alertHeadingKey: 'security.garages_open',
+    calmHeadingKey: 'security.garages_closed',
+    alertIcon: 'mdi:garage-open',
+    calmIcon: 'mdi:garage',
+    tileFeature: 'cover-open-close',
+    bulk: { verb: 'cover.close_cover', badgeIcon: 'mdi:arrow-down' },
+  },
+  {
+    key: 'openings',
+    calmState: 'off',
+    alertHeadingKey: 'security.windows_open',
+    calmHeadingKey: 'security.windows_closed',
+    alertIcon: 'mdi:window-open',
+    calmIcon: 'mdi:window-closed',
+  },
+  {
+    key: 'smokeAndGas',
+    calmState: 'off',
+    alertHeadingKey: 'security.smoke_gas_active',
+    calmHeadingKey: 'security.smoke_gas_inactive',
+    alertIcon: 'mdi:smoke-detector-alert',
+    calmIcon: 'mdi:smoke-detector',
+  },
+  {
+    key: 'waterLeak',
+    calmState: 'off',
+    alertHeadingKey: 'security.water_leak_active',
+    calmHeadingKey: 'security.water_leak_inactive',
+    alertIcon: 'mdi:water-alert',
+    calmIcon: 'mdi:water-check',
+  },
+];
+
+/** Split ids into those needing attention and those in their calm state. */
+function partition(
+  entityIds: string[],
+  hass: HomeAssistant,
+  calmState: string
+): { attention: string[]; calm: string[] } {
+  const attention: string[] = [];
+  const calm: string[] = [];
+  for (const entityId of entityIds) {
+    const reading = hass.states[entityId]?.state;
+    if (!reading || UNREADABLE.has(reading)) continue;
+    (reading === calmState ? calm : attention).push(entityId);
+  }
+  return { attention, calm };
+}
+
+function bulkBadge(bulk: BulkAction, targets: string[]): LovelaceCardConfig {
+  return {
+    type: 'entity',
+    entity: targets[0],
+    show_name: false,
+    show_state: false,
+    tap_action: {
+      action: 'perform-action',
+      perform_action: bulk.verb,
+      target: { entity_id: targets },
+    },
+    icon: bulk.badgeIcon,
+  };
+}
+
+function sectionForGroup(spec: GroupSpec, entityIds: string[], hass: HomeAssistant): LovelaceSectionConfig | null {
+  const { attention, calm } = partition(entityIds, hass, spec.calmState);
+  if (attention.length === 0 && calm.length === 0) return null;
+
+  const cards: LovelaceCardConfig[] = [];
+  const appendHalf = (ids: string[], headingKey: string, icon: string, withBulkBadge: boolean): void => {
+    if (ids.length === 0) return;
+    const heading: LovelaceCardConfig = {
+      type: 'heading',
+      heading: localize(headingKey),
+      heading_style: 'subtitle',
+      icon,
+    };
+    if (withBulkBadge && spec.bulk) heading.badges = [bulkBadge(spec.bulk, ids)];
+    cards.push(heading, ...ids.map((id) => tileFor(id, { feature: spec.tileFeature })));
+  };
+
+  appendHalf(attention, spec.alertHeadingKey, spec.alertIcon, true);
+  appendHalf(calm, spec.calmHeadingKey, spec.calmIcon, false);
+  return cards.length > 0 ? { type: 'grid', cards } : null;
+}
+
+/** Entities the user picked by hand to always appear on this view. */
+function extrasSection(hass: HomeAssistant, dashboard: OrielConfig): LovelaceSectionConfig | null {
+  const picked = (dashboard.security_extra_entities || []).filter((entityId) => hass.states[entityId] !== undefined);
+  if (picked.length === 0) return null;
+
   return {
     type: 'grid',
     cards: [
       {
         type: 'heading',
-        heading: localize('security.cameras'),
+        heading: localize('security.extra_entities'),
         heading_style: 'subtitle',
-        icon: 'mdi:cctv',
-        ...(cameraViewEnabled
-          ? { tap_action: { action: 'navigate', navigation_path: 'cameras' } }
-          : {}),
+        icon: 'mdi:home-alert',
       },
-      ...cameraIds.map((id) => ({
-        type: 'picture-entity',
-        entity: id,
-        camera_image: id,
-        camera_view: 'auto',
-        show_state: false,
-        show_name: false,
-        grid_options: { columns: 6, rows: 2 },
-      })),
+      ...picked.map((id) => tileFor(id, { contents: ['state', 'last_changed'] })),
     ],
   };
 }
 
-/**
- * Single constructor for every entity tile in the security view. Tiles with
- * a control feature always ride it inline (matching the room views); tiles
- * without one are plain state tiles. Keeping one builder prevents the
- * per-group literals from drifting apart (#181: locks had lost the
- * `features_position: 'inline'` that every cover tile carried).
- */
-function securityTile(
-  entityId: string,
-  feature?: string,
-  stateContent: string | string[] = 'last_changed',
-): LovelaceCardConfig {
-  return {
-    type: 'tile',
-    ...phoneFullWidth(),
-    entity: entityId,
-    ...(feature ? { features: [{ type: feature }], features_position: 'inline' } : {}),
-    state_content: stateContent,
-  };
-}
-
-const UNKNOWN_STATES = new Set(['unavailable', 'unknown']);
-
-/**
- * Splits entities into { attention, settled }: `settled` holds the one
- * calm state ('locked' / 'closed' / 'off'); everything else with a
- * known state lands in `attention` — including transitional states
- * ('locking', 'closing', 'opening') and fault states ('jammed',
- * 'open' on a lock). Exact-match pairs previously made anything in
- * motion or jammed vanish from the view entirely — a jammed deadbolt
- * is precisely what a security view must surface. Unavailable/unknown
- * entities are skipped: they carry no security signal, and the
- * unavailable alert badge owns that failure mode.
- */
-function splitBySettledState(
-  ids: string[],
-  hass: HomeAssistant,
-  settledState: string,
-): { attention: string[]; settled: string[] } {
-  const attention: string[] = [];
-  const settled: string[] = [];
-  for (const id of ids) {
-    const state = hass.states[id]?.state;
-    if (!state || UNKNOWN_STATES.has(state)) continue;
-    (state === settledState ? settled : attention).push(id);
-  }
-  return { attention, settled };
-}
-
 class OrielViewSecurity extends HTMLElement {
-  static async generate(
-    config: SecurityViewStrategyParams,
-    hass: HomeAssistant,
-  ): Promise<LovelaceViewConfig> {
-    // Ensure Registry is initialized (idempotent — no-op if already done)
-    Registry.initialize(hass, config.config || {});
+  static async generate(config: SecurityViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
+    const dashboard = config.config || {};
+    Registry.initialize(hass, dashboard);
 
-    // Use pre-filtered visible entities from Registry
-    // Covers lock, cover, binary_sensor domains across all areas
-    const allVisibleByDomain = (domain: string) => Registry.getVisibleEntityIdsForDomain(domain);
-
-    // Categorize entities
-    const locks: string[] = [];
-    const doors: string[] = [];          // cover.door + cover.gate (security: open/closed)
-    const motorizedWindows: string[] = []; // cover.window (electric Velux etc.)
-    const garages: string[] = [];
-    const windows: string[] = [];        // binary_sensor.door/window/opening (contact sensors)
-    const smokeGas: string[] = [];
-    const waterLeak: string[] = [];
-
-    for (const id of [
-      ...allVisibleByDomain('lock'),
-      ...allVisibleByDomain('cover'),
-      ...allVisibleByDomain('binary_sensor'),
-    ]) {
-      if (!hass.states[id]) continue;
-
-      const state = hass.states[id];
-      const deviceClass = state.attributes?.device_class;
-
-      if (id.startsWith('lock.')) {
-        locks.push(id);
-      } else if (id.startsWith('cover.')) {
-        if (deviceClass === 'garage') garages.push(id);
-        else if (deviceClass === 'window') motorizedWindows.push(id);
-        else if (deviceClass === 'door' || deviceClass === 'gate') doors.push(id);
-      } else if (id.startsWith('binary_sensor.')) {
-        const entry = Registry.getEntity(id);
-        if (entry?.platform && SECURITY_EXCLUDED_PLATFORMS.has(entry.platform)) continue;
-        // Drop relay-style devices that incidentally expose an opening
-        // binary_sensor (e.g. SONOFF ZBMINIR2/L2 — they're switches whose
-        // "opening" state mirrors the relay, not a real door/window contact).
-        // Heuristic: if the same parent device also exposes a switch.*
-        // entity, the binary_sensor is the relay-state indicator.
-        if (deviceClass === 'opening' && entry?.device_id) {
-          const siblings = Registry.getEntityIdsForDevice(entry.device_id);
-          if (siblings.some((sid) => sid.startsWith('switch.'))) continue;
-        }
-        if (deviceClass && ['door', 'window', 'garage_door', 'opening'].includes(deviceClass)) windows.push(id);
-        else if (deviceClass && ['smoke', 'gas', 'heat'].includes(deviceClass)) smokeGas.push(id);
-        else if (deviceClass === 'moisture') waterLeak.push(id);
-      }
-    }
+    const groups = collectGroups(hass);
 
     const sections: LovelaceSectionConfig[] = [];
-
-    // Locks
-    if (locks.length > 0) {
-      const { attention: unlocked, settled: locked } = splitBySettledState(locks, hass, 'locked');
-      const cards: LovelaceCardConfig[] = [];
-
-      if (unlocked.length > 0) {
-        cards.push({
-          type: 'heading',
-          heading: localize('security.locks_unlocked'),
-          heading_style: 'subtitle',
-          icon: 'mdi:lock-open',
-          badges: [
-            {
-              type: 'entity',
-              entity: unlocked[0],
-              show_name: false,
-              show_state: false,
-              tap_action: { action: 'perform-action', perform_action: 'lock.lock', target: { entity_id: unlocked } },
-              icon: 'mdi:lock',
-            },
-          ],
-        });
-        cards.push(...unlocked.map((e) => securityTile(e, 'lock-commands')));
-      }
-      if (locked.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.locks_locked'), heading_style: 'subtitle', icon: 'mdi:lock' });
-        cards.push(...locked.map((e) => securityTile(e, 'lock-commands')));
-      }
-      if (cards.length > 0) sections.push({ type: 'grid', cards });
+    for (const spec of GROUP_SPECS) {
+      const section = sectionForGroup(spec, groups[spec.key], hass);
+      if (section) sections.push(section);
     }
 
-    // Doors/Gates
-    if (doors.length > 0) {
-      const { attention: open, settled: closed } = splitBySettledState(doors, hass, 'closed');
-      const cards: LovelaceCardConfig[] = [];
+    const extras = extrasSection(hass, dashboard);
+    if (extras) sections.push(extras);
 
-      if (open.length > 0) {
-        cards.push({
-          type: 'heading',
-          heading: localize('security.doors_open'),
-          heading_style: 'subtitle',
-          icon: 'mdi:door-open',
-          badges: [
-            {
-              type: 'entity',
-              entity: open[0],
-              show_name: false,
-              show_state: false,
-              tap_action: {
-                action: 'perform-action',
-                perform_action: 'cover.close_cover',
-                target: { entity_id: open },
-              },
-              icon: 'mdi:arrow-down',
-            },
-          ],
-        });
-        cards.push(...open.map((e) => securityTile(e, 'cover-open-close')));
-      }
-      if (closed.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.doors_closed'), heading_style: 'subtitle', icon: 'mdi:door-closed' });
-        cards.push(...closed.map((e) => securityTile(e, 'cover-open-close')));
-      }
-      if (cards.length > 0) sections.push({ type: 'grid', cards });
-    }
-
-    // Motorized windows (cover.* with device_class=window — e.g. Velux electric)
-    if (motorizedWindows.length > 0) {
-      const { attention: open, settled: closed } = splitBySettledState(motorizedWindows, hass, 'closed');
-      const cards: LovelaceCardConfig[] = [];
-
-      if (open.length > 0) {
-        cards.push({
-          type: 'heading',
-          heading: localize('security.motorized_windows_open'),
-          heading_style: 'subtitle',
-          icon: 'mdi:window-open-variant',
-          badges: [
-            {
-              type: 'entity',
-              entity: open[0],
-              show_name: false,
-              show_state: false,
-              tap_action: {
-                action: 'perform-action',
-                perform_action: 'cover.close_cover',
-                target: { entity_id: open },
-              },
-              icon: 'mdi:arrow-down',
-            },
-          ],
-        });
-        cards.push(...open.map((e) => securityTile(e, 'cover-open-close')));
-      }
-      if (closed.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.motorized_windows_closed'), heading_style: 'subtitle', icon: 'mdi:window-closed-variant' });
-        cards.push(...closed.map((e) => securityTile(e, 'cover-open-close')));
-      }
-      if (cards.length > 0) sections.push({ type: 'grid', cards });
-    }
-
-    // Garages
-    if (garages.length > 0) {
-      const { attention: open, settled: closed } = splitBySettledState(garages, hass, 'closed');
-      const cards: LovelaceCardConfig[] = [];
-
-      if (open.length > 0) {
-        cards.push({
-          type: 'heading',
-          heading: localize('security.garages_open'),
-          heading_style: 'subtitle',
-          icon: 'mdi:garage-open',
-          badges: [
-            {
-              type: 'entity',
-              entity: open[0],
-              show_name: false,
-              show_state: false,
-              tap_action: {
-                action: 'perform-action',
-                perform_action: 'cover.close_cover',
-                target: { entity_id: open },
-              },
-              icon: 'mdi:arrow-down',
-            },
-          ],
-        });
-        cards.push(...open.map((e) => securityTile(e, 'cover-open-close')));
-      }
-      if (closed.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.garages_closed'), heading_style: 'subtitle', icon: 'mdi:garage' });
-        cards.push(...closed.map((e) => securityTile(e, 'cover-open-close')));
-      }
-      if (cards.length > 0) sections.push({ type: 'grid', cards });
-    }
-
-    // Windows/Openings
-    if (windows.length > 0) {
-      const { attention: open, settled: closed } = splitBySettledState(windows, hass, 'off');
-      const cards: LovelaceCardConfig[] = [];
-
-      if (open.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.windows_open'), heading_style: 'subtitle', icon: 'mdi:window-open' });
-        cards.push(...open.map((e) => securityTile(e)));
-      }
-      if (closed.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.windows_closed'), heading_style: 'subtitle', icon: 'mdi:window-closed' });
-        cards.push(...closed.map((e) => securityTile(e)));
-      }
-      if (cards.length > 0) sections.push({ type: 'grid', cards });
-    }
-
-    // Smoke/Gas detectors
-    if (smokeGas.length > 0) {
-      const { attention: active, settled: inactive } = splitBySettledState(smokeGas, hass, 'off');
-      const cards: LovelaceCardConfig[] = [];
-
-      if (active.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.smoke_gas_active'), heading_style: 'subtitle', icon: 'mdi:smoke-detector-alert' });
-        cards.push(...active.map((e) => securityTile(e)));
-      }
-      if (inactive.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.smoke_gas_inactive'), heading_style: 'subtitle', icon: 'mdi:smoke-detector' });
-        cards.push(...inactive.map((e) => securityTile(e)));
-      }
-      if (cards.length > 0) sections.push({ type: 'grid', cards });
-    }
-
-    // Water leak / moisture sensors
-    if (waterLeak.length > 0) {
-      const { attention: active, settled: inactive } = splitBySettledState(waterLeak, hass, 'off');
-      const cards: LovelaceCardConfig[] = [];
-
-      if (active.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.water_leak_active'), heading_style: 'subtitle', icon: 'mdi:water-alert' });
-        cards.push(...active.map((e) => securityTile(e)));
-      }
-      if (inactive.length > 0) {
-        cards.push({ type: 'heading', heading: localize('security.water_leak_inactive'), heading_style: 'subtitle', icon: 'mdi:water-check' });
-        cards.push(...inactive.map((e) => securityTile(e)));
-      }
-      if (cards.length > 0) sections.push({ type: 'grid', cards });
-    }
-
-    // User-picked extra entities (smart appliances, custom sensors, etc.)
-    const extraEntities: string[] = (config.config?.security_extra_entities || []).filter(
-      (id: string) => hass.states[id] !== undefined
-    );
-    if (extraEntities.length > 0) {
-      const cards: LovelaceCardConfig[] = [
-        {
-          type: 'heading',
-          heading: localize('security.extra_entities'),
-          heading_style: 'subtitle',
-          icon: 'mdi:home-alert',
-        },
-        ...extraEntities.map((e) => securityTile(e, undefined, ['state', 'last_changed'])),
-      ];
-      sections.push({ type: 'grid', cards });
-    }
-
-    const dashboardConfig = config.config || {};
-
-    // Cameras (opt-in) — lean still-image cards, HA security-panel style.
     const cameraIds =
-      dashboardConfig.show_cameras_in_security === true
-        ? Registry.getVisibleEntityIdsForDomain('camera').filter(
-            (id) => hass.states[id] !== undefined,
-          )
+      dashboard.show_cameras_in_security === true
+        ? Registry.getVisibleEntityIdsForDomain('camera').filter((entityId) => hass.states[entityId] !== undefined)
         : [];
-    const camerasSection = buildCamerasSection(
-      cameraIds,
-      dashboardConfig.show_camera_view === true,
-    );
-    if (camerasSection) sections.push(camerasSection);
+    const cameras = buildCamerasSection(cameraIds, dashboard.show_camera_view === true);
+    if (cameras) sections.push(cameras);
 
-    // Activity log — leads the view by default, optionally trails
-    // (security_activity_position: 'end'). Cameras join the logbook so
-    // motion/person events on them show up too.
-    const activitySection = buildActivitySection(hass, dashboardConfig, [
-      ...locks,
-      ...doors,
-      ...motorizedWindows,
-      ...garages,
-      ...windows,
-      ...smokeGas,
-      ...waterLeak,
-      ...cameraIds,
-    ]);
-    if (activitySection) {
-      if (dashboardConfig.security_activity_position === 'end') sections.push(activitySection);
-      else sections.unshift(activitySection);
+    // The logbook covers the grouped entities plus the cameras (so
+    // camera motion events appear too), but not the hand-picked
+    // extras. It leads the view unless configured to trail it.
+    const watched = [...GROUP_SPECS.flatMap((spec) => groups[spec.key]), ...cameraIds];
+    const activity = buildActivitySection(hass, dashboard, watched);
+    if (activity) {
+      if (dashboard.security_activity_position === 'end') sections.push(activity);
+      else sections.unshift(activity);
     }
 
-    const finalSections = showAreaInSummaries(dashboardConfig)
-      ? applyAreaContextToSections(sections, hass)
-      : sections;
+    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(sections, hass) : sections;
     return {
       type: 'sections',
-      ...densePlacement(dashboardConfig),
-      sections: packSections(dashboardConfig, finalSections, 'security'),
+      ...densePlacement(dashboard),
+      sections: packSections(dashboard, placed, 'security'),
     };
   }
 }
