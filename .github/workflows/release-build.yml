@@ -74,8 +74,13 @@ jobs:
             # A DRAFT release has a tag_name but no git tag yet, so ask the
             # API what commit it points at. This replaces a `git ls-remote`
             # check that cannot work before checkout.
-            target=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$ref" --jq 'if .draft then .target_commitish else "" end' 2>/dev/null || true)
-            if [ -n "$target" ]; then
+            # The releases-by-tag endpoint does NOT return drafts (404), so a
+            # draft has to be found in the release listing, which does include
+            # them for an authenticated caller.
+            target=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"$ref\") | select(.draft) | .target_commitish" 2>/dev/null || true)
+            # Only trust a plausible ref: an API error body is not a commit.
+            if echo "$target" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
               echo "draft release: building its target commit $target"
               ref="$target"
             fi
