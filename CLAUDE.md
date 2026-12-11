@@ -109,7 +109,7 @@ Many entity properties exist ONLY in the Entity Registry, NOT in state attribute
 ### Config Hierarchy
 
 - **Global toggles**: show_weather, show_energy, show_summary_views, show_room_views, group_by_floors, show_covers_summary, show_clock_card, show_light_summary, show_security_summary, show_battery_summary, show_climate_summary, show_search_card, show_locks_in_rooms, hide_mobile_app_batteries, group_lights_by_floors, use_default_area_sort, show_switches_on_areas, show_alerts_on_areas
-- **Layout**: summaries_columns (2 | 4)
+- **Layout**: summaries_columns (2 | 3 | 4)
 - **Area-level**: areas_display.hidden, areas_display.order
 - **Entity-level**: areas_options.{areaId}.groups_options.{domain}.hidden
 - **Special**: room_pin_entities, alarm_entity, favorite_entities, custom_views
