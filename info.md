@@ -1,31 +1,53 @@
 # Oriel Dashboard
 
-**Customization without YAML.** Auto-generates your dashboard from areas, devices, and entities — then lets you customise every piece via a visual editor. For Home Assistant users who want maximum flexibility without editing config files.
+A Home Assistant dashboard strategy that builds your Lovelace layout for you —
+from the areas, devices and entities Home Assistant already knows about — and
+then puts every knob in a visual editor, so no YAML hand-editing is needed to
+customise it. For people who want the flexibility without maintaining config
+files by hand.
 
-## Highlights
+Requires **Home Assistant 2026.12 or newer** (the strategy API floor Oriel is
+built against).
 
-- **Setup wizard** in the editor — auto-detects installed HACS plugins (Bubble Card, ApexCharts, decluttering-card, floorplan-card, weather/energy card swaps) and surfaces each as an additional option when present.
-- **Visual editor for every advanced feature** — per-user dashboards, mode-driven section reorder, composable visibility rules, wall-panel mode, all reachable without writing YAML.
-- **Custom cards and features** — summary, zone-presence, lights group, covers group, sparkline, notification banners, routines, screensaver, voice FAB, pollen, plus sticky-lock and cost-overlay tile features.
-- **HACS plugins always optional.** Built-in fallback path works without any of them. Less shiny without HACS, but never broken.
-- **Plugin extension API** — third-party plugins can `window.oriel.registerSection(...)` to add sections.
-- **HA 2026.12+** minimum (hard floor for the strategy API); modern design tokens, container queries, and code-split bundles where available.
+## Getting it
 
-## Installation
+1. In HACS, add `TheDave94/oriel-dashboard` as a custom repository of type
+   **Dashboard**.
+2. Install **Oriel Dashboard**.
+3. Start a dashboard with:
 
-HACS custom repository → `TheDave94/oriel-dashboard`, category Dashboard.
+   ```yaml
+   strategy:
+     type: custom:oriel
+   ```
 
-Then create a dashboard with:
+The [README](README.md) documents the full configuration surface.
 
-```yaml
-strategy:
-  type: custom:oriel
-```
+## What you get
 
-See [README](README.md) for the full configuration surface.
+- **A setup wizard in the editor** that notices which supported HACS plugins
+  are installed — Bubble Card, ApexCharts, decluttering-card, floorplan-card,
+  and the weather/energy card swaps — and offers each one as an extra option
+  only when it is actually present.
+- **Every advanced feature in the editor, no YAML required**: per-user
+  dashboards, reordering sections by mode, composable visibility rules, and
+  the wall-panel mode.
+- **Cards and tile features of its own**: summary, zone-presence, lights
+  group, covers group, sparkline, notification banner, routines, screensaver
+  and voice FAB cards, a pollen card, plus the sticky-lock and cost-overlay
+  tile features.
+- **Optional HACS plugins, always.** Without them Oriel still works through
+  its built-in fallback paths — plainer, but never broken.
+- **An extension point for third parties**: plugins can add sections through
+  `window.oriel.registerSection(...)`.
 
-## Origin
+## Where Oriel comes from
 
-Forked from [@TheRealSimon42](https://github.com/TheRealSimon42)'s dashboard strategy — credit there for the auto-generation pattern. Oriel takes that core in a different direction: maximum configurability + integration surface, all reachable through the editor. simon42 stays the focused, opinionated option; Oriel is for users who want the configurable one. See [MIGRATION.md](MIGRATION.md) to switch.
+Oriel grew out of [@TheRealSimon42](https://github.com/TheRealSimon42)'s
+dashboard strategy, and the auto-generation approach at its core is his —
+credit where it is due. Oriel takes that foundation toward maximum
+configurability and integrations, all reachable from the editor. If you
+prefer the focused, opinionated dashboard, simon42 is still the right pick;
+[MIGRATION.md](MIGRATION.md) covers switching, in either direction.
 
 Built by [@TheDave94](https://github.com/TheDave94).

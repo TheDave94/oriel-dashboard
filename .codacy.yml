@@ -1,20 +1,20 @@
 ---
+# Oriel Dashboard — Codacy configuration.
+#
+# Engines Oriel actually runs today: ESLint 9, Opengrep (the
+# maintained Semgrep fork), Lizard (complexity metrics) and Trivy
+# (dependency scanning). The legacy engines Codacy still offers
+# are switched off explicitly so a dashboard change cannot
+# silently re-enable a stale rule set.
 engines:
-  # Modern Linting & Security
   eslint9:
     enabled: true
   opengrep:
     enabled: true
-
-  # Logic & Quality Metrics
   lizard:
     enabled: true
-
-  # Dependency Scanning
   trivy:
     enabled: true
-
-  # Explicitly disable Legacy engines (replaced by eslint9/opengrep)
   eslint:
     enabled: false
   semgrep:
@@ -28,6 +28,8 @@ engines:
   checkov:
     enabled: false
 
+# Generated, vendored and type-only trees are not Oriel's to
+# answer for in a quality dashboard.
 exclude_paths:
   - "dist/**"
   - "node_modules/**"

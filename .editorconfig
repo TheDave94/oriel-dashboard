@@ -1,14 +1,18 @@
+# Oriel Dashboard — editor defaults.
+# Mirrors .prettierrc (2-space indent, LF, 120 columns) so an
+# editor without Prettier integration still formats like the repo.
 root = true
 
 [*]
 charset = utf-8
-end_of_line = lf
-indent_size = 2
 indent_style = space
-insert_final_newline = true
-max_line_length = 120
+indent_size = 2
 tab_width = 2
+end_of_line = lf
+insert_final_newline = true
 trim_trailing_whitespace = true
+max_line_length = 120
 
+# Markdown keeps meaningful trailing spaces (e.g. hard breaks).
 [{*.markdown,*.md}]
 trim_trailing_whitespace = false
