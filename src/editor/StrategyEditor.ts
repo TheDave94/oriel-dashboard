@@ -3772,7 +3772,7 @@ class OrielEditor extends LitElement {
 }
 
 // ====================================================================
-// HELPER FUNCTIONS (local to this module)
+// Module-local helpers
 // ====================================================================
 
 /**
@@ -3783,29 +3783,46 @@ class OrielEditor extends LitElement {
  */
 function sortAreasByConfiguredOrder(
   allAreas: AreaRegistryEntry[],
-  areaOrder: string[]
+  areaOrder: string[],
 ): AreaRegistryEntry[] {
-  return [...allAreas].sort((a, b) => {
-    const orderA = areaOrder.indexOf(a.area_id);
-    const orderB = areaOrder.indexOf(b.area_id);
-    const effectiveA = orderA !== -1 ? orderA : 9999 + allAreas.indexOf(a);
-    const effectiveB = orderB !== -1 ? orderB : 9999 + allAreas.indexOf(b);
-    return effectiveA - effectiveB;
-  });
+  const savedIndex = new Map(areaOrder.map((areaId, index) => [areaId, index]));
+  const rankOf = (area: AreaRegistryEntry, originalIndex: number): number =>
+    savedIndex.get(area.area_id) ?? 9999 + originalIndex;
+
+  return allAreas
+    .map((area, index) => ({ area, index }))
+    .sort((a, b) => rankOf(a.area, a.index) - rankOf(b.area, b.index))
+    .map(({ area }) => area);
+}
+
+function getAreaDeviceIds(areaId: string, hass: HomeAssistant): Set<string> {
+  const deviceIds = new Set<string>();
+  for (const device of Object.values(hass.devices ?? {})) {
+    if (device.area_id === areaId) deviceIds.add(device.id);
+  }
+  return deviceIds;
+}
+
+function entityBelongsToArea(
+  entity: EntityRegistryEntry,
+  areaId: string,
+  areaDeviceIds: Set<string>,
+): boolean {
+  if (entity.area_id) return entity.area_id === areaId;
+  return Boolean(entity.device_id) && areaDeviceIds.has(entity.device_id as string);
 }
 
 async function getAreaGroupedEntities(areaId: string, hass: HomeAssistant): Promise<RoomEntities> {
-  const devices = Object.values(hass.devices || {});
-  const entities = Object.values(hass.entities || {});
+  const entities = Object.values(hass.entities ?? {});
+  const areaDeviceIds = getAreaDeviceIds(areaId, hass);
 
-  const areaDevices = new Set<string>();
-  for (const device of devices) {
-    if (device.area_id === areaId) {
-      areaDevices.add(device.id);
-    }
-  }
+  const excludedIds = new Set(
+    entities
+      .filter((entity) => entity.labels?.includes('no_dboard'))
+      .map((entity) => entity.entity_id),
+  );
 
-  const roomEntities: RoomEntities = {
+  const grouped: RoomEntities = {
     lights: [],
     covers: [],
     covers_curtain: [],
@@ -3826,105 +3843,83 @@ async function getAreaGroupedEntities(areaId: string, hass: HomeAssistant): Prom
     cameras: [],
   };
 
-  const excludeLabels = entities
-    .filter((e: EntityRegistryEntry) => e.labels?.includes('no_dboard'))
-    .map((e: EntityRegistryEntry) => e.entity_id);
-
   for (const entity of entities) {
-    let belongsToArea = false;
+    if (!entityBelongsToArea(entity, areaId, areaDeviceIds)) continue;
+    if (excludedIds.has(entity.entity_id)) continue;
 
-    if (entity.area_id) {
-      belongsToArea = entity.area_id === areaId;
-    } else if (entity.device_id && areaDevices.has(entity.device_id)) {
-      belongsToArea = true;
-    }
-
-    if (!belongsToArea) continue;
-    if (excludeLabels.includes(entity.entity_id)) continue;
-    if (!hass.states[entity.entity_id]) continue;
-    if (entity.hidden) continue;
-
-    const entityRegistry = hass.entities?.[entity.entity_id];
-    if (entityRegistry?.hidden) continue;
+    const stateObj = hass.states[entity.entity_id];
+    if (!stateObj || entity.hidden) continue;
+    if (hass.entities?.[entity.entity_id]?.hidden) continue;
 
     const domain = entity.entity_id.split('.')[0];
-    const stateObj = hass.states[entity.entity_id];
-    if (!stateObj) continue;
     const deviceClass = stateObj.attributes?.device_class;
 
     if (domain === 'light') {
-      roomEntities.lights.push(entity.entity_id);
+      grouped.lights.push(entity.entity_id);
     } else if (domain === 'cover') {
-      if (deviceClass === 'curtain') {
-        roomEntities.covers_curtain.push(entity.entity_id);
-      } else if (deviceClass === 'window' || deviceClass === 'door' || deviceClass === 'gate' || deviceClass === 'garage') {
-        roomEntities.covers_window.push(entity.entity_id);
+      if (deviceClass === 'curtain') grouped.covers_curtain.push(entity.entity_id);
+      else if (
+        deviceClass === 'window' ||
+        deviceClass === 'door' ||
+        deviceClass === 'gate' ||
+        deviceClass === 'garage'
+      ) {
+        grouped.covers_window.push(entity.entity_id);
       } else {
-        roomEntities.covers.push(entity.entity_id);
+        grouped.covers.push(entity.entity_id);
       }
     } else if (domain === 'scene') {
-      roomEntities.scenes.push(entity.entity_id);
+      grouped.scenes.push(entity.entity_id);
     } else if (domain === 'climate') {
-      roomEntities.climate.push(entity.entity_id);
+      grouped.climate.push(entity.entity_id);
     } else if (domain === 'media_player') {
-      roomEntities.media_player.push(entity.entity_id);
+      grouped.media_player.push(entity.entity_id);
     } else if (domain === 'vacuum' || domain === 'lawn_mower') {
-      // Mirrors RoomViewStrategy: mowers share the vacuum group.
-      roomEntities.vacuum.push(entity.entity_id);
+      grouped.vacuum.push(entity.entity_id);
     } else if (domain === 'fan') {
-      roomEntities.fan.push(entity.entity_id);
+      grouped.fan.push(entity.entity_id);
     } else if (domain === 'switch') {
-      roomEntities.switches.push(entity.entity_id);
+      grouped.switches.push(entity.entity_id);
     } else if (domain === 'lock') {
-      roomEntities.locks.push(entity.entity_id);
+      grouped.locks.push(entity.entity_id);
     } else if (domain === 'humidifier') {
-      roomEntities.humidifier.push(entity.entity_id);
+      grouped.humidifier.push(entity.entity_id);
     } else if (domain === 'valve') {
-      roomEntities.valve.push(entity.entity_id);
+      grouped.valve.push(entity.entity_id);
     } else if (domain === 'water_heater') {
-      roomEntities.water_heater.push(entity.entity_id);
+      grouped.water_heater.push(entity.entity_id);
     } else if (domain === 'camera') {
-      roomEntities.cameras.push(entity.entity_id);
+      grouped.cameras.push(entity.entity_id);
     } else if (domain === 'automation') {
-      roomEntities.automations.push(entity.entity_id);
+      grouped.automations.push(entity.entity_id);
     } else if (domain === 'script') {
-      roomEntities.scripts.push(entity.entity_id);
+      grouped.scripts.push(entity.entity_id);
     }
   }
 
-  return roomEntities;
+  return grouped;
 }
 
 function getAreaBadgeCandidates(areaId: string, hass: HomeAssistant): string[] {
-  const devices = Object.values(hass.devices || {});
-  const entities = Object.values(hass.entities || {});
-
-  const areaDevices = new Set<string>();
-  for (const device of devices) {
-    if (device.area_id === areaId) areaDevices.add(device.id);
-  }
-
+  const entities = Object.values(hass.entities ?? {});
+  const areaDeviceIds = getAreaDeviceIds(areaId, hass);
   const candidates: string[] = [];
 
   for (const entity of entities) {
-    let belongsToArea = false;
-    if (entity.area_id) belongsToArea = entity.area_id === areaId;
-    else if (entity.device_id && areaDevices.has(entity.device_id)) belongsToArea = true;
-    if (!belongsToArea) continue;
-    if (entity.hidden) continue;
-    if (entity.labels?.includes('no_dboard')) continue;
+    if (!entityBelongsToArea(entity, areaId, areaDeviceIds)) continue;
+    if (entity.hidden || entity.labels?.includes('no_dboard')) continue;
+
     const stateObj = hass.states[entity.entity_id];
     if (!stateObj) continue;
 
     const domain = entity.entity_id.split('.')[0] ?? '';
-    const dc = stateObj.attributes?.device_class as string | undefined;
+    const deviceClass = stateObj.attributes?.device_class as string | undefined;
     const unit = stateObj.attributes?.unit_of_measurement as string | undefined;
+    if (!isBadgeCandidate(domain, deviceClass, unit, entity.entity_id)) continue;
 
-    if (!isBadgeCandidate(domain, dc, unit, entity.entity_id)) continue;
-
-    if (domain === 'sensor' && (dc === 'battery' || entity.entity_id.includes('battery'))) {
-      const val = parseFloat(stateObj.state);
-      if (!isNaN(val) && val < 20) candidates.push(entity.entity_id);
+    if (domain === 'sensor' && (deviceClass === 'battery' || entity.entity_id.includes('battery'))) {
+      const batteryLevel = Number.parseFloat(stateObj.state);
+      if (!Number.isNaN(batteryLevel) && batteryLevel < 20) candidates.push(entity.entity_id);
       continue;
     }
 
@@ -3935,42 +3930,33 @@ function getAreaBadgeCandidates(areaId: string, hass: HomeAssistant): string[] {
 }
 
 function getAdditionalBadgesForArea(areaId: string, config: OrielConfig): string[] {
-  return config.areas_options?.[areaId]?.groups_options?.badges?.additional || [];
+  return config.areas_options?.[areaId]?.groups_options?.badges?.additional ?? [];
 }
 
 function getAvailableBadgeEntities(
   areaId: string,
   hass: HomeAssistant,
   existingCandidates: string[],
-  existingAdditional: string[]
+  existingAdditional: string[],
 ): Array<{ entity_id: string; name: string }> {
-  const devices = Object.values(hass.devices || {});
-  const entities = Object.values(hass.entities || {});
-  const excludeSet = new Set([...existingCandidates, ...existingAdditional]);
-
-  const areaDevices = new Set<string>();
-  for (const device of devices) {
-    if (device.area_id === areaId) areaDevices.add(device.id);
-  }
-
+  const entities = Object.values(hass.entities ?? {});
+  const areaDeviceIds = getAreaDeviceIds(areaId, hass);
+  const excludedIds = new Set([...existingCandidates, ...existingAdditional]);
   const available: Array<{ entity_id: string; name: string }> = [];
 
   for (const entity of entities) {
-    let belongsToArea = false;
-    if (entity.area_id) belongsToArea = entity.area_id === areaId;
-    else if (entity.device_id && areaDevices.has(entity.device_id)) belongsToArea = true;
-    if (!belongsToArea) continue;
-    if (entity.hidden) continue;
-    if (!hass.states[entity.entity_id]) continue;
+    if (!entityBelongsToArea(entity, areaId, areaDeviceIds)) continue;
+    if (entity.hidden || excludedIds.has(entity.entity_id)) continue;
 
     const domain = entity.entity_id.split('.')[0];
     if (domain !== 'sensor' && domain !== 'binary_sensor') continue;
-    if (excludeSet.has(entity.entity_id)) continue;
 
     const stateObj = hass.states[entity.entity_id];
     if (!stateObj) continue;
+
+    const friendlyName = stateObj.attributes?.friendly_name as string | undefined;
     const name =
-      (stateObj.attributes?.friendly_name as string) ||
+      friendlyName ||
       (entity.entity_id.split('.')[1] ?? entity.entity_id).replace(/_/g, ' ');
     available.push({ entity_id: entity.entity_id, name });
   }
@@ -3984,53 +3970,45 @@ function getDefaultShowNameEntities(badgeCandidates: string[], hass: HomeAssista
   for (const entityId of badgeCandidates) {
     const stateObj = hass.states[entityId];
     if (!stateObj) continue;
-    const dc = stateObj.attributes?.device_class as string | undefined;
-    if (isDefaultShowName(dc)) result.add(entityId);
+    const deviceClass = stateObj.attributes?.device_class as string | undefined;
+    if (isDefaultShowName(deviceClass)) result.add(entityId);
   }
   return result;
 }
 
 function getBadgeNamesConfig(
   areaId: string,
-  config: OrielConfig
+  config: OrielConfig,
 ): { namesVisible: string[]; namesHidden: string[] } {
-  const opts = config.areas_options?.[areaId]?.groups_options?.badges;
+  const badgeOptions = config.areas_options?.[areaId]?.groups_options?.badges;
   return {
-    namesVisible: opts?.names_visible || [],
-    namesHidden: opts?.names_hidden || [],
+    namesVisible: badgeOptions?.names_visible ?? [],
+    namesHidden: badgeOptions?.names_hidden ?? [],
   };
 }
 
+function getGroupFieldForArea(
+  areaId: string,
+  config: OrielConfig,
+  field: 'hidden' | 'order',
+): Record<string, string[]> {
+  const groupsOptions = config.areas_options?.[areaId]?.groups_options;
+  if (!groupsOptions) return {};
+
+  const result: Record<string, string[]> = {};
+  for (const [group, options] of Object.entries(groupsOptions)) {
+    const values = options[field];
+    if (values) result[group] = values;
+  }
+  return result;
+}
+
 function getHiddenEntitiesForArea(areaId: string, config: OrielConfig): Record<string, string[]> {
-  const areaOptions = config.areas_options?.[areaId];
-  if (!areaOptions || !areaOptions.groups_options) {
-    return {};
-  }
-
-  const hidden: Record<string, string[]> = {};
-  for (const [group, options] of Object.entries(areaOptions.groups_options)) {
-    if (options.hidden) {
-      hidden[group] = options.hidden;
-    }
-  }
-
-  return hidden;
+  return getGroupFieldForArea(areaId, config, 'hidden');
 }
 
 function getEntityOrdersForArea(areaId: string, config: OrielConfig): Record<string, string[]> {
-  const areaOptions = config.areas_options?.[areaId];
-  if (!areaOptions || !areaOptions.groups_options) {
-    return {};
-  }
-
-  const orders: Record<string, string[]> = {};
-  for (const [group, options] of Object.entries(areaOptions.groups_options)) {
-    if (options.order) {
-      orders[group] = options.order;
-    }
-  }
-
-  return orders;
+  return getGroupFieldForArea(areaId, config, 'order');
 }
 
 // Register custom element
