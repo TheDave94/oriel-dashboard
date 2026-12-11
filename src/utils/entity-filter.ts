@@ -1,141 +1,172 @@
-// ====================================================================
-// ENTITY FILTER — Central entity filtering utilities
-// ====================================================================
-// Uses Registry for pre-computed exclusion sets and Maps.
-// Replaces the scattered filtering logic from data-collectors.js.
-// ====================================================================
+// Entity selection helpers shared by the view strategies and cards.
+//
+// Two different starting points are used on purpose:
+//
+// - Persons and weather come from the Registry's visible lists, which
+//   have already dropped hidden, config-hidden, diagnostic and
+//   unlabelled (`no_dboard`) entities at initialization time.
+// - Batteries and humidity start from the raw per-domain lists and
+//   re-apply only the label / config / hidden exclusions. Those scans
+//   must not use the visible lists: battery and humidity sensors are
+//   routinely registered as diagnostic-category entities, and the
+//   visible lists exclude that category wholesale.
 
 import { Registry } from '../Registry';
-import type { HomeAssistant } from '../types/homeassistant';
+import type { HassEntity, HomeAssistant } from '../types/homeassistant';
+import type { EntityRegistryEntry } from '../types/registries';
 import type { OrielConfig, PersonData } from '../types/strategy';
 
 /**
- * Collects person entities with home/away state.
- * Uses pre-filtered Registry method — no manual exclusion checks needed.
+ * Display name for a person entity: its `friendly_name` when that
+ * attribute is a string, otherwise the object-id segment between the
+ * first and second dot of the entity id (`person.alice` -> `alice`),
+ * or the whole id when it contains no dot at all.
+ */
+function personDisplayName(entityId: string, friendlyName: unknown): string {
+  if (typeof friendlyName === 'string') return friendlyName;
+  const firstDot = entityId.indexOf('.');
+  if (firstDot === -1) return entityId;
+  const remainder = entityId.slice(firstDot + 1);
+  const secondDot = remainder.indexOf('.');
+  return secondDot === -1 ? remainder : remainder.slice(0, secondDot);
+}
+
+/**
+ * Collect the visible person entities present in `hass.states`, in
+ * Registry order, each with its current state and whether that state
+ * is `home`. The config argument is accepted for call-site symmetry
+ * with the other collectors; filtering is the Registry's job.
  */
 export function collectPersons(hass: HomeAssistant, _config: OrielConfig): PersonData[] {
-  const personIds = Registry.getVisibleEntityIdsForDomain('person');
-  const out: PersonData[] = [];
-  for (const id of personIds) {
-    const state = hass.states[id];
+  const persons: PersonData[] = [];
+  for (const entityId of Registry.getVisibleEntityIdsForDomain('person')) {
+    const state = hass.states[entityId];
     if (!state) continue;
-    const friendly = state.attributes?.friendly_name;
-    out.push({
-      entity_id: id,
-      name: typeof friendly === 'string' ? friendly : id.split('.')[1] ?? id,
+    persons.push({
+      entity_id: entityId,
+      name: personDisplayName(entityId, state.attributes?.friendly_name),
       state: state.state,
       isHome: state.state === 'home',
     });
   }
-  return out;
+  return persons;
 }
 
 /**
- * Finds the first available weather entity.
- * Uses pre-filtered Registry method — no manual exclusion checks needed.
+ * First visible weather entity that has a state in the given `hass`,
+ * or `undefined` when there is none.
  */
 export function findWeatherEntity(hass: HomeAssistant): string | undefined {
-  const weatherIds = Registry.getVisibleEntityIdsForDomain('weather');
-  return weatherIds.find((id) => !!hass.states[id]);
+  for (const entityId of Registry.getVisibleEntityIdsForDomain('weather')) {
+    if (hass.states[entityId]) return entityId;
+  }
+  return undefined;
 }
 
 /**
- * Finds a dummy sensor entity for tile card color rendering.
- * Uses pre-filtered Registry method — no manual exclusion checks needed.
- * Cached per call — should only be called once per generate().
- */
-export function findDummySensor(hass: HomeAssistant): string {
-  const sensorIds = Registry.getVisibleEntityIdsForDomain('sensor');
-  for (const id of sensorIds) {
-    const state = hass.states[id];
-    if (!state) continue;
-    if (state.state === 'unavailable' || state.state === 'unknown') continue;
-    return id;
-  }
-  // Fallback: try any visible light
-  const lightIds = Registry.getVisibleEntityIdsForDomain('light');
-  for (const id of lightIds) {
-    const state = hass.states[id];
-    if (state) return id;
-  }
-  return 'sun.sun';
-}
-
-
-/**
- * Platforms that create binary_sensor entities with security-like device_classes
- * (opening, door, window) but are NOT actual physical security sensors.
- * Excluded from SecurityView and security SummaryCard count.
+ * Registry platforms whose entities must never be counted as
+ * security contacts. The security view and the summary card both
+ * consult this set when they walk binary-sensor style entities.
  */
 export const SECURITY_EXCLUDED_PLATFORMS = new Set(['tankerkoenig']);
 
-export function getBatteryEntities(hass: HomeAssistant, config: OrielConfig): string[] {
-  const sensorIds = Registry.getEntityIdsForDomain('sensor');
-  const binarySensorIds = Registry.getEntityIdsForDomain('binary_sensor');
-
-  // Filter battery entities — exclude hidden/no_dboard but keep diagnostic
-  const batteryEntities = [...sensorIds, ...binarySensorIds].filter((entityId) => {
-    const state = hass.states[entityId];
-    if (!state) return false;
-
-    // Exclude hidden and no_dboard entities (but NOT diagnostic — batteries are often diagnostic)
-    if (Registry.isExcludedByLabel(entityId)) return false;
-    if (Registry.isHiddenByConfig(entityId)) return false;
-
-    const entry = Registry.getEntity(entityId);
-    if (entry?.hidden) return false;
-    // Platform-specific filter: hide mobile_app batteries if configured
-    if (config.hide_mobile_app_batteries) {
-      if (entry?.platform === 'mobile_app') return false;
-    }
-    // Platform-specific filter: hide Battery Notes helper entities if configured.
-    // Battery Notes (HACS integration) creates auxiliary entities per device —
-    // *_battery_type, *_battery_quantity, *_battery_low — that aren't real
-    // battery levels and shouldn't be grouped into Critical/Low/Good.
-    if (config.hide_battery_notes_entities) {
-      if (entry?.platform === 'battery_notes') return false;
-    }
-
-    // For binary_sensor.*, require device_class === 'battery'. The previous
-    // looser id-substring match also caught unrelated entities like
-    // binary_sensor.foo_battery_charging (which means "currently charging",
-    // not "battery low") and surfaced them as critical when 'on'.
-    if (
-      entityId.startsWith('binary_sensor.') &&
-      state.attributes?.device_class === 'battery'
-    ) return true;
-    if (state.attributes?.device_class === 'battery' && state.attributes?.unit_of_measurement === '%') return true;
-    return false;
-  });
-
-  // Deduplication: remove binary_sensor if %-sensor exists on same device
-  const sensorDeviceIds = new Set<string>();
-  for (const id of batteryEntities) {
-    if (id.startsWith('sensor.')) {
-      const deviceId = hass.entities[id]?.device_id;
-      if (deviceId) sensorDeviceIds.add(deviceId);
-    }
-  }
-
-  return batteryEntities.filter((id) => {
-    if (!id.startsWith('binary_sensor.')) return true;
-    const deviceId = hass.entities[id]?.device_id;
-    return !deviceId || !sensorDeviceIds.has(deviceId);
-  })
+/**
+ * The exclusions the raw-list scans apply on top of the Registry:
+ * `no_dboard`-labelled and config-hidden entities are out, as are
+ * entities the registry marks `hidden`. Diagnostic-category
+ * entities deliberately survive — see the file header.
+ */
+function passesRegistryExclusions(entityId: string, entry: EntityRegistryEntry | undefined): boolean {
+  if (Registry.isExcludedByLabel(entityId)) return false;
+  if (Registry.isHiddenByConfig(entityId)) return false;
+  if (entry?.hidden) return false;
+  return true;
 }
 
-export function getHumidityEntities(hass: HomeAssistant): string[] {
-  const sensorIds = Registry.getEntityIdsForDomain('sensor');
-  return sensorIds.filter((entityId) => {
-    const state = hass.states[entityId];
-    if (!state) return false;
-    if (Registry.isExcludedByLabel(entityId)) return false;
-    if (Registry.isHiddenByConfig(entityId)) return false;
-    const entry = Registry.getEntity(entityId);
-    if (entry?.hidden) return false;
-    return (
-      state.attributes?.device_class === 'humidity' &&
-      state.attributes?.unit_of_measurement === '%'
-    );
+/**
+ * Whether a state object reports a battery level: device class
+ * `battery`, plus a percent unit for ordinary sensors. Binary
+ * sensors are the exception — a `binary_sensor.*` with device class
+ * `battery` is the low-battery flag itself and carries no unit, so
+ * the unit check would wrongly drop every one of them; by the same
+ * token a binary sensor merely mentioning "battery" in its id (for
+ * example a charging flag) without that device class stays out.
+ */
+function reportsBatteryLevel(entityId: string, state: HassEntity): boolean {
+  if (state.attributes?.device_class !== 'battery') return false;
+  if (entityId.startsWith('binary_sensor.')) return true;
+  return state.attributes?.unit_of_measurement === '%';
+}
+
+/**
+ * Platform opt-outs for the battery list. Both are affirmative
+ * config flags: mobile-app phone batteries and Battery Notes
+ * helper entities (per-device `*_battery_type` / `*_battery_low`
+ * style auxiliaries that are not levels) are only dropped when the
+ * user asked for them to be hidden.
+ */
+function droppedByPlatformOptOut(entry: EntityRegistryEntry | undefined, config: OrielConfig): boolean {
+  if (config.hide_mobile_app_batteries && entry?.platform === 'mobile_app') return true;
+  if (config.hide_battery_notes_entities && entry?.platform === 'battery_notes') return true;
+  return false;
+}
+
+/**
+ * Drop binary battery sensors whose device already contributes a
+ * percent battery sensor: reporting both would double-count one
+ * physical battery. A binary sensor with no device, or on a device
+ * without a percent sensor, is kept. Non-binary ids always pass.
+ * Device assignment is read from the passed `hass`, matching the
+ * registry view the callers render from.
+ */
+function removeBinarySensorsShadowedByPercentSensors(entityIds: string[], hass: HomeAssistant): string[] {
+  const devicesWithPercentSensor = new Set<string>();
+  for (const entityId of entityIds) {
+    if (!entityId.startsWith('sensor.')) continue;
+    const deviceId = hass.entities[entityId]?.device_id;
+    if (deviceId) devicesWithPercentSensor.add(deviceId);
+  }
+  return entityIds.filter((entityId) => {
+    if (!entityId.startsWith('binary_sensor.')) return true;
+    const deviceId = hass.entities[entityId]?.device_id;
+    return !deviceId || !devicesWithPercentSensor.has(deviceId);
   });
+}
+
+/**
+ * Battery entities across the `sensor` and `binary_sensor` domains —
+ * sensors first, then binary sensors, each in Registry order —
+ * after the registry exclusions, the platform opt-outs and the
+ * battery-level test, with same-device binary duplicates removed.
+ */
+export function getBatteryEntities(hass: HomeAssistant, config: OrielConfig): string[] {
+  const candidates = [...Registry.getEntityIdsForDomain('sensor'), ...Registry.getEntityIdsForDomain('binary_sensor')];
+  const batteryIds: string[] = [];
+  for (const entityId of candidates) {
+    const state = hass.states[entityId];
+    if (!state) continue;
+    const entry = Registry.getEntity(entityId);
+    if (!passesRegistryExclusions(entityId, entry)) continue;
+    if (droppedByPlatformOptOut(entry, config)) continue;
+    if (reportsBatteryLevel(entityId, state)) batteryIds.push(entityId);
+  }
+  return removeBinarySensorsShadowedByPercentSensors(batteryIds, hass);
+}
+
+/**
+ * Humidity sensors: `sensor.*` entities with device class
+ * `humidity` and a percent unit, after the same registry
+ * exclusions as the battery scan (diagnostic sensors included).
+ */
+export function getHumidityEntities(hass: HomeAssistant): string[] {
+  const humidityIds: string[] = [];
+  for (const entityId of Registry.getEntityIdsForDomain('sensor')) {
+    const state = hass.states[entityId];
+    if (!state) continue;
+    if (!passesRegistryExclusions(entityId, Registry.getEntity(entityId))) continue;
+    if (state.attributes?.device_class === 'humidity' && state.attributes?.unit_of_measurement === '%') {
+      humidityIds.push(entityId);
+    }
+  }
+  return humidityIds;
 }
