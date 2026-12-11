@@ -71,7 +71,8 @@
     "batteries_ok": "Alle Batterien gesund",
     "climate_active_one": "Thermostat aktiv",
     "climate_active_many": "Thermostate aktiv",
-    "climate_off": "Keine Thermostate aktiv"
+    "climate_off": "Keine Thermostate aktiv",
+    "security_unverifiable": "Nicht prüfbar"
   },
   "lights": {
     "on": "Lichter an",
