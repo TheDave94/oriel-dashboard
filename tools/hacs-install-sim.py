@@ -141,12 +141,21 @@ def gather(manifest: dict, assets: list[str]) -> list[str]:
     return keep
 
 
-def parse_runtime(entry_js: str) -> tuple[str, dict[str, str]]:
-    """Read publicPath and the chunk-id -> filename map straight out of the bundle."""
+def parse_runtime(entry_js: str) -> tuple[str | None, dict[str, str]]:
+    """Read publicPath and the chunk-id -> filename map straight out of the bundle.
+
+    Returns None for the public path when the bundle resolves it at runtime
+    (`publicPath: 'auto'`), which is the current build: webpack then derives
+    the chunk base from the executing script's own URL, so the chunks land
+    beside the entry wherever it was installed.
+    """
     pub = re.search(r'\.p\s*=\s*"([^"]*)"', entry_js)
     if not pub:
-        print("FAIL: no webpack publicPath in the entry bundle -- nothing to verify.")
-        sys.exit(2)
+        if re.search(r'\.p\s*=\s*[a-z]\)\(\)', entry_js) or "currentScript" in entry_js:
+            pub = None  # automatic public path
+        else:
+            print("FAIL: no webpack publicPath in the entry bundle -- nothing to verify.")
+            sys.exit(2)
 
     names, hashes = {}, {}
     if u_expr := re.search(r'\.u\s*=\s*[^;]{0,400}?\.js"', entry_js):
@@ -160,7 +169,7 @@ def parse_runtime(entry_js: str) -> tuple[str, dict[str, str]]:
     chunks = {}
     for cid, digest in hashes.items():
         chunks[cid] = f"oriel-{names.get(cid, cid)}.{digest}.js"
-    return pub.group(1), chunks
+    return (pub.group(1) if pub else None), chunks
 
 
 def main() -> int:
@@ -224,22 +233,29 @@ def main() -> int:
         return 2
 
     public_path, chunks = parse_runtime(entry.read_text(encoding="utf-8", errors="replace"))
-    print(f"\n[7] runtime read from {file_name}: publicPath={public_path!r}, {len(chunks)} async chunks")
+    shown_path = "auto (resolved from the entry script URL)" if public_path is None else repr(public_path)
+    print(f"\n[7] runtime read from {file_name}: publicPath={shown_path}, {len(chunks)} async chunks")
     if not chunks:
         print("    entry bundle requests no async chunks -- nothing further to check.")
         return 0
 
-    expected_prefix = f"/hacsfiles/{slug}/"
-    if public_path != expected_prefix:
-        print(f"    ! publicPath {public_path!r} does not match the HACS serve path "
-              f"{expected_prefix!r} (plugin.py:36, const.py:12)")
+    if public_path is None:
+        # 'auto' means the chunks must sit beside the entry, which is what the
+        # flat write in [6] produces -- and what makes the install independent
+        # of the URL prefix (HACS, /local/community, a hand-copied folder).
+        print("    publicPath is runtime-resolved: chunks must sit beside the entry (checked below)")
+    else:
+        expected_prefix = f"/hacsfiles/{slug}/"
+        if public_path != expected_prefix:
+            print(f"    ! publicPath {public_path!r} does not match the HACS serve path "
+                  f"{expected_prefix!r} (plugin.py:36, const.py:12)")
 
     missing = []
     for cid in sorted(chunks, key=int):
         name = chunks[cid]
         present = (staging / name).is_file()
         size = f"{(staging / name).stat().st_size / 1024:6.1f} KB" if present else "   MISSING"
-        print(f"    chunk {cid:>4}  {public_path}{name}  {size}")
+        print(f"    chunk {cid:>4}  {(public_path or '')}{name}  {size}")
         if not present:
             missing.append(name)
 

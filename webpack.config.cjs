@@ -33,10 +33,15 @@ const config = {
     filename: 'oriel.js',
     chunkFilename: 'oriel-[name].[contenthash:8].js',
     path: path.resolve(__dirname, 'dist'),
-    // publicPath must match the HA resource URL path for async chunk loading.
-    // HACS serves this plugin from `/hacsfiles/oriel-dashboard/` (matching
-    // the GitHub repo name after the v4.1.0 rebrand).
-    publicPath: '/hacsfiles/oriel-dashboard/',
+    // Chunks are fetched relative to the entry script's own URL.
+    //
+    // This used to be hard-coded to '/hacsfiles/oriel-dashboard/', which is
+    // only correct for a HACS install. Anywhere else — a Marketplace install
+    // under /local/community/, a hand-placed copy, a different folder name —
+    // every lazy chunk 404s and the dashboard never comes up (the upstream
+    // project hit the same class of failure on Cast: #552/#499). 'auto'
+    // resolves the base from the script that is actually executing.
+    publicPath: 'auto',
   },
   resolve: {
     extensions: ['.ts', '.js'],
