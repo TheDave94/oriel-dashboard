@@ -96,7 +96,24 @@ The editor exposes everything. The notes below describe the main axes you will t
 
 **Section toggles.** Turn each overview section on or off — clock, search, weather, energy, summaries, favorites, areas. The summaries themselves are also individually toggleable (lights, covers, security, batteries, climate).
 
-**Layout.** Choose a density preset (`compact` / `cozy` / `comfortable`) and a number of columns for the summary row (`summaries_columns: 2 | 4`). Group lights and covers by floor when your home has more than one.
+**Layout.** Choose a density preset (`compact` / `cozy` / `comfortable`) and a number of columns for the summary row (`summaries_columns: 2 | 3 | 4`). The order of the summary tiles is yours too (`summaries_order: [batteries, covers, lights, security, climate]` — listed tiles first, the rest follow in default order; unknown entries are ignored). Group lights and covers by floor when your home has more than one.
+
+**Generated-tile behaviour.** Room views generate their tiles from the registry. Two knobs change them without giving up that discovery: a cover tile's secondary line (`cover_state_content: [state, current_position]` — the default, reads "Closed · 0%"; use `[current_position, last_changed]` for the older line), and where a tap leads (`tile_actions`, resolved most-specific-first: entity > area > domain > global):
+
+```yaml
+cover_state_content: [state, current_position]
+tile_actions:
+  global: { action: more-info }
+  by_domain:
+    cover: { action: toggle }
+    energy: { action: navigate, navigation_path: /energy }
+  by_area:
+    living_room: { action: navigate, navigation_path: /lovelace/heating }
+  by_entity:
+    sensor.pv_power: { action: navigate, navigation_path: /lovelace/solar }
+```
+
+Any Home Assistant action works (`more-info`, `toggle`, `navigate`, `perform-action`, `url`, `none`). Overrides are applied after the Bubble Card drawer rewiring, so a configured action wins.
 
 **Per-area control.** Hide entire areas, reorder them, or override what shows inside one specific room without touching the rest. Entity-level hiding is also available per (area, domain) pair.
 

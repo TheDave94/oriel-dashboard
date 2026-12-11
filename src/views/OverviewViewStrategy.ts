@@ -28,6 +28,7 @@ import { createOverviewView } from '../utils/view-builder';
 import { collectStaleSensors, staleThresholdMs } from '../utils/staleness';
 import { timeStart, timeEnd, debugLog } from '../utils/debug';
 import { localize } from '../utils/localize';
+import { applyTileActions } from '../utils/tile-actions';
 
 /**
  * Built-in section keys — order validation for sections_order and the
@@ -760,6 +761,9 @@ class OrielViewOverview extends HTMLElement {
         tap_action: { action: 'more-info' },
       });
     }
+
+    // #218: generated-tile tap overrides (entity > area > domain > global).
+    applyTileActions(overviewSections, dashboardConfig);
 
     return createOverviewView(
       overviewSections,

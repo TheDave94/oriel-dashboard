@@ -740,6 +740,15 @@ export interface OrielConfig {
    */
   room_visibility?: Record<string, { entity?: string; state?: string }>;
 
+  /**
+   * Secondary line of generated cover tiles (#218). Default
+   * `['state', 'current_position']` renders "Closed · 0%" / "Open · 100%".
+   * Use `['current_position', 'last_changed']` for the pre-#218 line.
+   */
+  cover_state_content?: CoverTileStateContent[];
+  /** Tap-action overrides for generated tiles (#218). See TileActionsConfig. */
+  tile_actions?: TileActionsConfig;
+
   // Layout
   sections_order?: SectionKey[]; // default: DEFAULT_SECTIONS_ORDER
   summaries_columns?: 2 | 3 | 4; // default: 2
@@ -853,6 +862,30 @@ export interface AreasDisplay {
   hidden?: string[];
   order?: string[];
 }
+
+/**
+ * A Home Assistant action config (`more-info`, `toggle`, `navigate`,
+ * `perform-action`, `url`, `none`, …). Kept loose on purpose: the action
+ * vocabulary is HA's, and new actions must not require a strategy change.
+ */
+export type TileActionConfig = Record<string, unknown>;
+
+/**
+ * Tap-action overrides for generated tiles (#218). Oriel builds tiles from
+ * area/registry discovery; this lets a user keep that discovery and still
+ * decide where a tap leads. Most specific wins:
+ * entity > area > domain > global. Entries are matched case-sensitively
+ * against the registry ids (entity_id, area_id, domain).
+ */
+export interface TileActionsConfig {
+  global?: TileActionConfig;
+  by_domain?: Record<string, TileActionConfig>;
+  by_area?: Record<string, TileActionConfig>;
+  by_entity?: Record<string, TileActionConfig>;
+}
+
+/** Secondary line of a generated cover tile (#218). */
+export type CoverTileStateContent = 'state' | 'current_position' | 'last_changed';
 
 /**
  * Floor ordering for floor-grouped views (overview areas, lights, covers).
