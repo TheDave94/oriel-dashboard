@@ -65,3 +65,27 @@ describe('coverMatchesGroup — settled states', () => {
     expect(coverMatchesGroup(KIND_CLOSED, 'closing', 40, true)).toBe(false);
   });
 });
+
+describe('cover_closed_threshold (upstream 549)', () => {
+  it('default 0 keeps the old behaviour exactly', () => {
+    // With no threshold configured, an open cover at 4 % is still open and
+    // the grouping is untouched: it is neither closed nor re-bucketed.
+    expect(coverMatchesGroup(KIND_CLOSED, 'open', 4, true)).toBe(false);
+    expect(coverMatchesGroup(KIND_OPEN, 'open', 100, true)).toBe(true);
+  });
+
+  it('a cover below the threshold counts as closed, whatever its state', () => {
+    expect(coverMatchesGroup(KIND_CLOSED, 'open', 4, true, 5)).toBe(true);
+    expect(coverMatchesGroup(KIND_OPEN, 'open', 4, true, 5)).toBe(false);
+    expect(coverMatchesGroup(KIND_PARTIAL, 'open', 4, true, 5)).toBe(false);
+  });
+
+  it('above the threshold nothing changes', () => {
+    expect(coverMatchesGroup(KIND_PARTIAL, 'open', 40, true, 5)).toBe(true);
+    expect(coverMatchesGroup(KIND_CLOSED, 'open', 40, true, 5)).toBe(false);
+  });
+
+  it('a moving cover is never reclassified by the threshold', () => {
+    expect(coverMatchesGroup(KIND_CLOSED, 'opening', 4, true, 5)).toBe(false);
+  });
+});

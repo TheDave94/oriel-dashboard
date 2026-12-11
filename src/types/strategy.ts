@@ -567,6 +567,13 @@ export interface OrielConfig {
   lights_sort_by?: 'last_changed' | 'name';
   /** Show partially open covers alongside fully open ones. Default: false. */
   show_partially_open_covers?: boolean;
+  /**
+   * Position (percent) at or below which a cover counts as **closed**, whatever
+   * its state says. Shutters that stop a few percent short of 0 — venetian
+   * blinds, a slat left at 4 % — otherwise read as open forever. Default 0,
+   * which preserves the previous behaviour exactly (#549 upstream).
+   */
+  cover_closed_threshold?: number;
   /** Group the covers view by floor. Default: false. */
   group_covers_by_floors?: boolean;
   /** Icons for awning/curtain tiles by state. Unset: card defaults. */
