@@ -1,36 +1,40 @@
-// ============================================================================
-// array-reorder — pure helpers for keyboard-equivalent reorder controls
-// ============================================================================
-// Lifted out of editor tab code so the keyboard ↑/↓ semantics can be unit-
-// tested without instantiating the full editor element. Used by the section-
-// order tab; ModeOrderTab still inlines the same shape (intentionally, since
-// its move buttons have always been there).
+// Moving one entry in a list one position up or down.
 //
-// Out-of-range indices return the input array (referentially unchanged) so
-// the caller can early-out from a wired event handler — no surprise mutation,
-// no surprise re-render.
-// ============================================================================
+// The editor's order tabs offer explicit move buttons next to each
+// row, so reordering goes through these helpers rather than drag
+// gestures. Two conventions matter to those callers:
+//
+//   * a successful move returns a new array and leaves the input
+//     untouched, ready to be written back into the config;
+//   * a move that would go past either end returns the input array
+//     itself, so a caller wired to a button or key handler can tell
+//     "nothing changed" by reference and skip its follow-up work.
 
-/**
- * Swap `arr[idx]` with `arr[idx - 1]`. Returns a new array; returns the
- * input array (same reference) when the swap would be out-of-range
- * (`idx <= 0` or `idx >= arr.length`).
- */
-export function swapAdjacentUp<T>(arr: readonly T[], idx: number): readonly T[] {
-  if (idx <= 0 || idx >= arr.length) return arr;
-  const next = arr.slice() as T[];
-  [next[idx - 1], next[idx]] = [next[idx]!, next[idx - 1]!];
-  return next;
+/** Copy `arr` with the entries at `first` and `second` exchanged. */
+function exchangeEntries<T>(arr: readonly T[], first: number, second: number): readonly T[] {
+  const copy = arr.slice() as T[];
+  const held = copy[first];
+  copy[first] = copy[second]!;
+  copy[second] = held!;
+  return copy;
 }
 
 /**
- * Swap `arr[idx]` with `arr[idx + 1]`. Returns a new array; returns the
- * input array (same reference) when the swap would be out-of-range
- * (`idx < 0` or `idx >= arr.length - 1`).
+ * The entry at `idx` moved one place toward the start.
+ * Returns `arr` unchanged (same reference) when `idx` is the first
+ * position or outside the list.
+ */
+export function swapAdjacentUp<T>(arr: readonly T[], idx: number): readonly T[] {
+  if (idx <= 0 || idx >= arr.length) return arr;
+  return exchangeEntries(arr, idx - 1, idx);
+}
+
+/**
+ * The entry at `idx` moved one place toward the end.
+ * Returns `arr` unchanged (same reference) when `idx` is the last
+ * position or outside the list.
  */
 export function swapAdjacentDown<T>(arr: readonly T[], idx: number): readonly T[] {
   if (idx < 0 || idx >= arr.length - 1) return arr;
-  const next = arr.slice() as T[];
-  [next[idx], next[idx + 1]] = [next[idx + 1]!, next[idx]!];
-  return next;
+  return exchangeEntries(arr, idx, idx + 1);
 }
