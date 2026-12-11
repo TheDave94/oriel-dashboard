@@ -1215,6 +1215,10 @@ class OrielEditor extends LitElement {
       }
     }
   `;
+  // ------------------------------------------------------------------
+  // Live preview
+  // ------------------------------------------------------------------
+
   private _toggleLivePreview(): void {
     if (this._livePreviewState.visible) {
       this._livePreviewRunner?.cancel();
@@ -1224,11 +1228,7 @@ class OrielEditor extends LitElement {
     if (!this._livePreviewRunner) {
       this._livePreviewRunner = new LivePreviewRunner(
         (result, error) => {
-          this._livePreviewState = {
-            ...this._livePreviewState,
-            result,
-            error,
-          };
+          this._livePreviewState = { ...this._livePreviewState, result, error };
         },
         (busy) => {
           this._livePreviewState = { ...this._livePreviewState, busy };
@@ -1247,21 +1247,21 @@ class OrielEditor extends LitElement {
   }
 
   private _openPreview = (): void => {
-    // Try to extract the dashboard path. HA's edit-dashboard URL
-    // looks like /lovelace/0 or /<url_path>/0 — we strip the
-    // trailing view index to get the dashboard root.
+    // Derive dashboard URL from the current page path (e.g. /lovelace/0 → /lovelace/0).
     let url = '/';
     try {
-      const referrer = document.referrer || window.location.pathname;
-      const m = referrer.match(/\/([a-z0-9_-]+)(?:\/\d+)?(?:\?.*)?$/i);
-      if (m && m[1]) {
-        url = `/${m[1]}/0`;
-      }
+      const source = document.referrer || window.location.pathname;
+      const match = source.match(/\/([a-z0-9_-]+)(?:\/\d+)?(?:\?.*)?$/i);
+      if (match?.[1]) url = `/${match[1]}/0`;
     } catch {
-      /* ignore */
+      // Fall through to root URL.
     }
     window.open(url, '_blank', 'noopener,noreferrer');
   };
+
+  // ------------------------------------------------------------------
+  // Main render
+  // ------------------------------------------------------------------
 
   protected render() {
     if (!this._hass) return nothing;
@@ -1329,11 +1329,10 @@ class OrielEditor extends LitElement {
     `;
   }
 
-  /**
-   * Render the dashboard health-check tab. Returns nothing when there
-   * are no detected issues (the tab hides entirely — per F-4 spec, the
-   * absence of problems should not consume visual space).
-   */
+  // ------------------------------------------------------------------
+  // Simple section wrappers — delegate to tab modules
+  // ------------------------------------------------------------------
+
   private _renderHealthSection(): TemplateResult | typeof nothing {
     if (!this._hass) return nothing;
     return renderHealthTab({
@@ -1352,11 +1351,11 @@ class OrielEditor extends LitElement {
       hass: this._hass,
       config: this._config,
       onChange: (triggers) => {
-        const newConfig: OrielConfig = { ...this._config };
-        if (triggers.length === 0) delete newConfig.notification_triggers;
-        else newConfig.notification_triggers = triggers as OrielConfig['notification_triggers'];
-        this._config = newConfig;
-        this._fireConfigChanged(newConfig);
+        const updated: OrielConfig = { ...this._config };
+        if (triggers.length === 0) delete updated.notification_triggers;
+        else updated.notification_triggers = triggers as OrielConfig['notification_triggers'];
+        this._config = updated;
+        this._fireConfigChanged(updated);
       },
     });
   }
@@ -1366,23 +1365,20 @@ class OrielEditor extends LitElement {
     return renderModeOrderTab({
       hass: this._hass,
       config: this._config,
-      onChange: (next) => {
-        const newConfig: OrielConfig = { ...this._config };
-        if (Object.keys(next).length === 0) delete newConfig.sections_order_by_mode;
-        else {
-          newConfig.sections_order_by_mode = next;
-          // The strategy only applies the mode map when
-          // house_mode_entity is EXPLICITLY set (OverviewViewStrategy
-          // checks `modeMap && houseModeEnt`). The tab detects modes
-          // from the fallback entity, so authored orders would
-          // silently never take effect — persist the fallback
-          // explicitly when it exists.
-          if (!newConfig.house_mode_entity && this._hass?.states[DEFAULT_HOUSE_MODE_ENTITY]) {
-            newConfig.house_mode_entity = DEFAULT_HOUSE_MODE_ENTITY;
+      onChange: (modeOrders) => {
+        const updated: OrielConfig = { ...this._config };
+        if (Object.keys(modeOrders).length === 0) {
+          delete updated.sections_order_by_mode;
+        } else {
+          updated.sections_order_by_mode = modeOrders;
+          // Strategy requires explicit house_mode_entity to apply mode
+          // orders; persist the fallback if the tab detected modes from it.
+          if (!updated.house_mode_entity && this._hass?.states[DEFAULT_HOUSE_MODE_ENTITY]) {
+            updated.house_mode_entity = DEFAULT_HOUSE_MODE_ENTITY;
           }
         }
-        this._config = newConfig;
-        this._fireConfigChanged(newConfig);
+        this._config = updated;
+        this._fireConfigChanged(updated);
       },
     });
   }
@@ -1392,31 +1388,29 @@ class OrielEditor extends LitElement {
     return renderFloorplanTab({
       hass: this._hass,
       config: this._config,
-      onChange: (next) => {
-        const newConfig: OrielConfig = { ...this._config };
-        if (next === undefined) delete newConfig.floorplan_view;
-        else newConfig.floorplan_view = next;
-        this._config = newConfig;
-        this._fireConfigChanged(newConfig);
+      onChange: (floorplanView) => {
+        const updated: OrielConfig = { ...this._config };
+        if (floorplanView === undefined) delete updated.floorplan_view;
+        else updated.floorplan_view = floorplanView;
+        this._config = updated;
+        this._fireConfigChanged(updated);
       },
     });
   }
 
   private _renderRoomOverridesSection(): TemplateResult {
     if (!this._hass) return html``;
-    const areas = Object.values(
-      (this._hass as unknown as { areas?: Record<string, AreaRegistryEntry> }).areas ?? {},
-    ) as AreaRegistryEntry[];
+    const areas = Object.values(this._hass.areas ?? {}) as AreaRegistryEntry[];
     return renderRoomOverridesTab({
       hass: this._hass,
       config: this._config,
       areas,
       onChange: (areasOptions) => {
-        const newConfig: OrielConfig = { ...this._config };
-        if (Object.keys(areasOptions).length === 0) delete newConfig.areas_options;
-        else newConfig.areas_options = areasOptions;
-        this._config = newConfig;
-        this._fireConfigChanged(newConfig);
+        const updated: OrielConfig = { ...this._config };
+        if (Object.keys(areasOptions).length === 0) delete updated.areas_options;
+        else updated.areas_options = areasOptions;
+        this._config = updated;
+        this._fireConfigChanged(updated);
       },
     });
   }
