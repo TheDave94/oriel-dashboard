@@ -1718,10 +1718,14 @@ class OrielEditor extends LitElement {
 
   // -- Per-user / per-role overrides ------------------------------------
 
+  // ------------------------------------------------------------------
+  // Per-user overrides
+  // ------------------------------------------------------------------
+
+  private _haUsersFetchAttempted = false;
+
   private _renderPerUserSection(): TemplateResult {
     if (!this._hass) return html``;
-    // Lazy-fetch HA users on first render. Cached afterwards in
-    // _haUsers state so subsequent renders are instant.
     if (this._haUsers.length === 0 && !this._haUsersFetchAttempted) {
       this._haUsersFetchAttempted = true;
       void this._fetchHaUsers();
@@ -1731,29 +1735,22 @@ class OrielEditor extends LitElement {
       config: this._config,
       users: this._haUsers,
       onUsersConfigChange: (users) => {
-        const newConfig: OrielConfig = { ...this._config };
-        if (Object.keys(users).length === 0) delete newConfig.users;
-        else newConfig.users = users;
-        this._config = newConfig;
-        this._fireConfigChanged(newConfig);
+        const updated: OrielConfig = { ...this._config };
+        if (Object.keys(users).length === 0) delete updated.users;
+        else updated.users = users;
+        this._config = updated;
+        this._fireConfigChanged(updated);
       },
       onUsersByRoleChange: (usersByRole) => {
-        const newConfig: OrielConfig = { ...this._config };
-        if (Object.keys(usersByRole).length === 0) delete newConfig.users_by_role;
-        else newConfig.users_by_role = usersByRole;
-        this._config = newConfig;
-        this._fireConfigChanged(newConfig);
+        const updated: OrielConfig = { ...this._config };
+        if (Object.keys(usersByRole).length === 0) delete updated.users_by_role;
+        else updated.users_by_role = usersByRole;
+        this._config = updated;
+        this._fireConfigChanged(updated);
       },
     });
   }
 
-  private _haUsersFetchAttempted = false;
-
-  /**
-   * Fetch HA's user list via the admin-only `config/auth/list` WS
-   * command. Silently fails on non-admin sessions — the editor falls
-   * back to "type the user ID manually".
-   */
   private async _fetchHaUsers(): Promise<void> {
     if (!this._hass) return;
     try {
@@ -1762,82 +1759,60 @@ class OrielEditor extends LitElement {
       });
       if (Array.isArray(result)) this._haUsers = result;
     } catch {
-      // Non-admin or transient — keep empty list, editor falls back to manual entry.
+      // Non-admin session — editor falls back to manual user ID entry.
     }
   }
 
-  /**
-   * Persist plants_presentation / vacuums_presentation. Empty string
-   * means "default tile layout" — strip the key to keep YAML sparse.
-   */
+  // ------------------------------------------------------------------
+  // Section order panel wiring
+  // ------------------------------------------------------------------
+
   private _setPlantsPresentation(value: string): void {
-    const newConfig: OrielConfig = { ...this._config };
-    if (value) newConfig.plants_presentation = value;
-    else delete newConfig.plants_presentation;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config };
+    if (value) updated.plants_presentation = value;
+    else delete updated.plants_presentation;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _setVacuumsPresentation(value: string): void {
-    const newConfig: OrielConfig = { ...this._config };
-    if (value) newConfig.vacuums_presentation = value;
-    else delete newConfig.vacuums_presentation;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config };
+    if (value) updated.vacuums_presentation = value;
+    else delete updated.vacuums_presentation;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  /**
-   * Persist pollen_source. Drops the key when it matches the default
-   * (`analytics`) so freshly-toggled-on dashboards stay sparse in YAML.
-   */
   private _setPollenSource(value: PollenSource): void {
-    const newConfig: OrielConfig = { ...this._config };
-    if (value === 'analytics') delete newConfig.pollen_source;
-    else newConfig.pollen_source = value;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config };
+    if (value === 'analytics') delete updated.pollen_source;
+    else updated.pollen_source = value;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  /**
-   * Persist pollen_presentation. Drops the key when it matches the
-   * default layout (`consensus_tiles`).
-   */
   private _setPollenPresentation(value: PollenPresentation): void {
-    const newConfig: OrielConfig = { ...this._config };
-    if (value === 'consensus_tiles') delete newConfig.pollen_presentation;
-    else newConfig.pollen_presentation = value;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config };
+    if (value === 'consensus_tiles') delete updated.pollen_presentation;
+    else updated.pollen_presentation = value;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  /**
-   * Add / remove a pollen type from the configured list. When the list
-   * ends up identical to ALL_POLLEN_TYPES the key is stripped so the
-   * "default = everything" intent stays implicit in the YAML.
-   */
   private _togglePollenType(type: PollenType, enabled: boolean): void {
-    const current = new Set<PollenType>(this._config.pollen_types ?? ALL_POLLEN_TYPES);
-    if (enabled) current.add(type);
-    else current.delete(type);
-    // Preserve canonical order so YAML stays deterministic.
-    const next = ALL_POLLEN_TYPES.filter((t) => current.has(t));
-    const newConfig: OrielConfig = { ...this._config };
-    const matchesDefault =
-      next.length === ALL_POLLEN_TYPES.length &&
-      next.every((t, i) => t === ALL_POLLEN_TYPES[i]);
-    if (matchesDefault) {
-      delete newConfig.pollen_types;
-    } else {
-      newConfig.pollen_types = next;
-    }
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const active = new Set<PollenType>(this._config.pollen_types ?? ALL_POLLEN_TYPES);
+    if (enabled) active.add(type);
+    else active.delete(type);
+    const next = ALL_POLLEN_TYPES.filter((t) => active.has(t));
+    const updated: OrielConfig = { ...this._config };
+    const isDefault = next.length === ALL_POLLEN_TYPES.length && next.every((t, i) => t === ALL_POLLEN_TYPES[i]);
+    if (isDefault) delete updated.pollen_types;
+    else updated.pollen_types = next;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _renderSectionOrderPanel(): TemplateResult {
-    // Section-order render template lives in a per-tab module; drag-drop
-    // state + every mutator stays on the editor class. See
-    // src/editor/tabs/SectionOrderTab.ts.
     if (!this._hass) return html``;
     return renderSectionOrderTab({
       hass: this._hass,
@@ -1846,46 +1821,39 @@ class OrielEditor extends LitElement {
       sectionMeta: OrielEditor._sectionMeta,
       weatherEntities: this._getWeatherEntities(),
       powerSensorEntities: this._getPowerSensorEntities(),
-      isSectionDisabled: (k) => this._isSectionDisabled(k),
-      isSectionToggleable: (k) => this._isSectionToggleable(k),
-      onToggleChange: (k, v, d) => this._toggleChanged(k, v, d),
-      onSetWeatherPresentation: (v) => this._setWeatherPresentation(v),
-      onSetEnergyPresentation: (v) => this._setEnergyPresentation(v),
-      onSetPlantsPresentation: (v) => this._setPlantsPresentation(v),
-      onSetVacuumsPresentation: (v) => this._setVacuumsPresentation(v),
-      onWeatherEntityChange: (e) => this._weatherEntityChanged(e),
-      onPowerBadgeEntityChange: (e) => this._powerBadgeEntityChanged(e),
-      onToggleSectionVisibility: (k, v) => this._toggleSectionVisibility(k, v),
-      onToggleHiddenHeading: (k, h) => this._toggleHiddenHeading(k, h),
-      onStaleAfterChange: (m) => this._setStaleAfter(m),
-      onSetPollenSource: (v) => this._setPollenSource(v),
-      onSetPollenPresentation: (v) => this._setPollenPresentation(v),
-      onTogglePollenType: (t, e) => this._togglePollenType(t, e),
-      onSectionVisibilityChange: (k, f, v) => this._sectionVisibilityChanged(k, f, v),
+      isSectionDisabled: (key) => this._isSectionDisabled(key),
+      isSectionToggleable: (key) => this._isSectionToggleable(key),
+      onToggleChange: (key, value, defaultValue) => this._toggleChanged(key, value, defaultValue),
+      onSetWeatherPresentation: (value) => this._setWeatherPresentation(value),
+      onSetEnergyPresentation: (value) => this._setEnergyPresentation(value),
+      onSetPlantsPresentation: (value) => this._setPlantsPresentation(value),
+      onSetVacuumsPresentation: (value) => this._setVacuumsPresentation(value),
+      onWeatherEntityChange: (event) => this._weatherEntityChanged(event),
+      onPowerBadgeEntityChange: (event) => this._powerBadgeEntityChanged(event),
+      onToggleSectionVisibility: (key, visible) => this._toggleSectionVisibility(key, visible),
+      onToggleHiddenHeading: (key, hide) => this._toggleHiddenHeading(key, hide),
+      onStaleAfterChange: (minutes) => this._setStaleAfter(minutes),
+      onSetPollenSource: (value) => this._setPollenSource(value),
+      onSetPollenPresentation: (value) => this._setPollenPresentation(value),
+      onTogglePollenType: (type, enabled) => this._togglePollenType(type, enabled),
+      onSectionVisibilityChange: (key, field, value) => this._sectionVisibilityChanged(key, field, value),
       onDragStart: this._handleSectionDragStart,
       onDragEnd: this._handleSectionDragEnd,
       onDragOver: this._handleSectionDragOver,
       onDragLeave: this._handleSectionDragLeave,
       onDrop: this._handleSectionDrop,
-      onMoveSectionUp: (idx) => this._moveSectionUp(idx),
-      onMoveSectionDown: (idx) => this._moveSectionDown(idx),
+      onMoveSectionUp: (index) => this._moveSectionUp(index),
+      onMoveSectionDown: (index) => this._moveSectionDown(index),
     });
   }
 
   private _toggleHiddenHeading(key: string, hide: boolean): void {
-    const current = new Set(this._config.hidden_section_headings || []);
-    if (hide) {
-      current.add(key as any);
-    } else {
-      current.delete(key as any);
-    }
-    const next = [...current];
+    const hidden = new Set(this._config.hidden_section_headings ?? []);
+    if (hide) hidden.add(key as never);
+    else hidden.delete(key as never);
     const updated: OrielConfig = { ...this._config };
-    if (next.length === 0) {
-      delete updated.hidden_section_headings;
-    } else {
-      updated.hidden_section_headings = next;
-    }
+    if (hidden.size === 0) delete updated.hidden_section_headings;
+    else updated.hidden_section_headings = [...hidden];
     this._fireConfigChanged(updated);
   }
 
@@ -1895,20 +1863,13 @@ class OrielEditor extends LitElement {
     value: string,
   ): void {
     const updated: OrielConfig = { ...this._config };
-    const current = {
-      ...(updated.section_visibility || {}),
-    } as Record<string, Record<string, unknown>>;
-    const rule = { ...(current[sectionKey] || {}) };
+    const visibilityMap = { ...(updated.section_visibility ?? {}) } as Record<string, Record<string, unknown>>;
+    const rule = { ...(visibilityMap[sectionKey] ?? {}) };
     const trimmed = value.trim();
+
     if (trimmed) {
       if (field === 'role') {
-        // The field accepts a comma list ("admin, resident") but
-        // userMatches() never splits strings — persist a plain string
-        // for a single role, an array for several.
-        const roles = trimmed
-          .split(',')
-          .map((r) => r.trim())
-          .filter((r) => r.length > 0);
+        const roles = trimmed.split(',').map((r) => r.trim()).filter((r) => r.length > 0);
         if (roles.length === 0) delete rule[field];
         else rule[field] = roles.length === 1 ? roles[0] : roles;
       } else {
@@ -1917,87 +1878,78 @@ class OrielEditor extends LitElement {
     } else {
       delete rule[field];
     }
-    // Drop the rule entirely when every field is empty — keeps YAML sparse
-    if (Object.keys(rule).length === 0) {
-      delete current[sectionKey];
-    } else {
-      current[sectionKey] = rule;
-    }
-    if (Object.keys(current).length === 0) {
-      delete updated.section_visibility;
-    } else {
-      updated.section_visibility = current as OrielConfig['section_visibility'];
-    }
+
+    if (Object.keys(rule).length === 0) delete visibilityMap[sectionKey];
+    else visibilityMap[sectionKey] = rule;
+
+    if (Object.keys(visibilityMap).length === 0) delete updated.section_visibility;
+    else updated.section_visibility = visibilityMap as OrielConfig['section_visibility'];
+
     this._fireConfigChanged(updated);
   }
 
-  // -- Section order drag & drop -----------------------------------------
+  // ------------------------------------------------------------------
+  // Section drag & drop
+  // ------------------------------------------------------------------
 
-  private _handleSectionDragStart = (ev: DragEvent): void => {
-    const dragHandle = (ev.target as HTMLElement).closest('.drag-handle');
-    if (!dragHandle) { ev.preventDefault(); return; }
-
-    const item = (ev.target as HTMLElement).closest('.section-order-item') as HTMLElement | null;
-    if (!item) { ev.preventDefault(); return; }
-
+  private _handleSectionDragStart = (event: DragEvent): void => {
+    const handle = (event.target as HTMLElement).closest('.drag-handle');
+    if (!handle) {
+      event.preventDefault();
+      return;
+    }
+    const item = (event.target as HTMLElement).closest('.section-order-item') as HTMLElement | null;
+    if (!item) {
+      event.preventDefault();
+      return;
+    }
     item.classList.add('dragging');
-    if (ev.dataTransfer) {
-      ev.dataTransfer.effectAllowed = 'move';
-      ev.dataTransfer.setData('text/plain', item.dataset.sectionKey || '');
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', item.dataset.sectionKey ?? '');
     }
     this._sectionDraggedElement = item;
   };
 
-  private _handleSectionDragEnd = (ev: DragEvent): void => {
-    const item = (ev.target as HTMLElement).closest('.section-order-item') as HTMLElement | null;
+  private _handleSectionDragEnd = (event: DragEvent): void => {
+    const item = (event.target as HTMLElement).closest('.section-order-item') as HTMLElement | null;
     if (item) item.classList.remove('dragging');
-
     const list = this.shadowRoot?.querySelector('#section-order-list');
-    if (list) {
-      list.querySelectorAll('.section-order-item').forEach((el) => {
-        el.classList.remove('drag-over');
-      });
-    }
+    list?.querySelectorAll('.section-order-item').forEach((el) => el.classList.remove('drag-over'));
     this._sectionDraggedElement = null;
   };
 
-  private _handleSectionDragOver = (ev: DragEvent): void => {
-    ev.preventDefault();
-    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-
-    const item = ev.currentTarget as HTMLElement;
-    if (item !== this._sectionDraggedElement) {
-      item.classList.add('drag-over');
-    }
+  private _handleSectionDragOver = (event: DragEvent): void => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    const item = event.currentTarget as HTMLElement;
+    if (item !== this._sectionDraggedElement) item.classList.add('drag-over');
   };
 
-  private _handleSectionDragLeave = (ev: DragEvent): void => {
-    (ev.currentTarget as HTMLElement).classList.remove('drag-over');
+  private _handleSectionDragLeave = (event: DragEvent): void => {
+    (event.currentTarget as HTMLElement).classList.remove('drag-over');
   };
 
-  private _handleSectionDrop = (ev: DragEvent): void => {
-    ev.stopPropagation();
-    ev.preventDefault();
-
-    const dropTarget = ev.currentTarget as HTMLElement;
+  private _handleSectionDrop = (event: DragEvent): void => {
+    event.stopPropagation();
+    event.preventDefault();
+    const dropTarget = event.currentTarget as HTMLElement;
     dropTarget.classList.remove('drag-over');
-
     if (!this._sectionDraggedElement || this._sectionDraggedElement === dropTarget) return;
 
     const draggedKey = this._sectionDraggedElement.dataset.sectionKey as SectionKey | undefined;
     const dropKey = dropTarget.dataset.sectionKey as SectionKey | undefined;
     if (!draggedKey || !dropKey) return;
 
-    const currentOrder = this._getSectionsOrder();
-    const draggedIndex = currentOrder.indexOf(draggedKey);
-    const dropIndex = currentOrder.indexOf(dropKey);
-    if (draggedIndex === -1 || dropIndex === -1) return;
+    const order = this._getSectionsOrder();
+    const fromIndex = order.indexOf(draggedKey);
+    const toIndex = order.indexOf(dropKey);
+    if (fromIndex === -1 || toIndex === -1) return;
 
-    const newOrder = [...currentOrder];
-    newOrder.splice(draggedIndex, 1);
-    newOrder.splice(dropIndex, 0, draggedKey);
-
-    this._updateSectionsOrder(newOrder);
+    const reordered = [...order];
+    reordered.splice(fromIndex, 1);
+    reordered.splice(toIndex, 0, draggedKey);
+    this._updateSectionsOrder(reordered);
   };
 
   // -- Overview section --------------------------------------------------
