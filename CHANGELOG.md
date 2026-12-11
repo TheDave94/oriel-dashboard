@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.31.2](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.1...v4.31.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **bundle:** resolve the chunk base from the entry URL, not a hard-coded hacsfiles path ([#238](https://github.com/TheDave94/oriel-dashboard/issues/238)) ([57044b1](https://github.com/TheDave94/oriel-dashboard/commit/57044b14eded0debc7f24d2231aab5da504712e8))
+
 ## [4.31.1](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.0...v4.31.1) (2026-12-11)
 
 
