@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.0.1](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.0...v5.0.1) (2026-12-11)
+
+
+### Reverts
+
+* **release:** restore the tag-triggered build, and record what the experiment found ([#285](https://github.com/TheDave94/oriel-dashboard/issues/285)) ([b553651](https://github.com/TheDave94/oriel-dashboard/commit/b553651bbef29999a5b0ea8fca7818f067a797bc))
+
 ## [5.0.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.41.0...v5.0.0) (2026-12-11)
 
 
