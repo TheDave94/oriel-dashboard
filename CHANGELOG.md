@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.31.5](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.4...v4.31.5) (2026-12-11)
+
+
+### Bug Fixes
+
+* **covers:** stop covers vanishing at the position boundaries (upstream 481/454/474) ([#245](https://github.com/TheDave94/oriel-dashboard/issues/245)) ([84c4252](https://github.com/TheDave94/oriel-dashboard/commit/84c4252b66b8b56aebabcc473e6975e7961e4e01))
+
 ## [4.31.4](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.3...v4.31.4) (2026-12-11)
 
 
