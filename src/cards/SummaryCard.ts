@@ -93,6 +93,12 @@ const VALID_KINDS: readonly SummaryKind[] = ['lights', 'covers', 'security', 'ba
 class OrielSummaryCard extends LitElement {
   @property({ attribute: false }) accessor hass: HomeAssistant | undefined;
   @state() accessor _count = 0;
+  /**
+   * Monitored security entities whose state cannot be read right now
+   * (unavailable / unknown). Zero unsafe entities plus entities we cannot
+   * check is NOT "everything secure" — it is "cannot verify" (upstream 593).
+   */
+  @state() accessor _unverifiable = 0;
   // Yesterday's count at this time of day (show_delta). null until the
   // first fetch resolves, and after a failed fetch.
   @state() accessor _yesterdayCount: number | null = null;
@@ -232,6 +238,7 @@ class OrielSummaryCard extends LitElement {
     // is not reactive, so requestUpdate covers render-only changes.
     if (this.hass && Registry.initialized) {
       this._count = this._calculateCount();
+      this._unverifiable = this._countUnverifiable();
     }
     this.requestUpdate();
   }
@@ -248,6 +255,7 @@ class OrielSummaryCard extends LitElement {
     }
 
     const newCount = this._calculateCount();
+    this._unverifiable = this._countUnverifiable();
     if (this._count !== newCount) {
       this._count = newCount;
     }
@@ -441,6 +449,23 @@ class OrielSummaryCard extends LitElement {
     timeEnd(`summary-getRelevant-${type}`);
   }
 
+  /**
+   * How many of the monitored security entities cannot be read at all.
+   * Only meaningful for `security`; other summaries report 0.
+   */
+  private _countUnverifiable(): number {
+    const cfg = this._config;
+    if (!cfg || cfg.summary_type !== 'security') return 0;
+    const states = this.hass?.states;
+    if (!states) return 0;
+    let unverifiable = 0;
+    for (const id of this._relevantEntityIds ?? []) {
+      const state = states[id]?.state;
+      if (state === 'unavailable' || state === 'unknown') unverifiable++;
+    }
+    return unverifiable;
+  }
+
   private _calculateCount(): number {
     if (!this.hass) return 0;
 
@@ -543,8 +568,12 @@ class OrielSummaryCard extends LitElement {
         path: 'covers',
       },
       security: {
-        icon: 'mdi:security',
-        name: active ? `${count} ${localize('summary.security_unsafe')}` : localize('summary.security_safe'),
+        icon: this._unverifiable > 0 && !active ? 'mdi:shield-alert-outline' : 'mdi:security',
+        name: active
+          ? `${count} ${localize('summary.security_unsafe')}`
+          : this._unverifiable > 0
+            ? localize('summary.security_unverifiable')
+            : localize('summary.security_safe'),
         color: active ? 'yellow' : 'grey',
         path: 'security',
       },

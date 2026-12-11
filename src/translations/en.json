@@ -71,7 +71,8 @@
     "batteries_ok": "Every battery healthy",
     "climate_active_one": "thermostat active",
     "climate_active_many": "thermostats active",
-    "climate_off": "No thermostats running"
+    "climate_off": "No thermostats running",
+    "security_unverifiable": "Cannot verify"
   },
   "lights": {
     "on": "Lights on",
