@@ -102,3 +102,24 @@ The FAIL is the expected state of that tree, not a tool error: the
 instrument exists so S11 can drive the violation count to zero and
 prove it. Re-running the commands above on a later tree regenerates
 the number.
+
+
+## What is exempt, and why that is a legal argument rather than a convenience
+
+The allowlist is a claim about the *kind* of content, not about how much of it matches:
+
+| Exempt | Category | Why nothing is gained by rewriting it |
+|---|---|---|
+| `LICENSE` | fixed legal instrument | The MIT text is a standard form; paraphrasing it would defeat its purpose. |
+| `package-lock.json` | generated output | npm writes it from `package.json`; it is not authored expression. |
+| `package.json` | schema-bound | Dependency names and semver ranges are the packages' own identifiers; the scripts and metadata beside them are ours. |
+| `.prettierrc`, `.editorconfig` | schema-bound | Option names belong to Prettier and EditorConfig. Renaming `singleQuote` changes nothing except that Prettier stops reading it. |
+| `.github/workflows/**` | schema-bound | Actions YAML is a closed vocabulary of `on:`, `jobs:`, `steps:`, `uses:`. |
+
+**Not exempt, deliberately:** every `.md` file whose text a person reads - issue templates, PR template, README, `CLAUDE.md`, `info.md`. Prose is authored expression even when it describes standardised software, so it is rewritten like code. The earlier blanket `.github/**` exemption was too broad for exactly this reason and was split.
+
+**What this table is not.** It is not a legal opinion. It records a judgement about which similarities are dictated by a format rather than chosen by an author, so a reviewer can disagree with a specific row instead of with the whole approach. The conservative direction is always available: delete the exemption and rewrite the file.
+
+## Why the similarity number is evidence, not a verdict
+
+Two files can sit at 0.30 similarity because both follow Home Assistant's API, and two can sit at 0.10 while one contains a copied function. The metric catches the common failure (structure carried over wholesale) and cannot catch the rare one. That is why each lane's commit is still reviewed, and why a rewrite that only renames identifiers is rejected on inspection - as one was, at 5 changed lines against a 200-line bar.

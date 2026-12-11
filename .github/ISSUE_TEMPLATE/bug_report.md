@@ -1,38 +1,42 @@
 ---
-name: Bug Report
-about: Etwas funktioniert nicht wie erwartet
-title: ""
+name: Bug report
+about: Something renders wrong, throws, or silently does nothing
+title: ''
 labels: bug
-assignees: ""
+assignees: ''
 ---
 
-## Problembeschreibung
+## What happens
 
-<!-- Was passiert und was hättest du stattdessen erwartet? -->
+<!-- The dashboard on screen: which view, which card, what it shows instead of what you expect. -->
 
-## Checkliste (bitte vor dem Absenden prüfen)
+## Steps that reproduce it
 
-- [ ] **Browser-Cache geleert** (`Cmd+Shift+R` auf Mac / `Ctrl+Shift+R` auf Windows)
-- [ ] **Incognito-/Privat-Fenster getestet** — tritt das Problem dort auch auf?
-- [ ] **Alte manuelle Installation entfernt?** — Falls du die Strategy vor der HACS-Verfügbarkeit (vor 2025) schon mal manuell installiert hattest: Alte Dateien aus `www/` gelöscht und alte Resource-URL entfernt? (Siehe [Troubleshooting in der README](../README.md#troubleshooting))
+1.
+2.
+3.
 
-## Versionen
+## What you expected
 
-- **Strategy-Version:** <!-- Browser-Konsole (F12) → "Oriel vX.Y.Z loaded" -->
-- **Home Assistant Version:**
-- **Browser:**
+## Your setup
 
-## Screenshots / Fehlermeldungen
+- Oriel version (HACS shows it, or the `?oriel_debug` console line):
+- Home Assistant version:
+- Browser / companion app version:
+- Mobile, tablet, or wall panel:
 
-<!--
-Screenshots vom Dashboard und/oder der Browser-Konsole (F12) helfen enorm!
-Bitte Fehlermeldungen und Code als Code-Block formatieren (drei Backticks ```).
--->
+## Configuration
 
-## Betroffene Entities (falls relevant)
+<!-- Paste the strategy block, or the relevant part of it. Remove tokens, webhooks and addresses first. -->
 
-<!--
-Falls bestimmte Entities betroffen sind: Bitte einen Screenshot aus den
-Entwicklerwerkzeugen (Zustände → Entity suchen) mit Entity-ID und
-Attributen (device_class, unit_of_measurement, entity_category) anhängen.
--->
+```yaml
+
+```
+
+## Console output
+
+<!-- Open developer tools, reload, and paste anything prefixed with [oriel]. The ?oriel_debug=true query parameter adds timing lines. -->
+
+```
+
+```
