@@ -66,7 +66,7 @@ upstream file (measured).
 | Instrument | What it proves | Where |
 |---|---|---|
 | **E1** repo suite | nothing else broke | `npx vitest run` on Node 22 |
-| **E2** golden corpus | rendered output is byte-identical for equivalent input | `tests/cleanroom/` (36 artefacts, 212 KB) |
+| **E2** golden corpus | no *accidental* drift: parity slices must stay byte-identical, delta slices re-record with a named delta ID | `tests/cleanroom/` (36 artefacts, 212 KB); policy in `docs/rewrite-decisions.md` §1 |
 | **E3** DOM snapshots | cards still render the same structure | to be added with the card slices |
 | **E4** gates | lint, translation parity, version markers, bundle budget, build | `gate-manifest.json` |
 | **E5** demo-HA browser run | rendering in a real HA | CI job `Browser E2E (demo HA)` |
