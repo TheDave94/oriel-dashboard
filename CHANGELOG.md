@@ -6,6 +6,17 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.0.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.41.0...v5.0.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **climate:** the climate view's structure changes. Same entities, features and tap behaviour; set climate_reactive_grouping: false for the old static sections.
+
+### Features
+
+* **climate:** reactive grouping on by default (D17) ([#277](https://github.com/TheDave94/oriel-dashboard/issues/277)) ([082c006](https://github.com/TheDave94/oriel-dashboard/commit/082c006c89b8cb6f4fa5630aea92f8eb6a2c6a84))
+
 ## [4.41.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.40.0...v4.41.0) (2026-12-11)
 
 
