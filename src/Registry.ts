@@ -106,13 +106,39 @@ function hiddenIdsFromConfig(config: OrielConfig): Set<string> {
 }
 
 /**
+ * The area a device belongs to, walking up the `via_device_id` chain.
+ *
+ * A sub-device (a plug behind a hub, a sensor behind a bridge) frequently
+ * carries no area of its own: the area lives on the device it hangs off.
+ * Resolving only the direct parent left those entities with no area at all,
+ * so they fell out of every room view, area card and grouped list even
+ * though the user had assigned the parent (upstream 475). The walk is
+ * bounded by a visited set so a malformed registry cannot loop.
+ */
+function areaOfDevice(
+  deviceId: string | null | undefined,
+  deviceById: Map<string, DeviceRegistryEntry>
+): string | null {
+  let current = deviceId ?? null;
+  const seen = new Set<string>();
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const device = deviceById.get(current);
+    if (!device) return null;
+    if (device.area_id) return device.area_id;
+    current = device.via_device_id ?? null;
+  }
+  return null;
+}
+
+/**
  * The area an entity belongs to: its own assignment when it has one,
- * else the area of the device it hangs off, else `null`.
+ * else the area of the device it hangs off (or that device's parent).
  */
 function assignedAreaId(entry: EntityRegistryEntry, deviceById: Map<string, DeviceRegistryEntry>): string | null {
   if (entry.area_id) return entry.area_id;
   if (!entry.device_id) return null;
-  return deviceById.get(entry.device_id)?.area_id ?? null;
+  return areaOfDevice(entry.device_id, deviceById);
 }
 
 class Registry {
