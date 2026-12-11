@@ -58,11 +58,25 @@ jobs:
       - name: Determine ref
         id: ref
         run: |
-          if [ -n "${{ github.event.inputs.tag }}" ]; then
-            echo "ref=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+          # A DRAFT release carries a tag_name but the git tag does not exist
+          # yet - GitHub creates it when the draft is published. Building a
+          # draft therefore uses target_commitish, or checkout fails on a ref
+          # that is not there.
+          ref="${{ github.event.inputs.tag }}"
+          if [ -z "$ref" ]; then
+            tag="${{ github.event.release.tag_name }}"
+            if [ -n "$tag" ] && git ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1; then
+              ref="$tag"
+            else
+              ref="${{ github.event.release.target_commitish }}"
+            fi
           fi
+          if [ -z "$ref" ]; then
+            echo "::error::no ref to build from"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "building $ref"
 
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
