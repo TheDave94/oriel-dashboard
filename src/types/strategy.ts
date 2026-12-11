@@ -93,6 +93,7 @@ export const DEFAULT_SECTIONS_ORDER: SectionKey[] = [
  */
 export type RoomSectionKey =
   | 'lights'
+  | 'switches'
   | 'locks'
   | 'climate'
   | 'covers'
@@ -109,6 +110,7 @@ export type RoomSectionKey =
 /** Default room-section order — mirrors the room view's canonical emit order. */
 export const DEFAULT_ROOM_SECTION_ORDER: RoomSectionKey[] = [
   'lights',
+  'switches',
   'locks',
   'climate',
   'covers',
@@ -497,6 +499,12 @@ export interface OrielConfig {
   hide_unavailable_in_rooms?: boolean;
   /** Locks section in room views. Default: false. */
   show_locks_in_rooms?: boolean;
+  /**
+   * Give switches and outlets their own room section instead of folding
+   * them into `misc`. Off by default so existing dashboards keep their
+   * layout; upstream asked for this as an opt-in twice (376/383).
+   */
+  show_switches_in_rooms?: boolean;
   /**
    * Vacuums & mowers get their own room section instead of riding in
    * 'misc'. Default: false — matching HA's own areas strategy, which

@@ -166,7 +166,8 @@
     "scripts": "Scripts",
     "room_pins": "Pinned entities",
     "room_mode": "Room mode",
-    "sticky_lock": "Locked"
+    "sticky_lock": "Locked",
+    "switches": "Switches"
   },
   "zone_presence": {
     "title": "Presence",

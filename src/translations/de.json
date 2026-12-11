@@ -166,7 +166,8 @@
     "scripts": "Skripte",
     "room_pins": "Angepinnte Entitäten",
     "room_mode": "Zimmermodus",
-    "sticky_lock": "Gesperrt"
+    "sticky_lock": "Gesperrt",
+    "switches": "Schalter"
   },
   "zone_presence": {
     "title": "Anwesenheit",
