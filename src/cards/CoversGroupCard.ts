@@ -90,10 +90,18 @@ export function coverMatchesGroup(
   kind: 'open' | 'closed' | 'partially_open',
   state: string | undefined,
   position: number | undefined,
-  partialSeparate: boolean
+  partialSeparate: boolean,
+  closedThreshold = 0
 ): boolean {
   const hasPos = typeof position === 'number';
   const moving = state === 'opening' || state === 'closing';
+
+  // A cover that stops just short of 0 % is closed in every sense the user
+  // cares about. Only applied when a threshold is configured, so the default
+  // path stays byte-identical to the pre-option behaviour.
+  if (closedThreshold > 0 && hasPos && position <= closedThreshold && !moving) {
+    return kind === 'closed';
+  }
 
   if (kind === 'partially_open') {
     return (state === 'open' || moving) && hasPos && position > 0 && position < 100;
@@ -252,7 +260,17 @@ class OrielCoversGroupCard extends LitElement {
       const st = this.hass.states[id];
       if (!st) continue;
 
-      if (coverMatchesGroup(kind, st.state, fieldsOf(st).current_position, partialSeparate)) {
+      const cfgObj = (this.panelCfg.config ?? {}) as Record<string, unknown>;
+      const threshold = Number(cfgObj['cover_closed_threshold'] ?? 0);
+      if (
+        coverMatchesGroup(
+          kind,
+          st.state,
+          fieldsOf(st).current_position,
+          partialSeparate,
+          Number.isFinite(threshold) ? threshold : 0
+        )
+      ) {
         matched.push(id);
       }
     }
