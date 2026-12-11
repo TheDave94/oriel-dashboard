@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.30.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.29.2...v4.30.0) (2026-12-11)
+
+
+### Features
+
+* **summaries:** 3-column layout and user-chosen summary tile order ([#202](https://github.com/TheDave94/oriel-dashboard/issues/202)) ([#226](https://github.com/TheDave94/oriel-dashboard/issues/226)) ([0b2df4d](https://github.com/TheDave94/oriel-dashboard/commit/0b2df4dd1bde7158dfba062558e4b735147d3644))
+
 ## [4.29.2](https://github.com/TheDave94/oriel-dashboard/compare/v4.29.1...v4.29.2) (2026-12-11)
 
 
