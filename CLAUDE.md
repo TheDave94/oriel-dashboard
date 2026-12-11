@@ -10,12 +10,13 @@ nobody has to write YAML. Oriel grew out of the
 auto-generation core; the two projects target different users, and
 [MIGRATION.md](MIGRATION.md) covers switching between them.
 
-## Current state: clean-slate rewrite
+## Current state: the clean-slate rewrite landed in 4.31
 
-The codebase is mid-rewrite on the `cleanroom/strategy-rewrite` branch
-(`main` is untouched by that work). The plan and its rulings live in
-[docs/cleanroom-plan.md](docs/cleanroom-plan.md); read §0 before touching
-anything behaviour-shaped. The headline decisions there:
+The rewrite is merged to `main` (PR #230); there is no separate rewrite branch any
+more. What a user sees is written down in [docs/rewrite.md](docs/rewrite.md) — why it
+happened, what changed, what did not. The plan and its rulings stay in
+[docs/cleanroom-plan.md](docs/cleanroom-plan.md); read §0 before touching anything
+behaviour-shaped. The headline decisions there:
 
 - **Home Assistant floor is 2026.12.** `hacs.json` declares
   `"homeassistant": "2026.12.0"`, README and `info.md` state the same minimum,
