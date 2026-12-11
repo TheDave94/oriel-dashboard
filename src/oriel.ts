@@ -18,6 +18,7 @@ import type { LovelaceConfig, LovelaceViewConfig } from './types/lovelace';
 // `window.oriel.registerSection(...)` from their own
 // `customElements.define()`-time modules.
 import { installExtensionEntryPoint } from './extension/registry';
+import { orielWarn } from './utils/log';
 installExtensionEntryPoint();
 
 // Usage tracking (v3.5.1) — listen for HA's "hass-more-info" events
@@ -92,7 +93,7 @@ async function ensureModules(): Promise<void> {
   try {
     await modulesPromise;
   } catch (err) {
-    console.warn('[oriel] chunk load failed, retrying once', err);
+    orielWarn('[oriel] chunk load failed, retrying once', err);
     modulesPromise = loadModules();
     await modulesPromise;
   }
@@ -477,7 +478,7 @@ class Oriel extends HTMLElement {
           ],
         } as LovelaceViewConfig));
       } else {
-        console.warn(
+        orielWarn(
           '[oriel] floorplan_view is set but floorplan-card HACS plugin ' +
           "isn't installed. View skipped — install pkozul/ha-floorplan " +
           'to make it appear.',
@@ -502,7 +503,7 @@ class Oriel extends HTMLElement {
       typeof customElements !== 'undefined' &&
       !customElements.get('decluttering-card')
     ) {
-      console.warn(
+      orielWarn(
         '[oriel] decluttering_templates is set but the decluttering-card HACS ' +
         "plugin isn't installed. Templates are forwarded, but any " +
         'custom:decluttering-card referencing them will not render — install ' +

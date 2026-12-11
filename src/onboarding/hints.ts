@@ -14,6 +14,7 @@
 import type { HomeAssistant } from '../types/homeassistant';
 import type { OrielConfig } from '../types/strategy';
 
+import { orielWarn } from '../utils/log';
 export interface AdaptiveHint {
   /** Stable id used for dismissal tracking. */
   id: string;
@@ -150,7 +151,7 @@ const HINTS: AdaptiveHint[] = [
         // missing or empty at apply time. Refuse rather than writing
         // a guess — the Mode Order tab can seed the map once options
         // exist.
-        console.warn(
+        orielWarn(
           '[oriel] enable-mode-reorder hint: input_select.house_mode has no options to read; not applying.',
         );
         return null;

@@ -21,6 +21,7 @@
 
 import type { OrielConfig, CustomView, CustomSection } from '../types/strategy';
 
+import { orielWarn } from './log';
 // Shape shared by every custom-* entry for alias resolution. `card`/`config`
 // may be a single card config or (for sections) an array of them.
 type AliasFields = {
@@ -32,7 +33,7 @@ type AliasFields = {
 function warnEmpty(kind: string, index: number): void {
   // Surface the previously-silent failure (matches the `[oriel] …` warn
   // convention, e.g. the floorplan-missing warning in oriel.ts).
-  console.warn(
+  orielWarn(
     `[oriel] custom ${kind} #${index + 1} has no card/config/parsed_config — ` +
       'nothing to render. Add a `card:` (or `config:`) object to this entry.'
   );

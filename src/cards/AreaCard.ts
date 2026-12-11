@@ -17,6 +17,7 @@ import { property, state } from 'lit/decorators.js';
 import type { HomeAssistant } from '../types/homeassistant';
 import { bindActionHandler, type ActionHandlerEvent } from '../utils/action-handler';
 
+import { orielWarn } from '../utils/log';
 interface AreaCardWrapperConfig {
   type: string;
   area_card_config: Record<string, unknown>;
@@ -49,7 +50,7 @@ class OrielAreaCard extends LitElement {
     if (!loadCardHelpers) {
       // Without helpers there is no inner card — surface it instead of a
       // silently blank area card (the void-ed rejection was swallowed).
-      console.warn('[oriel] oriel-area-card: window.loadCardHelpers unavailable — area card not rendered');
+      orielWarn('[oriel] oriel-area-card: window.loadCardHelpers unavailable — area card not rendered');
       return;
     }
     const helpers = await loadCardHelpers();

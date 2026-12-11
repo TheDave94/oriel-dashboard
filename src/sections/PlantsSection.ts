@@ -4,6 +4,7 @@ import { Registry } from '../Registry';
 import { localize } from '../utils/localize';
 import { findKnownCard, isCardInstalled, type KnownCard } from '../utils/section-card-registry';
 
+import { orielWarn } from '../utils/log';
 // Overview section for plants: one tile per plant entity, showing its
 // state — unless the user picked a known third-party card for this
 // section and that card is actually installed, in which case each
@@ -40,7 +41,7 @@ function presentedCards(plantIds: string[], presentation: string | undefined): L
   if (!entry || entry.section !== 'plants') return null;
 
   if (!isCardInstalled(entry.elementTag)) {
-    console.warn(
+    orielWarn(
       `[oriel] plants_presentation="${presentation}" requires HACS plugin '${entry.hacs?.name ?? entry.elementTag}' which isn't installed. Falling back to default tile-per-plant layout.`
     );
     return null;
