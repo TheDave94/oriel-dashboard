@@ -136,6 +136,43 @@ function getAreaDomainGroups(): DomainGroup[] {
   ];
 }
 
+function yamlErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    const firstLine = error.message.split('\n')[0];
+    if (firstLine) return firstLine;
+  }
+  return localize('editor.yaml_error_invalid');
+}
+
+interface ParsedObjectYaml {
+  parsed_config?: Record<string, any>;
+  error?: string;
+}
+
+/**
+ * Parse a YAML document that must be an object (arrays count as objects
+ * here, matching the historical editor behaviour for cards/badges/views).
+ * Blank input yields no parsed config and no error.
+ */
+function parseObjectYaml(yamlString: string, notObjectKey: string): ParsedObjectYaml {
+  if (!yamlString.trim()) return {};
+  try {
+    const parsed = yaml.load(yamlString);
+    if (parsed && typeof parsed === 'object') {
+      return { parsed_config: parsed as Record<string, any> };
+    }
+    return { parsed_config: undefined, error: localize(notObjectKey) };
+  } catch (error) {
+    return { parsed_config: undefined, error: yamlErrorMessage(error) };
+  }
+}
+
+function removeAtIndex<T>(list: readonly T[], index: number): T[] {
+  const next = [...list];
+  next.splice(index, 1);
+  return next;
+}
+
 declare global {
   interface Window {
     customCards?: Array<{ type: string; name: string; description: string }>;
@@ -2849,59 +2886,45 @@ class OrielEditor extends LitElement {
     );
   }
 
-  // ====================================================================
-  // EVENT HANDLERS — Toggle / Config changes
-  // ====================================================================
+  // ------------------------------------------------------------------
+  // Simple config mutators
+  // ------------------------------------------------------------------
 
   private _toggleChanged(key: string, value: boolean, defaultValue: boolean): void {
     if (!this._hass) return;
-
-    const newConfig: OrielConfig = {
-      ...this._config,
-      [key]: value,
-    };
-
-    // Remove property when set to default
+    const updated: OrielConfig = { ...this._config, [key]: value };
     if (value === defaultValue) {
-      delete (newConfig as any)[key];
+      delete (updated as Record<string, unknown>)[key];
     }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _setStaleAfter(minutes: number): void {
     if (!this._hass) return;
-    const clamped = Number.isFinite(minutes) ? Math.min(1440, Math.max(5, Math.round(minutes))) : 60;
-    const newConfig: OrielConfig = { ...this._config };
-    // Strip when it matches the default (60) to keep YAML sparse.
-    if (clamped === 60) delete newConfig.stale_after;
-    else newConfig.stale_after = clamped;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const clamped = Number.isFinite(minutes)
+      ? Math.min(1440, Math.max(5, Math.round(minutes)))
+      : 60;
+    const updated: OrielConfig = { ...this._config };
+    if (clamped === 60) delete updated.stale_after;
+    else updated.stale_after = clamped;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _setSummariesOrder(order: SummaryType[]): void {
     if (!this._hass) return;
-    const newConfig: OrielConfig = { ...this._config, summaries_order: order };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config, summaries_order: order };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _summariesColumnsChanged(columns: 2 | 3 | 4): void {
     if (!this._hass) return;
-
-    const newConfig: OrielConfig = {
-      ...this._config,
-      summaries_columns: columns,
-    };
-
-    if (columns === 2) {
-      delete newConfig.summaries_columns;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config, summaries_columns: columns };
+    if (columns === 2) delete updated.summaries_columns;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _personBadgeLayoutChanged(layout: 'minimal' | 'with_state' | 'with_state_and_time'): void {
@@ -2914,275 +2937,223 @@ class OrielEditor extends LitElement {
     this._fireConfigChanged(updated);
   }
 
-  private _alarmEntityChanged(e: Event): void {
+  private _entitySelectChanged(event: Event, field: 'alarm_entity' | 'weather_entity'): void {
     if (!this._hass) return;
-
-    const entityId = (e.target as HTMLSelectElement).value;
-    const newConfig: OrielConfig = {
-      ...this._config,
-      alarm_entity: entityId,
-    };
-
-    if (!entityId || entityId === '') {
-      delete newConfig.alarm_entity;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const entityId = (event.target as HTMLSelectElement).value;
+    const updated: OrielConfig = { ...this._config };
+    if (entityId) updated[field] = entityId;
+    else delete updated[field];
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  private _weatherEntityChanged(e: Event): void {
-    if (!this._hass) return;
-
-    const entityId = (e.target as HTMLSelectElement).value;
-    const newConfig: OrielConfig = {
-      ...this._config,
-      weather_entity: entityId,
-    };
-
-    if (!entityId || entityId === '') {
-      delete newConfig.weather_entity;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+  private _alarmEntityChanged(event: Event): void {
+    this._entitySelectChanged(event, 'alarm_entity');
   }
-  private _powerBadgeEntityChanged = (e: Event): void => {
-    const entityId = (e.target as HTMLSelectElement).value;
-    const newConfig: OrielConfig = { ...this._config };
-    if (entityId) {
-      newConfig.power_badge_entity = entityId;
-    } else {
-      delete newConfig.power_badge_entity;
-    }
-    this._fireConfigChanged(newConfig);
+
+  private _weatherEntityChanged(event: Event): void {
+    this._entitySelectChanged(event, 'weather_entity');
+  }
+
+  private _powerBadgeEntityChanged = (event: Event): void => {
+    const entityId = (event.target as HTMLSelectElement).value;
+    const updated: OrielConfig = { ...this._config };
+    if (entityId) updated.power_badge_entity = entityId;
+    else delete updated.power_badge_entity;
+    this._fireConfigChanged(updated);
   };
 
-  private _batteryCriticalChanged(e: Event): void {
-    const value = parseInt((e.target as HTMLInputElement).value, 10);
-    if (isNaN(value) || value < 1 || value > 99) return;
-    const newConfig: OrielConfig = { ...this._config, battery_critical_threshold: value };
-    if (value === 20) delete newConfig.battery_critical_threshold;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+  private _batteryThresholdChanged(
+    event: Event,
+    field: 'battery_critical_threshold' | 'battery_low_threshold',
+    defaultValue: number,
+  ): void {
+    const value = Number.parseInt((event.target as HTMLInputElement).value, 10);
+    if (Number.isNaN(value) || value < 1 || value > 99) return;
+    const updated: OrielConfig = { ...this._config, [field]: value };
+    if (value === defaultValue) delete updated[field];
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  private _batteryLowChanged(e: Event): void {
-    const value = parseInt((e.target as HTMLInputElement).value, 10);
-    if (isNaN(value) || value < 1 || value > 99) return;
-    const newConfig: OrielConfig = { ...this._config, battery_low_threshold: value };
-    if (value === 50) delete newConfig.battery_low_threshold;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+  private _batteryCriticalChanged(event: Event): void {
+    this._batteryThresholdChanged(event, 'battery_critical_threshold', 20);
+  }
+
+  private _batteryLowChanged(event: Event): void {
+    this._batteryThresholdChanged(event, 'battery_low_threshold', 50);
   }
 
   // -- Favorites --------------------------------------------------------
 
   private _addFavoriteFromSelect(): void {
     const select = this.shadowRoot!.querySelector('#favorite-entity-select') as HTMLSelectElement | null;
-    if (!select || !select.value) return;
+    if (!select?.value) return;
     this._addFavoriteEntity(select.value);
     select.value = '';
   }
 
-  /**
-   * Read the favorites list the editor is currently acting on — the flat
-   * array, or the active viewport's slice when keyed. Entries can be bare
-   * strings or `{ entity, show_when, visibility }` objects; all callers go
-   * through `favoriteEntryId` so both forms are handled uniformly.
-   */
   private _readFavoritesList(): FavoriteEntityEntry[] {
-    const existing = this._config.favorite_entities as unknown;
-    if (isViewportKeyedFavorites(existing)) {
-      const list = existing[this._favoritesActiveViewport];
-      return Array.isArray(list) ? list : [];
+    const stored = this._config.favorite_entities as unknown;
+    if (isViewportKeyedFavorites(stored)) {
+      const activeList = stored[this._favoritesActiveViewport];
+      return Array.isArray(activeList) ? activeList : [];
     }
-    return Array.isArray(existing) ? (existing as FavoriteEntityEntry[]) : [];
+    return Array.isArray(stored) ? (stored as FavoriteEntityEntry[]) : [];
   }
 
-  /**
-   * Write `list` back into the active scope (flat or active viewport),
-   * stripping empties to keep the YAML sparse: an empty active viewport is
-   * removed, and `favorite_entities` is dropped entirely once nothing is
-   * left in any scope.
-   */
   private _writeFavoritesList(list: FavoriteEntityEntry[]): void {
     if (!this._hass) return;
-    const existing = this._config.favorite_entities as unknown;
-    const newConfig: OrielConfig = { ...this._config };
-    if (isViewportKeyedFavorites(existing)) {
-      const nextMap = { ...existing, [this._favoritesActiveViewport]: list };
-      if (list.length === 0) delete nextMap[this._favoritesActiveViewport];
-      const remaining = Object.values(nextMap).filter(
-        (v) => Array.isArray(v) && v.length > 0,
-      ).length;
-      if (remaining === 0) delete newConfig.favorite_entities;
-      else newConfig.favorite_entities = nextMap as OrielConfig['favorite_entities'];
+    const stored = this._config.favorite_entities as unknown;
+    const updated: OrielConfig = { ...this._config };
+
+    if (isViewportKeyedFavorites(stored)) {
+      const byViewport = { ...stored, [this._favoritesActiveViewport]: list };
+      if (list.length === 0) delete byViewport[this._favoritesActiveViewport];
+      const hasAnyEntries = Object.values(byViewport).some(
+        (entries) => Array.isArray(entries) && entries.length > 0,
+      );
+      if (!hasAnyEntries) delete updated.favorite_entities;
+      else updated.favorite_entities = byViewport as OrielConfig['favorite_entities'];
     } else if (list.length === 0) {
-      delete newConfig.favorite_entities;
+      delete updated.favorite_entities;
     } else {
-      newConfig.favorite_entities = list as OrielConfig['favorite_entities'];
+      updated.favorite_entities = list as OrielConfig['favorite_entities'];
     }
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _addFavoriteEntity(entityId: string): void {
     const list = this._readFavoritesList();
-    if (list.some((e) => favoriteEntryId(e) === entityId)) return;
+    if (list.some((entry) => favoriteEntryId(entry) === entityId)) return;
     this._writeFavoritesList([...list, entityId]);
   }
 
   private _removeFavoriteEntity(entityId: string): void {
-    this._writeFavoritesList(this._readFavoritesList().filter((e) => favoriteEntryId(e) !== entityId));
+    const remaining = this._readFavoritesList().filter(
+      (entry) => favoriteEntryId(entry) !== entityId,
+    );
+    this._writeFavoritesList(remaining);
   }
 
-  /** Set/clear a favorite's self-state condition (show_when) via the pure mutator. */
   private _setFavoriteShowWhen(entityId: string, raw: string): void {
     this._writeFavoritesList(setFavoriteShowWhen(this._readFavoritesList(), entityId, raw));
   }
 
-  /**
-   * Convert flat favorites to viewport-keyed shape (F-8). The current
-   * flat list moves to `default`; the other viewports start empty so
-   * the user can populate per-device favorites independently. No-ops
-   * when already keyed. Conditional entries are carried over intact.
-   */
   private _splitFavoritesByViewport(): void {
-    const existing = this._config.favorite_entities as unknown;
-    if (isViewportKeyedFavorites(existing)) return;
-    const flat: FavoriteEntityEntry[] = Array.isArray(existing) ? (existing as FavoriteEntityEntry[]) : [];
-    const newConfig: OrielConfig = {
+    const stored = this._config.favorite_entities as unknown;
+    if (isViewportKeyedFavorites(stored)) return;
+    const flatList: FavoriteEntityEntry[] = Array.isArray(stored)
+      ? (stored as FavoriteEntityEntry[])
+      : [];
+    const updated: OrielConfig = {
       ...this._config,
-      favorite_entities: { default: flat } as OrielConfig['favorite_entities'],
+      favorite_entities: { default: flatList } as OrielConfig['favorite_entities'],
     };
-    this._config = newConfig;
+    this._config = updated;
     this._favoritesActiveViewport = 'default';
-    this._fireConfigChanged(newConfig);
+    this._fireConfigChanged(updated);
   }
 
-  /**
-   * Convert viewport-keyed favorites back to a flat list. Uses
-   * `default` as the base, then appends any entities present in other
-   * viewports that aren't already there (preserves the union so the
-   * user doesn't silently lose phone-only or wall-only favorites on
-   * downgrade). Dedup is by entity id; the first occurrence's full entry
-   * (including any show_when / visibility) is kept. No-ops when flat.
-   */
   private _mergeFavoriteViewports(): void {
-    const existing = this._config.favorite_entities as unknown;
-    if (!isViewportKeyedFavorites(existing)) return;
+    const stored = this._config.favorite_entities as unknown;
+    if (!isViewportKeyedFavorites(stored)) return;
+
     const merged: FavoriteEntityEntry[] = [];
-    const seen = new Set<string>();
-    for (const vp of ['default', 'phone', 'tablet', 'wall'] as const) {
-      const list = existing[vp];
-      if (!Array.isArray(list)) continue;
-      for (const entry of list) {
-        const id = favoriteEntryId(entry);
-        if (seen.has(id)) continue;
+    const seenIds = new Set<string>();
+    for (const viewport of ['default', 'phone', 'tablet', 'wall'] as const) {
+      const entries = stored[viewport];
+      if (!Array.isArray(entries)) continue;
+      for (const entry of entries) {
+        const entityId = favoriteEntryId(entry);
+        if (seenIds.has(entityId)) continue;
+        seenIds.add(entityId);
         merged.push(entry);
-        seen.add(id);
       }
     }
-    const newConfig: OrielConfig = { ...this._config };
-    if (merged.length === 0) delete newConfig.favorite_entities;
-    else newConfig.favorite_entities = merged;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+
+    const updated: OrielConfig = { ...this._config };
+    if (merged.length === 0) delete updated.favorite_entities;
+    else updated.favorite_entities = merged;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  // -- Room Pins --------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Room pins
+  // ------------------------------------------------------------------
 
   private _addRoomPinFromSelect(): void {
     const select = this.shadowRoot!.querySelector('#room-pin-entity-select') as HTMLSelectElement | null;
-    if (!select || !select.value) return;
+    if (!select?.value) return;
     this._addRoomPinEntity(select.value);
     select.value = '';
   }
 
   private _addRoomPinEntity(entityId: string): void {
     if (!this._hass) return;
-    const currentPins = this._config.room_pin_entities || [];
-    if (currentPins.includes(entityId)) return;
-
-    const newConfig: OrielConfig = {
-      ...this._config,
-      room_pin_entities: [...currentPins, entityId],
-    };
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const pins = this._config.room_pin_entities ?? [];
+    if (pins.includes(entityId)) return;
+    const updated: OrielConfig = { ...this._config, room_pin_entities: [...pins, entityId] };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _removeRoomPinEntity(entityId: string): void {
     if (!this._hass) return;
-    const currentPins = this._config.room_pin_entities || [];
-    const newPins = currentPins.filter((id) => id !== entityId);
-
-    const newConfig: OrielConfig = {
-      ...this._config,
-      room_pin_entities: newPins.length > 0 ? newPins : undefined,
-    };
-
-    if (newPins.length === 0) {
-      delete newConfig.room_pin_entities;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const remaining = (this._config.room_pin_entities ?? []).filter((id) => id !== entityId);
+    const updated: OrielConfig = { ...this._config };
+    if (remaining.length === 0) delete updated.room_pin_entities;
+    else updated.room_pin_entities = remaining;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  // -- Custom Views -----------------------------------------------------
+  // ------------------------------------------------------------------
+  // Custom views
+  // ------------------------------------------------------------------
 
   private _addCustomView(): void {
-    const customViews: CustomView[] = [...(this._config.custom_views || [])];
-    customViews.push({
+    const views: CustomView[] = [...(this._config.custom_views ?? [])];
+    views.push({
       title: 'Neue View',
-      path: `custom-view-${customViews.length + 1}`,
+      path: `custom-view-${views.length + 1}`,
       icon: 'mdi:card-text-outline',
       yaml: '',
       parsed_config: undefined,
     } as CustomView);
-
-    const newConfig: OrielConfig = { ...this._config, custom_views: customViews };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config, custom_views: views };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _removeCustomView(index: number): void {
-    const customViews: CustomView[] = [...(this._config.custom_views || [])];
-    customViews.splice(index, 1);
-
-    const newConfig: OrielConfig = { ...this._config };
-    if (customViews.length === 0) {
-      delete newConfig.custom_views;
-    } else {
-      newConfig.custom_views = customViews;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const remaining = removeAtIndex(this._config.custom_views ?? [], index);
+    const updated: OrielConfig = { ...this._config };
+    if (remaining.length === 0) delete updated.custom_views;
+    else updated.custom_views = remaining;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _moveCustomView(index: number, direction: 'up' | 'down'): void {
-    const customViews: CustomView[] = this._config.custom_views || [];
-    const next = (direction === 'up' ? swapAdjacentUp : swapAdjacentDown)(customViews, index);
-    if (next === customViews) return; // out-of-range — no-op, no re-render
-
-    const newConfig: OrielConfig = { ...this._config, custom_views: next as CustomView[] };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const views = this._config.custom_views ?? [];
+    const reordered = direction === 'up' ? swapAdjacentUp(views, index) : swapAdjacentDown(views, index);
+    if (reordered === views) return;
+    const updated: OrielConfig = { ...this._config, custom_views: reordered as CustomView[] };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _updateCustomViewField(index: number, field: string, value: string): void {
-    const customViews: CustomView[] = [...(this._config.custom_views || [])];
-    if (!customViews[index]) return;
-
-    customViews[index] = { ...customViews[index], [field]: value };
-
-    const newConfig: OrielConfig = { ...this._config, custom_views: customViews };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const views: CustomView[] = [...(this._config.custom_views ?? [])];
+    if (!views[index]) return;
+    views[index] = { ...views[index], [field]: value };
+    const updated: OrielConfig = { ...this._config, custom_views: views };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _updateCustomViewRefField(
@@ -3190,268 +3161,197 @@ class OrielEditor extends LitElement {
     field: 'ref_dashboard' | 'ref_view',
     value: string,
   ): void {
-    const customViews: CustomView[] = [...(this._config.custom_views || [])];
-    if (!customViews[index]) return;
-
-    const updated: CustomView = { ...customViews[index] };
+    const views: CustomView[] = [...(this._config.custom_views ?? [])];
+    if (!views[index]) return;
+    const entry: CustomView = { ...views[index] };
     const trimmed = value.trim();
-    // Keep YAML sparse — strip the key entirely when cleared.
-    if (trimmed) updated[field] = trimmed;
-    else delete updated[field];
-    customViews[index] = updated;
-
-    const newConfig: OrielConfig = { ...this._config, custom_views: customViews };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    if (trimmed) entry[field] = trimmed;
+    else delete entry[field];
+    views[index] = entry;
+    const updated: OrielConfig = { ...this._config, custom_views: views };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _updateCustomViewYaml(index: number, yamlString: string): void {
-    const customViews: CustomView[] = [...(this._config.custom_views || [])];
-    if (!customViews[index]) return;
-
-    const updated: CustomView = { ...customViews[index], yaml: yamlString };
-    delete updated._yaml_error;
-
-    if (yamlString.trim()) {
-      try {
-        const parsed = yaml.load(yamlString);
-        if (parsed && typeof parsed === 'object') {
-          updated.parsed_config = parsed as Record<string, any>;
-        } else {
-          updated._yaml_error = localize('editor.yaml_error_not_object');
-          updated.parsed_config = undefined;
-        }
-      } catch (e: unknown) {
-        const message = e instanceof Error ? e.message.split('\n')[0] : localize('editor.yaml_error_invalid');
-        updated._yaml_error = message || localize('editor.yaml_error_invalid');
-        updated.parsed_config = undefined;
-      }
-    } else {
-      updated.parsed_config = undefined;
-    }
-
-    customViews[index] = updated;
-
-    const newConfig: OrielConfig = { ...this._config, custom_views: customViews };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const views: CustomView[] = [...(this._config.custom_views ?? [])];
+    if (!views[index]) return;
+    const entry: CustomView = { ...views[index], yaml: yamlString };
+    delete entry._yaml_error;
+    const parsed = parseObjectYaml(yamlString, 'editor.yaml_error_not_object');
+    entry.parsed_config = parsed.parsed_config;
+    if (parsed.error) entry._yaml_error = parsed.error;
+    views[index] = entry;
+    const updated: OrielConfig = { ...this._config, custom_views: views };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  // -- Custom Cards -----------------------------------------------------
+  // ------------------------------------------------------------------
+  // Custom cards
+  // ------------------------------------------------------------------
 
-  private _customCardsHeadingChanged(e: Event): void {
-    const value = (e.target as HTMLInputElement).value.trim();
-    const newConfig: OrielConfig = { ...this._config };
-    if (value) {
-      newConfig.custom_cards_heading = value;
-    } else {
-      delete newConfig.custom_cards_heading;
-    }
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+  private _customCardsHeadingChanged(event: Event): void {
+    const value = (event.target as HTMLInputElement).value.trim();
+    const updated: OrielConfig = { ...this._config };
+    if (value) updated.custom_cards_heading = value;
+    else delete updated.custom_cards_heading;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  private _customCardsIconChanged(e: Event): void {
-    const value = (e.target as HTMLInputElement).value.trim();
-    const newConfig: OrielConfig = { ...this._config };
-    if (value) {
-      newConfig.custom_cards_icon = value;
-    } else {
-      delete newConfig.custom_cards_icon;
-    }
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+  private _customCardsIconChanged(event: Event): void {
+    const value = (event.target as HTMLInputElement).value.trim();
+    const updated: OrielConfig = { ...this._config };
+    if (value) updated.custom_cards_icon = value;
+    else delete updated.custom_cards_icon;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _addCustomCard(): void {
-    const customCards: CustomCard[] = [...(this._config.custom_cards || [])];
-    customCards.push({ title: '', yaml: '', parsed_config: undefined } as CustomCard);
-
-    const newConfig: OrielConfig = { ...this._config, custom_cards: customCards };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const cards: CustomCard[] = [...(this._config.custom_cards ?? [])];
+    cards.push({ title: '', yaml: '', parsed_config: undefined } as CustomCard);
+    const updated: OrielConfig = { ...this._config, custom_cards: cards };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _removeCustomCard(index: number): void {
-    const customCards: CustomCard[] = [...(this._config.custom_cards || [])];
-    customCards.splice(index, 1);
-
-    const newConfig: OrielConfig = { ...this._config };
-    if (customCards.length === 0) {
-      delete newConfig.custom_cards;
-    } else {
-      newConfig.custom_cards = customCards;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const remaining = removeAtIndex(this._config.custom_cards ?? [], index);
+    const updated: OrielConfig = { ...this._config };
+    if (remaining.length === 0) delete updated.custom_cards;
+    else updated.custom_cards = remaining;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _updateCustomCardField(index: number, field: string, value: string): void {
-    const customCards: CustomCard[] = [...(this._config.custom_cards || [])];
-    if (!customCards[index]) return;
-
-    customCards[index] = { ...customCards[index], [field]: value };
-
-    const newConfig: OrielConfig = { ...this._config, custom_cards: customCards };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const cards: CustomCard[] = [...(this._config.custom_cards ?? [])];
+    if (!cards[index]) return;
+    cards[index] = { ...cards[index], [field]: value };
+    const updated: OrielConfig = { ...this._config, custom_cards: cards };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _updateCustomCardYaml(index: number, yamlString: string): void {
-    const customCards: CustomCard[] = [...(this._config.custom_cards || [])];
-    if (!customCards[index]) return;
-
-    const updated: CustomCard = { ...customCards[index], yaml: yamlString };
-    delete updated._yaml_error;
-
-    if (yamlString.trim()) {
-      try {
-        const parsed = yaml.load(yamlString);
-        if (parsed && typeof parsed === 'object') {
-          updated.parsed_config = parsed as Record<string, any>;
-        } else {
-          updated._yaml_error = localize('editor.yaml_error_not_object_or_array');
-          updated.parsed_config = undefined;
-        }
-      } catch (e: unknown) {
-        const message = e instanceof Error ? e.message.split('\n')[0] : localize('editor.yaml_error_invalid');
-        updated._yaml_error = message || localize('editor.yaml_error_invalid');
-        updated.parsed_config = undefined;
-      }
-    } else {
-      updated.parsed_config = undefined;
-    }
-
-    customCards[index] = updated;
-
-    const newConfig: OrielConfig = { ...this._config, custom_cards: customCards };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const cards: CustomCard[] = [...(this._config.custom_cards ?? [])];
+    if (!cards[index]) return;
+    const entry: CustomCard = { ...cards[index], yaml: yamlString };
+    delete entry._yaml_error;
+    const parsed = parseObjectYaml(yamlString, 'editor.yaml_error_not_object_or_array');
+    entry.parsed_config = parsed.parsed_config;
+    if (parsed.error) entry._yaml_error = parsed.error;
+    cards[index] = entry;
+    const updated: OrielConfig = { ...this._config, custom_cards: cards };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  // -- Custom Sections --------------------------------------------------
+  // ------------------------------------------------------------------
+  // Custom sections
+  // ------------------------------------------------------------------
 
   private _addCustomSection(): void {
-    const sections: CustomSection[] = [...(this._config.custom_sections || [])];
+    const sections: CustomSection[] = [...(this._config.custom_sections ?? [])];
     sections.push({ key: '', heading: '', yaml: '', parsed_config: undefined });
-    const newConfig: OrielConfig = { ...this._config, custom_sections: sections };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config, custom_sections: sections };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _removeCustomSection(index: number): void {
-    const sections: CustomSection[] = [...(this._config.custom_sections || [])];
-    sections.splice(index, 1);
-    const newConfig: OrielConfig = { ...this._config };
-    if (sections.length === 0) delete newConfig.custom_sections;
-    else newConfig.custom_sections = sections;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const remaining = removeAtIndex(this._config.custom_sections ?? [], index);
+    const updated: OrielConfig = { ...this._config };
+    if (remaining.length === 0) delete updated.custom_sections;
+    else updated.custom_sections = remaining;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _updateCustomSectionField(index: number, field: 'key' | 'heading' | 'icon', value: string): void {
-    const sections: CustomSection[] = [...(this._config.custom_sections || [])];
+    const sections: CustomSection[] = [...(this._config.custom_sections ?? [])];
     if (!sections[index]) return;
     sections[index] = { ...sections[index], [field]: value };
-    const newConfig: OrielConfig = { ...this._config, custom_sections: sections };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config, custom_sections: sections };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _updateCustomSectionYaml(index: number, yamlString: string): void {
-    const sections: CustomSection[] = [...(this._config.custom_sections || [])];
+    const sections: CustomSection[] = [...(this._config.custom_sections ?? [])];
     if (!sections[index]) return;
-    const updated: CustomSection = { ...sections[index], yaml: yamlString };
-    delete updated._yaml_error;
-    if (yamlString.trim()) {
+
+    const entry: CustomSection = { ...sections[index], yaml: yamlString };
+    delete entry._yaml_error;
+
+    if (!yamlString.trim()) {
+      entry.parsed_config = undefined;
+    } else {
       try {
         const parsed = yaml.load(yamlString);
         if (Array.isArray(parsed)) {
-          updated.parsed_config = parsed as Record<string, any>[];
-        } else if (parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).cards)) {
-          // Complete section config (what HA's raw section editor shows) —
-          // kept whole so section-level fields (column_span, visibility)
-          // pass through 1:1 (#351 upstream). Known edge: a top-level
-          // grid CARD also carries `cards:` and reads as a section.
-          updated.parsed_config = parsed as Record<string, any>;
+          entry.parsed_config = parsed as Record<string, any>[];
+        } else if (
+          parsed &&
+          typeof parsed === 'object' &&
+          Array.isArray((parsed as Record<string, unknown>).cards)
+        ) {
+          // Whole-section config: keep section-level fields (column_span,
+          // visibility, ...) intact instead of unwrapping to cards only.
+          entry.parsed_config = parsed as Record<string, any>;
         } else if (parsed && typeof parsed === 'object') {
-          // single card → wrap into array for caller convenience
-          updated.parsed_config = [parsed as Record<string, any>];
+          entry.parsed_config = [parsed as Record<string, any>];
         } else {
-          updated._yaml_error = localize('editor.yaml_error_not_card_or_list');
-          updated.parsed_config = undefined;
+          entry._yaml_error = localize('editor.yaml_error_not_card_or_list');
+          entry.parsed_config = undefined;
         }
-      } catch (e: unknown) {
-        const message = e instanceof Error ? e.message.split('\n')[0] : localize('editor.yaml_error_invalid');
-        updated._yaml_error = message || localize('editor.yaml_error_invalid');
-        updated.parsed_config = undefined;
+      } catch (error) {
+        entry._yaml_error = yamlErrorMessage(error);
+        entry.parsed_config = undefined;
       }
-    } else {
-      updated.parsed_config = undefined;
     }
-    sections[index] = updated;
-    const newConfig: OrielConfig = { ...this._config, custom_sections: sections };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+
+    sections[index] = entry;
+    const updated: OrielConfig = { ...this._config, custom_sections: sections };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  // -- Custom Badges ----------------------------------------------------
+  // ------------------------------------------------------------------
+  // Custom badges
+  // ------------------------------------------------------------------
 
   private _addCustomBadge(): void {
-    const customBadges: CustomBadge[] = [...(this._config.custom_badges || [])];
-    customBadges.push({ yaml: '', parsed_config: undefined } as CustomBadge);
-
-    const newConfig: OrielConfig = { ...this._config, custom_badges: customBadges };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const badges: CustomBadge[] = [...(this._config.custom_badges ?? [])];
+    badges.push({ yaml: '', parsed_config: undefined } as CustomBadge);
+    const updated: OrielConfig = { ...this._config, custom_badges: badges };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _removeCustomBadge(index: number): void {
-    const customBadges: CustomBadge[] = [...(this._config.custom_badges || [])];
-    customBadges.splice(index, 1);
-
-    const newConfig: OrielConfig = { ...this._config };
-    if (customBadges.length === 0) {
-      delete newConfig.custom_badges;
-    } else {
-      newConfig.custom_badges = customBadges;
-    }
-
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const remaining = removeAtIndex(this._config.custom_badges ?? [], index);
+    const updated: OrielConfig = { ...this._config };
+    if (remaining.length === 0) delete updated.custom_badges;
+    else updated.custom_badges = remaining;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _updateCustomBadgeYaml(index: number, yamlString: string): void {
-    const customBadges: CustomBadge[] = [...(this._config.custom_badges || [])];
-    if (!customBadges[index]) return;
-
-    const updated: CustomBadge = { ...customBadges[index], yaml: yamlString };
-    delete updated._yaml_error;
-
-    if (yamlString.trim()) {
-      try {
-        const parsed = yaml.load(yamlString);
-        if (parsed && typeof parsed === 'object') {
-          updated.parsed_config = parsed as Record<string, any>;
-        } else {
-          updated._yaml_error = localize('editor.yaml_error_not_object');
-          updated.parsed_config = undefined;
-        }
-      } catch (e: unknown) {
-        const message = e instanceof Error ? e.message.split('\n')[0] : localize('editor.yaml_error_invalid');
-        updated._yaml_error = message || localize('editor.yaml_error_invalid');
-        updated.parsed_config = undefined;
-      }
-    } else {
-      updated.parsed_config = undefined;
-    }
-
-    customBadges[index] = updated;
-
-    const newConfig: OrielConfig = { ...this._config, custom_badges: customBadges };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const badges: CustomBadge[] = [...(this._config.custom_badges ?? [])];
+    if (!badges[index]) return;
+    const entry: CustomBadge = { ...badges[index], yaml: yamlString };
+    delete entry._yaml_error;
+    const parsed = parseObjectYaml(yamlString, 'editor.yaml_error_not_object');
+    entry.parsed_config = parsed.parsed_config;
+    if (parsed.error) entry._yaml_error = parsed.error;
+    badges[index] = entry;
+    const updated: OrielConfig = { ...this._config, custom_badges: badges };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   // ====================================================================
