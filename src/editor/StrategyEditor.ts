@@ -1421,10 +1421,13 @@ class OrielEditor extends LitElement {
 
   // -- Usage-aware section ordering banner (v3.5.1) ---------------------
 
+  // ------------------------------------------------------------------
+  // Usage-based layout suggestion banner
+  // ------------------------------------------------------------------
+
   private _renderUsageSuggestion(): TemplateResult {
     if (!this._hass) return html``;
     if (!usageHasEnough()) return html``;
-    // Skip the banner if user explicitly dismissed it for this config.
     if ((this._config as { _usage_suggestion_dismissed?: boolean })._usage_suggestion_dismissed) {
       return html``;
     }
@@ -1445,12 +1448,11 @@ class OrielEditor extends LitElement {
         </div>
         <div class="oriel-usage-order">
           ${recommendation.order.map(
-            (k, i) => html`<span class="oriel-usage-chip">${i + 1}. ${k}</span>`,
+            (key, idx) => html`<span class="oriel-usage-chip">${idx + 1}. ${key}</span>`,
           )}
         </div>
         <div class="oriel-usage-actions">
-          <button class="oriel-usage-apply"
-                  @click=${() => this._applyUsageSuggestion(recommendation.order)}>
+          <button class="oriel-usage-apply" @click=${() => this._applyUsageSuggestion(recommendation.order)}>
             Apply
           </button>
           <button class="oriel-usage-dismiss" @click=${this._dismissUsageSuggestion}>
@@ -1462,18 +1464,18 @@ class OrielEditor extends LitElement {
   }
 
   private _applyUsageSuggestion(order: string[]): void {
-    // Cast as SectionKey[] — the recommender preserves the existing
-    // section keys, so the runtime types match.
     this._updateSectionsOrder(order as unknown as SectionKey[]);
   }
 
   private _dismissUsageSuggestion = (): void => {
-    const newConfig = { ...this._config, _usage_suggestion_dismissed: true } as OrielConfig;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated = { ...this._config, _usage_suggestion_dismissed: true } as OrielConfig;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   };
 
-  // -- Migration banner (v3.4.3) ----------------------------------------
+  // ------------------------------------------------------------------
+  // Config migration banner
+  // ------------------------------------------------------------------
 
   private _renderMigrationBanner(): TemplateResult {
     if (!this._hass) return html``;
@@ -1486,13 +1488,13 @@ class OrielEditor extends LitElement {
           <strong>${pending.length} config update${pending.length === 1 ? '' : 's'} available</strong>
         </div>
         ${pending.map(
-          (m: Migration) => html`
+          (migration: Migration) => html`
             <div class="oriel-migration-row">
               <div>
-                <div class="oriel-migration-label">${m.label}</div>
-                <div class="oriel-migration-desc">${m.description}</div>
+                <div class="oriel-migration-label">${migration.label}</div>
+                <div class="oriel-migration-desc">${migration.description}</div>
               </div>
-              <button class="oriel-migration-apply" @click=${() => this._applyMigration(m)}>
+              <button class="oriel-migration-apply" @click=${() => this._applyMigration(migration)}>
                 Apply
               </button>
             </div>
@@ -1507,43 +1509,39 @@ class OrielEditor extends LitElement {
     `;
   }
 
-  private _applyMigration(m: Migration): void {
-    const newConfig = m.apply(this._config);
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+  private _applyMigration(migration: Migration): void {
+    const updated = migration.apply(this._config);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _applyAllMigrations = (): void => {
-    const newConfig = applyAllMigrations(this._config);
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated = applyAllMigrations(this._config);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   };
 
-  // -- Setup wizard ------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Setup wizard
+  // ------------------------------------------------------------------
 
   private _renderSetupSection(): TemplateResult {
     if (!this._hass) return html``;
-    const seen = (this._config as { _onboarding_seen?: boolean })._onboarding_seen === true;
-    const collapsed = this._setupCollapsedOverride ?? seen;
+    const onboardingSeen = (this._config as { _onboarding_seen?: boolean })._onboarding_seen === true;
+    const collapsed = this._setupCollapsedOverride ?? onboardingSeen;
     return renderSetupTab({
       hass: this._hass,
       config: this._config,
       collapsed,
       onToggleCollapsed: () => {
-        // When the user manually toggles, override the persisted state
-        // for this session — but don't mutate _onboarding_seen on every
-        // chevron click (only "Hide this section" persists).
         this._setupCollapsedOverride = !collapsed;
         this.requestUpdate();
       },
       onDismiss: () => {
-        const newConfig: OrielConfig = {
-          ...this._config,
-          _onboarding_seen: true,
-        } as OrielConfig;
-        this._config = newConfig;
+        const updated: OrielConfig = { ...this._config, _onboarding_seen: true } as OrielConfig;
+        this._config = updated;
         this._setupCollapsedOverride = true;
-        this._fireConfigChanged(newConfig);
+        this._fireConfigChanged(updated);
       },
       onFeatureToggle: (id, enabled) => this._onFeatureToggle(id, enabled),
       onApplyPersona: (personaId) => this._applyPersonaFromSetup(personaId),
@@ -1553,102 +1551,100 @@ class OrielEditor extends LitElement {
     });
   }
 
-  /** Apply a persona's config patch + record which persona is active. */
   private async _applyPersonaFromSetup(personaId: string): Promise<void> {
     const { applyPersona } = await import('../onboarding/personas');
-    const newConfig = applyPersona(personaId, this._config);
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated = applyPersona(personaId, this._config);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  /** Apply an adaptive hint's config patch. */
   private async _applyHint(
     hint: {
-      apply: (c: OrielConfig, hass: HomeAssistant) => OrielConfig | null;
+      apply: (config: OrielConfig, hass: HomeAssistant) => OrielConfig | null;
       id: string;
     },
   ): Promise<void> {
-    // The hint itself patches; we also dismiss it so it doesn't reappear.
     if (!this._hass) return;
     const { dismissHint } = await import('../onboarding/hints');
     const patched = hint.apply(this._config, this._hass);
-    // `null` signals "did not apply" — the prerequisite the hint
-    // promised to act on isn't actually there at apply time (race
-    // between detect and click, or an entity that exists but doesn't
-    // carry the attributes the hint needs). Still dismiss so the
-    // card disappears; the hint itself logs a console.warn for
-    // debuggability.
     const base = patched ?? this._config;
-    const dismissed = dismissHint(base, hint.id);
-    this._config = dismissed;
-    this._fireConfigChanged(dismissed);
+    const updated = dismissHint(base, hint.id);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  /** Dismiss an adaptive hint without applying it. */
   private async _dismissHint(hintId: string): Promise<void> {
     const { dismissHint } = await import('../onboarding/hints');
-    const newConfig = dismissHint(this._config, hintId);
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated = dismissHint(this._config, hintId);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  /** Reset onboarding state so the wizard surfaces again. */
   private _rerunSetup(): void {
-    const newConfig: OrielConfig = { ...this._config };
-    delete newConfig._onboarding_seen;
-    delete newConfig._dismissed_hints;
-    this._config = newConfig;
+    const updated: OrielConfig = { ...this._config };
+    delete updated._onboarding_seen;
+    delete updated._dismissed_hints;
+    this._config = updated;
     this._setupCollapsedOverride = false;
-    this._fireConfigChanged(newConfig);
+    this._fireConfigChanged(updated);
   }
 
-  /**
-   * Apply a feature registry toggle. The feature's `toggle(enabled)`
-   * returns a config patch; we merge it into `_config` and fire the
-   * change event. Features without a `toggle` handler are read-only in
-   * the wizard (the user configures them elsewhere).
-   */
-  private _onFeatureToggle(id: string, enabled: boolean): void {
-    const f = findFeature(id);
-    if (!f || !f.toggle) return;
-    const patch = f.toggle(enabled);
-    const newConfig: OrielConfig = { ...this._config } as OrielConfig;
+  private _onFeatureToggle(featureId: string, enabled: boolean): void {
+    const feature = findFeature(featureId);
+    if (!feature?.toggle) return;
+    const patch = feature.toggle(enabled);
+    const updated = { ...this._config } as OrielConfig;
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined) {
-        delete (newConfig as Record<string, unknown>)[key];
+        delete (updated as Record<string, unknown>)[key];
       } else {
-        (newConfig as Record<string, unknown>)[key] = value;
+        (updated as Record<string, unknown>)[key] = value;
       }
     }
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  // -- Section order panel -----------------------------------------------
+  // ------------------------------------------------------------------
+  // Section order management
+  // ------------------------------------------------------------------
+
+  private static _sectionMeta = new Map<SectionKey, { icon: string; labelKey: string }>([
+    ['overview', { icon: 'mdi:home-outline', labelKey: 'sections.overview' }],
+    ['overview_top', { icon: 'mdi:arrow-up-box', labelKey: 'sections.overview_top' }],
+    ['summaries', { icon: 'mdi:view-grid', labelKey: 'sections.summaries' }],
+    ['custom_cards', { icon: 'mdi:cards', labelKey: 'sections.custom_cards' }],
+    ['areas', { icon: 'mdi:floor-plan', labelKey: 'sections.areas' }],
+    ['weather', { icon: 'mdi:weather-partly-cloudy', labelKey: 'sections.weather' }],
+    ['energy', { icon: 'mdi:lightning-bolt', labelKey: 'sections.energy' }],
+    ['plants', { icon: 'mdi:flower-tulip', labelKey: 'sections.plants' }],
+    ['agenda', { icon: 'mdi:calendar', labelKey: 'sections.agenda' }],
+    ['todos', { icon: 'mdi:format-list-checks', labelKey: 'sections.todos' }],
+    ['persons', { icon: 'mdi:account-group', labelKey: 'sections.persons' }],
+    ['vacuums', { icon: 'mdi:robot-vacuum', labelKey: 'sections.vacuums' }],
+    ['maintenance', { icon: 'mdi:update', labelKey: 'sections.maintenance' }],
+  ]);
 
   private _getSectionsOrder(): SectionKey[] {
     return this._config.sections_order || [...DEFAULT_SECTIONS_ORDER];
   }
 
   private _updateSectionsOrder(newOrder: SectionKey[]): void {
-    const newConfig: OrielConfig = {
-      ...this._config,
-      sections_order: newOrder,
-    };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config, sections_order: newOrder };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  private _moveSectionUp(idx: number): void {
+  private _moveSectionUp(index: number): void {
     const order = this._getSectionsOrder();
-    const next = swapAdjacentUp(order, idx);
+    const next = swapAdjacentUp(order, index);
     if (next === order) return;
     this._updateSectionsOrder(next as SectionKey[]);
   }
 
-  private _moveSectionDown(idx: number): void {
+  private _moveSectionDown(index: number): void {
     const order = this._getSectionsOrder();
-    const next = swapAdjacentDown(order, idx);
+    const next = swapAdjacentDown(order, index);
     if (next === order) return;
     this._updateSectionsOrder(next as SectionKey[]);
   }
@@ -1656,7 +1652,7 @@ class OrielEditor extends LitElement {
   private _isSectionDisabled(key: SectionKey): boolean {
     switch (key) {
       case 'custom_cards':
-        return (this._config.custom_cards || []).length === 0;
+        return (this._config.custom_cards ?? []).length === 0;
       case 'weather':
         return this._config.show_weather === false;
       case 'energy':
@@ -1678,76 +1674,46 @@ class OrielEditor extends LitElement {
     }
   }
 
-  private static _sectionMeta = new Map<SectionKey, { icon: string; labelKey: string }>([
-    ['overview', { icon: 'mdi:home-outline', labelKey: 'sections.overview' }],
-    ['overview_top', { icon: 'mdi:arrow-up-box', labelKey: 'sections.overview_top' }],
-    ['summaries', { icon: 'mdi:view-grid', labelKey: 'sections.summaries' }],
-    ['custom_cards', { icon: 'mdi:cards', labelKey: 'sections.custom_cards' }],
-    ['areas', { icon: 'mdi:floor-plan', labelKey: 'sections.areas' }],
-    ['weather', { icon: 'mdi:weather-partly-cloudy', labelKey: 'sections.weather' }],
-    ['energy', { icon: 'mdi:lightning-bolt', labelKey: 'sections.energy' }],
-    ['plants', { icon: 'mdi:flower-tulip', labelKey: 'sections.plants' }],
-    ['agenda', { icon: 'mdi:calendar', labelKey: 'sections.agenda' }],
-    ['todos', { icon: 'mdi:format-list-checks', labelKey: 'sections.todos' }],
-    ['persons', { icon: 'mdi:account-group', labelKey: 'sections.persons' }],
-    ['vacuums', { icon: 'mdi:robot-vacuum', labelKey: 'sections.vacuums' }],
-    ['maintenance', { icon: 'mdi:update', labelKey: 'sections.maintenance' }],
-  ]);
-
   private _isSectionToggleable(key: SectionKey): boolean {
-    return key === 'weather' || key === 'energy'
-      || key === 'plants' || key === 'agenda' || key === 'todos'
-      || key === 'persons' || key === 'vacuums' || key === 'maintenance';
+    return (
+      key === 'weather' ||
+      key === 'energy' ||
+      key === 'plants' ||
+      key === 'agenda' ||
+      key === 'todos' ||
+      key === 'persons' ||
+      key === 'vacuums' ||
+      key === 'maintenance'
+    );
   }
 
   private _toggleSectionVisibility(key: SectionKey, visible: boolean): void {
-    if (key === 'weather') {
-      this._toggleChanged('show_weather', visible, true);
-    } else if (key === 'energy') {
-      this._toggleChanged('show_energy', visible, true);
-    } else if (key === 'plants') {
-      this._toggleChanged('show_plants_section', visible, false);
-    } else if (key === 'agenda') {
-      this._toggleChanged('show_agenda_section', visible, false);
-    } else if (key === 'todos') {
-      this._toggleChanged('show_todos_section', visible, false);
-    } else if (key === 'persons') {
-      this._toggleChanged('show_persons_section', visible, false);
-    } else if (key === 'vacuums') {
-      this._toggleChanged('show_vacuums_section', visible, false);
-    } else if (key === 'maintenance') {
-      this._toggleChanged('show_maintenance_section', visible, false);
-    }
+    const toggleMap: Partial<Record<SectionKey, [string, boolean]>> = {
+      weather: ['show_weather', true],
+      energy: ['show_energy', true],
+      plants: ['show_plants_section', false],
+      agenda: ['show_agenda_section', false],
+      todos: ['show_todos_section', false],
+      persons: ['show_persons_section', false],
+      vacuums: ['show_vacuums_section', false],
+      maintenance: ['show_maintenance_section', false],
+    };
+    const entry = toggleMap[key];
+    if (entry) this._toggleChanged(entry[0], visible, entry[1]);
   }
 
-  /**
-   * Persist a weather_presentation pick. Migrates off the legacy boolean:
-   * sets weather_presentation explicitly and deletes the deprecated
-   * `show_weather_forecast_card` field so the YAML reflects user intent.
-   */
   private _setWeatherPresentation(presentation: WeatherPresentation): void {
-    const newConfig: OrielConfig = {
-      ...this._config,
-      weather_presentation: presentation,
-    };
-    delete newConfig.show_weather_forecast_card;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config, weather_presentation: presentation };
+    delete updated.show_weather_forecast_card;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  /**
-   * Persist an energy_presentation pick. Mirrors the weather variant —
-   * the explicit `energy_presentation` field supersedes the legacy
-   * `show_energy_distribution_card` boolean.
-   */
   private _setEnergyPresentation(presentation: EnergyPresentation): void {
-    const newConfig: OrielConfig = {
-      ...this._config,
-      energy_presentation: presentation,
-    };
-    delete newConfig.show_energy_distribution_card;
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config, energy_presentation: presentation };
+    delete updated.show_energy_distribution_card;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   // -- Per-user / per-role overrides ------------------------------------
