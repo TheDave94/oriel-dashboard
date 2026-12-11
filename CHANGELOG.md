@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.36.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.35.2...v4.36.0) (2026-12-11)
+
+
+### Features
+
+* **rooms:** switches get a section of their own ([#259](https://github.com/TheDave94/oriel-dashboard/issues/259)) ([81d7ee3](https://github.com/TheDave94/oriel-dashboard/commit/81d7ee38eba4a20a4e051185381e0b780b069e5c))
+
 ## [4.35.2](https://github.com/TheDave94/oriel-dashboard/compare/v4.35.1...v4.35.2) (2026-12-11)
 
 
