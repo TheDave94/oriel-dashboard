@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.31.4](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.3...v4.31.4) (2026-12-11)
+
+
+### Bug Fixes
+
+* **editor:** un-badging an entity stops hiding it dashboard-wide ([#416](https://github.com/TheDave94/oriel-dashboard/issues/416)/[#418](https://github.com/TheDave94/oriel-dashboard/issues/418) upstream) ([#243](https://github.com/TheDave94/oriel-dashboard/issues/243)) ([e075176](https://github.com/TheDave94/oriel-dashboard/commit/e0751760bfd8c289a446a578b7b32924c27a1e50))
+
 ## [4.31.3](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.2...v4.31.3) (2026-12-11)
 
 
