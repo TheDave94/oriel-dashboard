@@ -1,6 +1,16 @@
-// ====================================================================
-// VIEW STRATEGY — LIGHTS (reactive group cards)
-// ====================================================================
+// Lights view: one reactive group card for the lights that are on and one
+// for the lights that are off.
+//
+// Home Assistant's sections layout renders each section as a full-width
+// column, so giving the two states their own sections puts them side by
+// side when there is room and wraps them one below the other on narrow
+// screens. Two cards sharing a single section would instead squeeze the
+// wide group tiles into a width-capped column.
+//
+// The grouping itself happens inside `custom:oriel-lights-group-card`; this
+// strategy forwards the dashboard options that shape it (floor grouping,
+// nested groups, sort order, density) and, when Bubble Card drawers are in
+// use, the pop-ups those drawers navigate to.
 
 import type { HomeAssistant } from '../types/homeassistant';
 import { densePlacement } from '../utils/view-builder';
@@ -13,8 +23,9 @@ import { buildBubblePopupSection, isBubbleCardInstalled } from '../utils/bubble-
 
 interface LightsViewStrategyParams {
   entities?: string[];
-  /** Legacy field — strategy entrypoint passes `dashboardConfig`. */
+  /** Dashboard options. The dashboard entrypoint passes them as `config`. */
   config?: OrielConfig;
+  /** Same options, under the name the overview-style strategies use. */
   dashboardConfig?: OrielConfig;
 }
 
@@ -23,54 +34,47 @@ class OrielViewLights extends HTMLElement {
     config: LightsViewStrategyParams,
     hass: HomeAssistant,
   ): Promise<LovelaceViewConfig> {
-    const dashboardConfig: OrielConfig = config.dashboardConfig || config.config || {};
-    const groupByFloors = dashboardConfig.group_lights_by_floors === true;
-    const nestedGroups = dashboardConfig.nested_light_groups === true;
-    const sortBy = dashboardConfig.lights_sort_by === 'name' ? 'name' : 'last_changed';
-    // When the user enables nested light groups, default to expanded so
-    // the members are visible without an extra click. Tapping the group
-    // tile itself opens more-info (HA convention), so a chevron-only
-    // expand wasn't discoverable. Matches RoomViewStrategy's behaviour
-    // for its inline lights section. Users can override.
-    const defaultExpanded = dashboardConfig.light_groups_default_expanded !== false;
-    const density = resolveDensity(dashboardConfig);
-    const bubbleEnabled =
-      dashboardConfig.use_bubble_drawers === true && isBubbleCardInstalled();
+    const dashboard: OrielConfig = config.dashboardConfig || config.config || {};
+    const density = resolveDensity(dashboard);
+    const bubbleDrawers =
+      dashboard.use_bubble_drawers === true && isBubbleCardInstalled();
 
-    const card = (group_type: 'on' | 'off') => ({
+    const groupCard = (groupType: 'on' | 'off') => ({
       type: 'custom:oriel-lights-group-card',
       entities: config.entities,
       config: config.config,
-      group_type,
-      group_by_floors: groupByFloors,
-      nested_groups: nestedGroups,
-      default_expanded: defaultExpanded,
-      sort_by: sortBy,
+      group_type: groupType,
+      group_by_floors: dashboard.group_lights_by_floors === true,
+      nested_groups: dashboard.nested_light_groups === true,
+      // Nested groups start expanded so their members are visible straight
+      // away; tapping the group tile opens more-info, so an expand-only
+      // affordance would not be discoverable. Opt out with `false`.
+      default_expanded: dashboard.light_groups_default_expanded !== false,
+      sort_by: dashboard.lights_sort_by === 'name' ? 'name' : 'last_changed',
       ...(density ? { density } : {}),
-      ...(bubbleEnabled ? { bubble_drawers: true } : {}),
+      ...(bubbleDrawers ? { bubble_drawers: true } : {}),
     });
 
-    // One group per SECTION. HA's sections view lays sections out side-by-side
-    // (responsive, wrapping on narrow), each at full section width — so On and
-    // Off sit beside each other without being squeezed into one width-capped
-    // section, which crammed the wide tiles together and overlapped them.
     const sections: LovelaceSectionConfig[] = [
-      { type: 'grid', cards: [card('on')] },
-      { type: 'grid', cards: [card('off')] },
+      { type: 'grid', cards: [groupCard('on')] },
+      { type: 'grid', cards: [groupCard('off')] },
     ];
-    // Co-locate the bubble pop-ups for this view's lights — Bubble Card pop-ups
-    // are view-scoped, so the rewired tile taps need a matching pop-up here.
-    if (bubbleEnabled) {
+
+    // Bubble Card pop-ups are scoped to the view they are rendered on, so
+    // the pop-ups for this view's lights must be co-located here for the
+    // card's rewired taps to resolve.
+    if (bubbleDrawers) {
       const popups = buildBubblePopupSection(
         Registry.getVisibleEntityIdsForDomain('light'),
         hass,
       );
       if (popups) sections.push(popups);
     }
+
     return {
       type: 'sections',
-      ...densePlacement(dashboardConfig),
-      sections: packSections(dashboardConfig, sections, 'lights'),
+      ...densePlacement(dashboard),
+      sections: packSections(dashboard, sections, 'lights'),
     };
   }
 }
