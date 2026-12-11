@@ -597,6 +597,13 @@ export interface OrielConfig {
   /** Show partially open covers alongside fully open ones. Default: false. */
   show_partially_open_covers?: boolean;
   /**
+   * Covers view: keep a cover group's members directly after their parent
+   * instead of listing them wherever the sort puts them (upstream 536).
+   * Only members the group already selected are nested, so it never
+   * resurrects an excluded cover. Off by default.
+   */
+  nested_cover_groups?: boolean;
+  /**
    * Position (percent) at or below which a cover counts as **closed**, whatever
    * its state says. Shutters that stop a few percent short of 0 — venetian
    * blinds, a slat left at 4 % — otherwise read as open forever. Default 0,
