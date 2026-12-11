@@ -90,7 +90,13 @@ function appendGrouped<T>(groups: Map<string, T[]>, key: string, value: T): void
 function hiddenIdsFromConfig(config: OrielConfig): Set<string> {
   const hidden = new Set<string>();
   for (const areaOptions of Object.values(config.areas_options ?? {})) {
-    for (const groupOptions of Object.values(areaOptions?.groups_options ?? {})) {
+    for (const [group, groupOptions] of Object.entries(areaOptions?.groups_options ?? {})) {
+      // 'badges' is not an entity group: it carries the room's badge
+      // selection, and the room builder already honours its `hidden` list
+      // (RoomViewStrategy). Folding it in here made un-badging an entity
+      // hide it dashboard-wide — from room views, domain views and the
+      // summaries — which is silent data loss, not a badge preference.
+      if (group === 'badges') continue;
       for (const entityId of groupOptions?.hidden ?? []) {
         hidden.add(entityId);
       }
