@@ -13,7 +13,7 @@
 // ============================================================================
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { Registry } from '../src/Registry';
 import { makeHass, type HassFixtureSpec } from './fixtures/hass';
@@ -101,7 +101,12 @@ describe('Room views — lawn mowers share the vacuum group (#330)', () => {
 
 describe('Dashboard strategy registration (#329)', () => {
   it('announces itself in window.customStrategies for the new-dashboard dialog', async () => {
-    await import('../src/oriel');
+    const startupLog = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await import('../src/oriel');
+    } finally {
+      startupLog.mockRestore();
+    }
     const entry = (window as any).customStrategies?.find((s: any) => s.type === 'oriel');
     expect(entry).toBeDefined();
     expect(entry.strategyType).toBe('dashboard');
