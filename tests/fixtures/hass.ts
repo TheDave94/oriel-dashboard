@@ -1,55 +1,49 @@
-// ============================================================================
-// hass-fixture — minimal HomeAssistant-like object for unit tests
-// ============================================================================
-// Production strategies receive a real `hass` from HA's frontend. For tests
-// we synthesize one with just enough shape for the code under test to read
-// entities, devices, areas, and states. Anything not present in the fixture
-// is simply absent in tests — fail loudly rather than silently mocking.
+// A stand-in `hass` for the unit suites.
 //
-// Keep this fixture intentionally minimal. When a test needs a new field,
-// add it here so the shape stays consistent across the suite.
-// ============================================================================
+// Strategy code receives the real object from HA; tests instead
+// describe a miniature home with makeHass() and get back the same
+// arrangement production reads: states keyed by entity id, plus
+// entity, device, area and floor registries keyed by their own ids.
+// Fields a spec omits fall back to the quiet defaults below, so the
+// shape is identical from suite to suite.
 
 import type { HomeAssistant } from '../../src/types/homeassistant';
 
-interface EntityFixture {
+type CategoryMark = 'config' | 'diagnostic' | null;
+
+interface EntitySpec {
   entity_id: string;
   state?: string;
   attributes?: Record<string, unknown>;
-  /** Registry fields — area assignment, hidden/disabled, platform */
   area_id?: string | null;
   device_id?: string | null;
   hidden_by?: string | null;
   disabled_by?: string | null;
   platform?: string;
   labels?: string[];
-  entity_category?: 'config' | 'diagnostic' | null;
-  /**
-   * When true, create only a `hass.states` entry and NO entity-registry entry —
-   * simulates legacy YAML / MQTT entities configured without a `unique_id`,
-   * which HA never registers. Registry-built maps won't see these.
-   */
+  entity_category?: CategoryMark;
+  // Registry-less entities (HA never registered them): visible in
+  // states only, so spec rows built by Registry never see them.
   stateOnly?: boolean;
-  /** State timestamps (ISO 8601). Default to a fixed past instant. */
   last_updated?: string;
   last_changed?: string;
 }
 
-interface DeviceFixture {
+interface DeviceSpec {
   id: string;
   area_id?: string | null;
   manufacturer?: string;
   model?: string;
 }
 
-interface AreaFixture {
+interface AreaSpec {
   area_id: string;
   name: string;
   floor_id?: string | null;
   icon?: string | null;
 }
 
-interface FloorFixture {
+interface FloorSpec {
   floor_id: string;
   name: string;
   level?: number | null;
@@ -57,10 +51,10 @@ interface FloorFixture {
 }
 
 export interface HassFixtureSpec {
-  entities?: EntityFixture[];
-  devices?: DeviceFixture[];
-  areas?: AreaFixture[];
-  floors?: FloorFixture[];
+  entities?: EntitySpec[];
+  devices?: DeviceSpec[];
+  areas?: AreaSpec[];
+  floors?: FloorSpec[];
   language?: string;
   /** Loaded HA integrations (`hass.config.components`), e.g. ['logbook']. */
   components?: string[];
@@ -68,63 +62,66 @@ export interface HassFixtureSpec {
   version?: string;
 }
 
+const FALLBACK_STAMP = '2026-05-19T00:00:00+00:00';
+const FALLBACK_LANGUAGE = 'en';
+
+/** Registry projection of one spec row, mirroring HA's display entry. */
+function registryRow(row: EntitySpec) {
+  return {
+    entity_id: row.entity_id,
+    area_id: row.area_id ?? null,
+    device_id: row.device_id ?? null,
+    hidden_by: row.hidden_by ?? null,
+    disabled_by: row.disabled_by ?? null,
+    platform: row.platform,
+    labels: row.labels ?? [],
+    entity_category: row.entity_category ?? null,
+    // HA exposes `hidden` as a resolved boolean; derive it the same
+    // way, from whether anyone hid the entity.
+    hidden: row.hidden_by != null,
+  };
+}
+
+/** State projection of one spec row, timestamps backfilled. */
+function stateRow(row: EntitySpec) {
+  return {
+    entity_id: row.entity_id,
+    state: row.state ?? 'on',
+    attributes: row.attributes ?? {},
+    last_changed: row.last_changed ?? row.last_updated ?? FALLBACK_STAMP,
+    last_updated: row.last_updated ?? FALLBACK_STAMP,
+  };
+}
+
+/** Index rows by id, keeping the rows themselves and their order. */
+function keyedBy<T>(rows: readonly T[] | undefined, idOf: (row: T) => string): Record<string, T> {
+  const byId: Record<string, T> = {};
+  for (const row of rows ?? []) byId[idOf(row)] = row;
+  return byId;
+}
+
 /**
- * Build a hass-like object from a compact spec. Returns the same shape
- * that production code reads (states keyed by entity_id, entities/devices/
- * areas as records keyed by their respective id fields).
+ * Expand a compact spec into the hass-like record the code under
+ * test consumes. Floors keep spec order, matching registry order.
  */
 export function makeHass(spec: HassFixtureSpec = {}): HomeAssistant {
-  const states: Record<string, { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed: string; last_updated: string }> = {};
-  const entities: Record<string, EntityFixture> = {};
-  const devices: Record<string, DeviceFixture> = {};
-  const areas: Record<string, AreaFixture> = {};
-  const floors: Record<string, FloorFixture> = {};
-
-  for (const e of spec.entities ?? []) {
-    const entry: EntityFixture & { hidden?: boolean } = {
-      entity_id: e.entity_id,
-      area_id: e.area_id ?? null,
-      device_id: e.device_id ?? null,
-      hidden_by: e.hidden_by ?? null,
-      disabled_by: e.disabled_by ?? null,
-      platform: e.platform,
-      labels: e.labels ?? [],
-      entity_category: e.entity_category ?? null,
-      // Real HA derives the boolean `hidden` from a non-null
-      // `hidden_by` on the entity registry entry. Mirror that here so
-      // Registry.isEntityExcluded sees the right shape in tests.
-      hidden: e.hidden_by != null,
-    };
-    // State-only entities exist in hass.states but not in the registry.
-    if (!e.stateOnly) entities[e.entity_id] = entry;
-    states[e.entity_id] = {
-      entity_id: e.entity_id,
-      state: e.state ?? 'on',
-      attributes: e.attributes ?? {},
-      last_changed: e.last_changed ?? e.last_updated ?? '2026-05-19T00:00:00+00:00',
-      last_updated: e.last_updated ?? '2026-05-19T00:00:00+00:00',
-    };
-  }
-  for (const d of spec.devices ?? []) {
-    devices[d.id] = d;
-  }
-  for (const a of spec.areas ?? []) {
-    areas[a.area_id] = a;
-  }
-  // Floors record preserves insertion order (HA registry order) via Object key order.
-  for (const f of spec.floors ?? []) {
-    floors[f.floor_id] = f;
+  const states: Record<string, ReturnType<typeof stateRow>> = {};
+  const entities: Record<string, ReturnType<typeof registryRow>> = {};
+  for (const row of spec.entities ?? []) {
+    states[row.entity_id] = stateRow(row);
+    if (!row.stateOnly) entities[row.entity_id] = registryRow(row);
   }
 
+  const language = spec.language ?? FALLBACK_LANGUAGE;
+  const components = spec.components ?? [];
   return {
     states,
     entities,
-    devices,
-    areas,
-    floors,
-    language: spec.language ?? 'en',
-    locale: { language: spec.language ?? 'en' },
-    config: { components: spec.components ?? [], version: spec.version },
-    // Anything else the code reads → cast-safe undefined
+    devices: keyedBy(spec.devices, (device) => device.id),
+    areas: keyedBy(spec.areas, (area) => area.area_id),
+    floors: keyedBy(spec.floors, (floor) => floor.floor_id),
+    language,
+    locale: { language },
+    config: { components, version: spec.version },
   } as unknown as HomeAssistant;
 }
