@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.35.1](https://github.com/TheDave94/oriel-dashboard/compare/v4.35.0...v4.35.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **bundle:** revert publicPath auto - it broke real installs ([#260](https://github.com/TheDave94/oriel-dashboard/issues/260)) ([6ce2d17](https://github.com/TheDave94/oriel-dashboard/commit/6ce2d173d32594989835a1ea4c1d1ab2d1ecac18))
+
 ## [4.35.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.34.0...v4.35.0) (2026-12-11)
 
 
