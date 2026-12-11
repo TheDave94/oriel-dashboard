@@ -62,6 +62,7 @@ const ALLOWLIST = [
   { pattern: '.prettierrc', reason: 'Prettier option names are its own schema; renaming one silently changes formatting' },
   { pattern: 'package.json', reason: 'npm schema: dependency names and semver ranges are dictated by the packages themselves' },
   { pattern: '.github/workflows/**', reason: 'GitHub Actions YAML is a fixed vocabulary of triggers, jobs and steps' },
+  { pattern: '.github/ISSUE_TEMPLATE/config.yml', reason: 'issue-dialog config is three boolean/URL keys; the prose templates beside it are ours and are NOT exempt' },
 ];
 
 const USAGE = `Usage: node tools/cleanroom-overlap.mjs [--tree <file>] [--allow <pattern>] [--json]
