@@ -1,11 +1,14 @@
 // ====================================================================
-// ORIEL - EDITOR (LitElement)
+// Oriel Dashboard — Strategy Editor
 // ====================================================================
-// Single-file LitElement editor replacing the previous 4-file
-// vanilla HTMLElement + innerHTML pattern.
+// LitElement-based configuration editor for the Oriel dashboard
+// strategy. Provides a tabbed interface for configuring dashboard
+// layout, entity visibility, custom cards/sections/views, and
+// per-user overrides. Communicates changes to Home Assistant via the
+// standard `config-changed` CustomEvent.
 // ====================================================================
 
-import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
 import { state } from 'lit/decorators.js';
 import { renderLocalized } from '../utils/safe-localize';
 import yaml from 'js-yaml';
@@ -68,7 +71,6 @@ import {
   type LivePreviewState,
 } from './LivePreview';
 import { renderSetupTab, SETUP_TAB_CSS } from './tabs/SetupTab';
-import { unsafeCSS } from 'lit';
 import { findFeature } from '../onboarding/features';
 import { detectMigrations, applyAllMigrations, type Migration } from '../utils/migrations';
 import {
@@ -77,7 +79,9 @@ import {
   getTotalTaps,
 } from '../utils/usage-tracker';
 
-// -- Supporting types for the editor ------------------------------------
+// --------------------------------------------------------------------
+// Internal types
+// --------------------------------------------------------------------
 
 interface AlarmEntityOption {
   entity_id: string;
@@ -104,44 +108,32 @@ declare global {
   }
 }
 
-// ====================================================================
-// Editor Class
-// ====================================================================
+// --------------------------------------------------------------------
+// OrielEditor — the strategy configuration editor element
+// --------------------------------------------------------------------
 
 class OrielEditor extends LitElement {
+  // Reactive state
   @state() accessor _config: OrielConfig = {};
   @state() accessor _expandedAreas = new Set<string>();
   @state() accessor _expandedGroups = new Map<string, Set<string>>();
-  // Setup wizard expanded/collapsed UI state. Starts inverse of
-  // _onboarding_seen on each mount; _onboarding_seen persists with
-  // dashboard config so the panel auto-collapses on subsequent edits.
   @state() accessor _setupCollapsedOverride: boolean | undefined = undefined;
-  // Discovered HA users for the per-user editor. Empty when the WS
-  // call fails (e.g. non-admin session). Populated lazily on first
-  // editor mount via `config/auth/list`.
   @state() accessor _haUsers: Array<{ id: string; name: string; is_admin?: boolean; is_owner?: boolean }> = [];
-  /** Currently-selected viewport in the favorites editor when
-   *  favorite_entities is in viewport-keyed shape (F-8). Default
-   *  matches the most-common edit target. */
   @state() accessor _favoritesActiveViewport: FavoritesViewport = 'default';
-  /** Live-preview state (F-5). Default-off so users opt in. */
   @state() accessor _livePreviewState: LivePreviewState = { visible: false, busy: false };
-  /** Owned LivePreviewRunner — created on demand when the panel
-   *  first goes visible. Cleared on disconnectedCallback. */
-  private _livePreviewRunner: LivePreviewRunner | undefined;
 
-  // hass is set externally by HA — use a setter, not a Lit property
+  private _livePreviewRunner: LivePreviewRunner | undefined;
   private _hass: HomeAssistant | null = null;
   private _isUpdatingConfig = false;
 
-  // Entity search state (NOT @state — we call requestUpdate manually)
+  // Non-reactive search fields — updates trigger requestUpdate() manually
   private _favoriteSearch = '';
   private _roomPinSearch = '';
   private _weatherSensorSearch = '';
   private _securityExtraSearch = '';
   private _lightFavSearch = '';
 
-  // Cache for loaded area entities (avoid re-fetching on every render)
+  // Area entity cache — invalidated when hass.entities identity changes
   private _areaEntitiesCache = new Map<string, {
     groupedEntities: Record<string, string[]>;
     hiddenEntities: Record<string, string[]>;
@@ -153,55 +145,37 @@ class OrielEditor extends LitElement {
     namesVisible: string[];
     namesHidden: string[];
   }>();
-  /**
-   * Identity of the `hass.entities` snapshot the cache was built
-   * against. HA replaces the entity-registry map wholesale on
-   * registry updates (entity renames, area assignments, hidden_by
-   * flips), so an identity comparison catches every real change.
-   * Without this, the editor would show stale entity lists until
-   * the user closed and reopened it. Mirrors the Registry-level
-   * invalidation pattern.
-   */
   private _areaEntitiesCacheKey: unknown = null;
 
-  /**
-   * Cached result of `_getAllEntitiesForSelect()`, keyed by the
-   * identity of the `hass.states` + `hass.entities` snapshots it was
-   * built against. The list is rebuilt on every keystroke of the
-   * entity-picker search otherwise — O(states × entities) per render.
-   */
+  // Entity select cache — avoids rebuilding on every search keystroke
   private _entitySelectCache: EntitySelectOption[] | null = null;
   private _entitySelectCacheStatesKey: unknown = null;
   private _entitySelectCacheEntitiesKey: unknown = null;
 
-  // Drag state (not reactive — no render needed)
+  // Drag state
   private _draggedElement: HTMLElement | null = null;
   private _sectionDraggedElement: HTMLElement | null = null;
 
-  // -- Lifecycle --------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Lifecycle
+  // ------------------------------------------------------------------
 
   set hass(hass: HomeAssistant) {
-    const oldHass = this._hass;
+    const previousHass = this._hass;
     this._hass = hass;
-    // Invalidate the area-entities cache when HA replaces the entity
-    // registry. Without this, renames / area moves done in HA while
-    // the editor is open don't appear until the editor reloads.
-    // Trigger an explicit requestUpdate() — clearing the cache alone
-    // doesn't queue a render because no @state field changed
-    // (review §CQ-3).
+
+    // When HA replaces the entity registry (renames, area moves, etc.),
+    // the area cache becomes stale. Clear it and reload expanded areas
+    // so open panels don't show stale data or hang on "Loading…".
     if (hass.entities !== this._areaEntitiesCacheKey) {
       this._areaEntitiesCache.clear();
       this._areaEntitiesCacheKey = hass.entities;
-      // Re-trigger the loader for every currently-expanded area —
-      // the only other loader call site is _toggleAreaExpand, so
-      // without this the already-open panels would show the
-      // "Loading entities…" placeholder forever.
       for (const areaId of this._expandedAreas) {
         void this._loadAreaEntities(areaId);
       }
       this.requestUpdate();
     }
-    if (!oldHass) this.requestUpdate();
+    if (!previousHass) this.requestUpdate();
   }
 
   setConfig(config: OrielConfig): void {
