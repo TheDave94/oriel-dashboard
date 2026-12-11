@@ -1,6 +1,10 @@
-// ====================================================================
-// SUMMARY CARD — Reactive summary tile for lights/covers/security/batteries (LitElement)
-// ====================================================================
+// Oriel summary tile (`oriel-summary-card`).
+//
+// One tile per domain (lights / covers / security / batteries / climate).
+// It counts how many relevant entities are in their "active" state and
+// shows a localized label; tapping navigates to the matching full view.
+// The counting rules deliberately mirror the corresponding views so the
+// tile never disagrees with the page it links to.
 
 import { LitElement, html, css, type PropertyValues, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
@@ -17,75 +21,66 @@ declare global {
   }
 }
 
-type SummaryType = 'lights' | 'covers' | 'security' | 'batteries' | 'climate';
+type SummaryKind = 'lights' | 'covers' | 'security' | 'batteries' | 'climate';
 
 interface SummaryCardConfig {
-  summary_type: SummaryType;
+  summary_type: SummaryKind;
   hide_mobile_app_batteries?: boolean;
   hide_battery_notes_entities?: boolean;
   battery_critical_threshold?: number;
-  /**
-   * Where battery entities with unavailable/unknown/non-numeric state
-   * land. Must match BatteriesViewStrategy's bucketing so the tile count
-   * agrees with the view's Critical section. Default: 'good'.
-   */
+  // Where batteries with a non-reporting state (unavailable / unknown /
+  // non-numeric) are counted. Must agree with the Batteries view's
+  // bucketing, hence the shared default of 'good'.
   unavailable_batteries_bucket?: 'critical' | 'good';
-  /**
-   * Extra entities the Security view renders (security_extra_entities).
-   * State 'on' counts as needing attention, mirroring the view.
-   */
+  // Extra entities the Security view pins into its list; state 'on'
+  // counts as "needs attention" here as well.
   security_extra_entities?: string[];
-  /**
-   * Density of the tile. 'comfortable' (default) is the original layout —
-   * stacked icon + label, generous padding. 'compact' is a horizontal
-   * single-row layout that halves the tile's vertical footprint, useful
-   * when the user wants the summary row to take less of the overview.
-   */
+  // 'comfortable' (default) = stacked icon + label; 'compact' = one
+  // horizontal row with roughly half the vertical footprint.
   density?: 'compact' | 'comfortable';
-  /**
-   * What to render as the tile's secondary line. Mirrors HA's tile-card
-   * `state_content` convention. Currently supported values: `count`
-   * (shows the relevant entity count, e.g. "3 on"). Omitting the field
-   * keeps the original icon+name layout. Accepts a string or array of
-   * strings; array variants concatenate with " · " separators.
-   *
-   * Available since v3.3.
-   */
+  // Secondary line under the label, following HA's tile-card
+  // `state_content` shape. Only 'count' is understood today; arrays
+  // join their parts with ' · '.
   state_content?: string | string[];
-  /**
-   * Show a delta indicator comparing the current count to yesterday's
-   * at-the-same-time count. Fires one history API call on mount + an
-   * hourly refresh. No effect when neither value resolves (e.g. less
-   * than 24h of history). Default false.
-   *
-   * Available since v3.4.
-   */
+  // Show a delta against yesterday's count at the same time. Costs one
+  // history request on mount plus an hourly refresh. Default false.
   show_delta?: boolean;
 }
 
-interface DisplayConfig {
+interface TilePresentation {
   icon: string;
   name: string;
   color: string;
   path: string;
 }
 
-const COVER_DEVICE_CLASSES = new Set(['awning', 'blind', 'curtain', 'shade', 'shutter', 'window']);
+// Cover device classes the covers tile surfaced historically: anything
+// with one of these classes (or no class at all) counts as a cover.
+const COVER_CLASSES = new Set(['awning', 'blind', 'curtain', 'shade', 'shutter', 'window']);
 
-// Must stay in sync with BatteriesViewStrategy's UNAVAILABLE_STATES so the
-// tile count matches the view's bucketing of non-reporting sensors.
-const UNAVAILABLE_BATTERY_STATES = new Set(['unavailable', 'unknown', 'none', 'restarting']);
+// States in which a battery sensor does not report a level. Whether
+// they count as critical is governed by `unavailable_batteries_bucket`,
+// shared with the Batteries view.
+const NON_REPORTING_STATES = new Set(['unavailable', 'unknown', 'none', 'restarting']);
 
+// Cover classes that act as openings for security purposes.
 const SECURITY_COVER_CLASSES = new Set(['door', 'garage', 'gate', 'window']);
-// Must stay in sync with the device classes the Security view surfaces
-// (SecurityViewStrategy): contacts + smoke/gas/heat + moisture.
-const SECURITY_BINARY_SENSOR_CLASSES = new Set(['door', 'window', 'garage_door', 'opening', 'smoke', 'gas', 'heat', 'moisture']);
 
-// Maps user-facing palette names from config to HA's CSS variables.
-// HA's frontend provides `--<name>-color` tokens (mushroom-derived
-// palette, present from 2024.x onwards); no inline hex fallback so
-// hostile palette names can't smuggle in an arbitrary value.
-const COLOR_MAP: Record<string, string> = {
+// Binary-sensor classes treated as security-relevant contacts/alarms.
+const SECURITY_SENSOR_CLASSES = new Set([
+  'door',
+  'window',
+  'garage_door',
+  'opening',
+  'smoke',
+  'gas',
+  'heat',
+  'moisture',
+]);
+
+// Config-facing palette names mapped to HA theme variables. Unknown
+// names fall back to the grey (disabled) token.
+const PALETTE_VARS: Record<string, string> = {
   orange: 'var(--orange-color)',
   purple: 'var(--purple-color)',
   yellow: 'var(--yellow-color)',
@@ -93,11 +88,13 @@ const COLOR_MAP: Record<string, string> = {
   grey: 'var(--disabled-color)',
 };
 
+const VALID_KINDS: readonly SummaryKind[] = ['lights', 'covers', 'security', 'batteries', 'climate'];
+
 class OrielSummaryCard extends LitElement {
   @property({ attribute: false }) accessor hass: HomeAssistant | undefined;
   @state() accessor _count = 0;
-  // Yesterday's count at the same time, when `show_delta: true`.
-  // null = not fetched yet (or fetch failed), number = delta vs today.
+  // Yesterday's count at this time of day (show_delta). null until the
+  // first fetch resolves, and after a failed fetch.
   @state() accessor _yesterdayCount: number | null = null;
 
   private _config!: SummaryCardConfig;
@@ -110,7 +107,7 @@ class OrielSummaryCard extends LitElement {
     :host {
       display: block;
       cursor: pointer;
-      /* Container queries scale to the tile's actual rendered width. */
+      /* The tile scales to the width of the grid cell it lands in. */
       container-type: inline-size;
       container-name: oriel-summary;
 
@@ -119,7 +116,7 @@ class OrielSummaryCard extends LitElement {
       --oriel-icon: 28px;
       --oriel-name: var(--ha-font-size-s, 13px);
     }
-    /* Narrow (< 160px wide cell): half-summary in a 4-col strip. */
+    /* Half-width strip cells get tighter spacing and a smaller icon. */
     @container oriel-summary (max-width: 160px) {
       :host {
         --oriel-pad: var(--ha-space-2, 10px) var(--ha-space-3, 14px);
@@ -127,19 +124,19 @@ class OrielSummaryCard extends LitElement {
         --oriel-icon: 24px;
       }
     }
-    /* Wide (> 280px): summary card in a generous lane. */
+    /* Wide lanes get a larger icon. */
     @container oriel-summary (min-width: 280px) {
       :host {
         --oriel-icon: 32px;
       }
     }
-    /* Manual overrides win against the container queries. */
-    :host([density="compact"]) {
+    /* An explicit density setting beats the container queries. */
+    :host([density='compact']) {
       --oriel-pad: var(--ha-space-2, 10px) var(--ha-space-3, 14px) !important;
       --oriel-gap: var(--ha-space-3, 10px) !important;
       --oriel-icon: 26px !important;
     }
-    :host([density="comfortable"]) {
+    :host([density='comfortable']) {
       --oriel-pad: var(--ha-space-3, 12px) !important;
       --oriel-gap: var(--ha-space-2, 8px) !important;
       --oriel-icon: 28px !important;
@@ -158,10 +155,9 @@ class OrielSummaryCard extends LitElement {
       background: var(--ha-card-background, var(--card-background-color));
       border-radius: var(--ha-card-border-radius, var(--ha-border-radius-lg, 12px));
     }
-    /* Compact: switch to a single horizontal row, ~½ vertical footprint.
-       Uses logical "text-align: start" so RTL inherits HA's parent
-       direction (the inline-axis flips for Arabic/Hebrew automatically). */
-    :host([density="compact"]) ha-card {
+    /* Compact layout: single horizontal row. "start" alignment keeps
+       the row correct under RTL parent direction. */
+    :host([density='compact']) ha-card {
       flex-direction: row;
       text-align: start;
       justify-content: flex-start;
@@ -174,7 +170,7 @@ class OrielSummaryCard extends LitElement {
       --mdc-icon-size: var(--oriel-icon);
       transition: color 0.3s;
     }
-    :host([density="compact"]) .icon {
+    :host([density='compact']) .icon {
       flex: 0 0 auto;
     }
     .name {
@@ -183,7 +179,7 @@ class OrielSummaryCard extends LitElement {
       line-height: var(--ha-line-height-condensed, 1.2);
       color: var(--primary-text-color);
     }
-    :host([density="compact"]) .name {
+    :host([density='compact']) .name {
       flex: 1 1 auto;
     }
     .state-content {
@@ -192,35 +188,36 @@ class OrielSummaryCard extends LitElement {
       font-variant-numeric: tabular-nums;
       margin-top: 2px;
     }
-    :host([density="compact"]) .state-content {
+    :host([density='compact']) .state-content {
       margin-top: 0;
       margin-left: auto;
     }
     .delta {
       margin-left: 6px;
       font-variant-numeric: tabular-nums;
-      /* Slightly smaller than the parent state-content. The original
-         was 0.95em ≈ 15px; --ha-font-size-s (14px) is the closest
-         token that preserves the "smaller than parent" intent. */
       font-size: var(--ha-font-size-s, 14px);
     }
-    .delta-up   { color: var(--warning-color); }
-    .delta-down { color: var(--success-color); }
-    .delta-zero { color: var(--secondary-text-color); opacity: 0.7; }
+    .delta-up {
+      color: var(--warning-color);
+    }
+    .delta-down {
+      color: var(--success-color);
+    }
+    .delta-zero {
+      color: var(--secondary-text-color);
+      opacity: 0.7;
+    }
   `;
 
   setConfig(config: SummaryCardConfig): void {
-    // HA convention: setConfig throws on invalid input so the visual
-    // editor surfaces the error inline instead of silently rendering
-    // an empty count.
+    // HA shows a thrown setConfig error in the card editor, which is
+    // the right place for a malformed config to surface.
     if (!config || typeof config !== 'object') {
       throw new Error('oriel-summary-card: config object required');
     }
-    if (
-      !['lights', 'covers', 'security', 'batteries', 'climate'].includes(config.summary_type)
-    ) {
+    if (!VALID_KINDS.includes(config.summary_type)) {
       throw new Error(
-        "oriel-summary-card: summary_type must be one of 'lights' | 'covers' | 'security' | 'batteries' | 'climate'",
+        "oriel-summary-card: summary_type must be one of 'lights' | 'covers' | 'security' | 'batteries' | 'climate'"
       );
     }
     this._config = config;
@@ -230,10 +227,9 @@ class OrielSummaryCard extends LitElement {
     } else {
       this.removeAttribute('density');
     }
-    // Recount immediately so an editor-preview config change reflects
-    // without waiting for the next hass push. `_config` is a plain field
-    // (not reactive), so an explicit requestUpdate covers render-only
-    // changes (density/state_content) when the count is unchanged.
+    // Recount right away so editor previews reflect a config change
+    // without waiting for the next hass push. The config field itself
+    // is not reactive, so requestUpdate covers render-only changes.
     if (this.hass && Registry.initialized) {
       this._count = this._calculateCount();
     }
@@ -256,29 +252,19 @@ class OrielSummaryCard extends LitElement {
       this._count = newCount;
     }
 
-    // Kick the yesterday-count fetch on first hass arrival when
-    // `show_delta: true`. Idempotent — only fires once per mount,
-    // then a 1h refresh timer keeps it current.
-    if (
-      this._config.show_delta === true &&
-      !this._yesterdayFetched &&
-      this.hass
-    ) {
+    // Arm the yesterday-baseline fetch once per mount (then hourly).
+    if (this._config.show_delta === true && !this._yesterdayFetched && this.hass) {
       this._yesterdayFetched = true;
       void this._fetchYesterdayCount();
-      this._deltaRefreshTimer = window.setInterval(
-        () => void this._fetchYesterdayCount(),
-        60 * 60 * 1000,
-      );
+      this._deltaRefreshTimer = window.setInterval(() => void this._fetchYesterdayCount(), 60 * 60 * 1000);
     }
   }
 
   public connectedCallback(): void {
     super.connectedCallback();
-    // disconnectedCallback cleared the hourly refresh timer; reset the
-    // fetched flag so the next hass update re-fetches the baseline and
-    // re-arms the timer — otherwise a detach/reattach permanently kills
-    // the show_delta cycle.
+    // disconnect clears the refresh timer; resetting the fetched flag
+    // here lets a re-attach re-arm the whole delta cycle instead of
+    // leaving it dead after the first detach.
     if (this._deltaRefreshTimer === undefined) {
       this._yesterdayFetched = false;
     }
@@ -292,12 +278,9 @@ class OrielSummaryCard extends LitElement {
     }
   }
 
-  /**
-   * Fetch yesterday's count via the history API. We look up each
-   * relevant entity at the timestamp 24h ago and count the ones in
-   * the "active" state for this summary_type. Costs N requests in
-   * the worst case but HA's history endpoint batches by URL.
-   */
+  // Baseline for the optional delta: ask HA history for the state of
+  // every relevant entity as of 24h ago and count the active ones with
+  // exactly the same rules as the live count.
   private async _fetchYesterdayCount(): Promise<void> {
     if (!this.hass || !this._relevantEntityIds) return;
     const ids = [...this._relevantEntityIds];
@@ -306,25 +289,24 @@ class OrielSummaryCard extends LitElement {
       return;
     }
     const now = Date.now();
-    const yesterday = new Date(now - 24 * 60 * 60 * 1000).toISOString();
-    const oneHourLater = new Date(now - 23 * 60 * 60 * 1000).toISOString();
+    const windowStart = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    const windowEnd = new Date(now - 23 * 60 * 60 * 1000).toISOString();
     try {
-      const callApi = (this.hass as unknown as {
-        callApi: <T>(method: string, path: string) => Promise<T>;
-      }).callApi;
-      // History API: a single GET fetches all entities at the start
-      // boundary (= the state-as-of). We slice to the first state per
-      // entity (HA returns them in time order).
+      const callApi = (
+        this.hass as unknown as {
+          callApi: <T>(method: string, path: string) => Promise<T>;
+        }
+      ).callApi;
       const path =
-        `history/period/${yesterday}` +
-        `?end_time=${encodeURIComponent(oneHourLater)}` +
+        `history/period/${windowStart}` +
+        `?end_time=${encodeURIComponent(windowEnd)}` +
         `&filter_entity_id=${encodeURIComponent(ids.join(','))}` +
         `&minimal_response&no_attributes`;
-      // With minimal_response, the first item per series still carries
-      // its entity_id — needed for per-domain battery semantics below.
       const result = await callApi<Array<Array<{ state: string; entity_id?: string }>>>('GET', path);
       let count = 0;
       for (const series of result || []) {
+        // HA returns each entity's states in time order; the first
+        // entry in the window is the state as of the window start.
         const first = series?.[0];
         if (!first) continue;
         if (this._isStateActive(first.state, first.entity_id)) count++;
@@ -335,37 +317,31 @@ class OrielSummaryCard extends LitElement {
     }
   }
 
-  /**
-   * Whether a state value is "active" for the current summary_type.
-   * Must stay aligned with `_calculateCount` — the yesterday/trend
-   * baseline and the live count share these semantics.
-   */
+  // "Active" test for a historical state value. Shares its semantics
+  // with the live count so the delta compares like with like.
   private _isStateActive(state: string, entityId?: string): boolean {
     const type = this._config.summary_type;
     if (type === 'lights') return state === 'on';
     if (type === 'covers') return state === 'open' || state === 'opening';
     if (type === 'security') return state === 'on' || state === 'open' || state === 'unlocked';
     if (type === 'batteries') {
-      // binary_sensor battery entities report low as 'on'; non-reporting
-      // ones follow the configured bucket, like the view.
       if (entityId?.startsWith('binary_sensor.')) {
-        if (UNAVAILABLE_BATTERY_STATES.has(state)) {
+        if (NON_REPORTING_STATES.has(state)) {
           return this._config.unavailable_batteries_bucket === 'critical';
         }
         return state === 'on';
       }
-      // Non-% sensors (voltage) are skipped by the live count too.
       const unit = entityId
         ? (this.hass?.states[entityId]?.attributes?.unit_of_measurement as string | undefined)
         : undefined;
       if (unit && unit !== '%') return false;
-      const n = parseFloat(state);
-      // Non-numeric (unavailable/unknown/…) follows the configured bucket.
-      if (isNaN(n)) return this._config.unavailable_batteries_bucket === 'critical';
-      return n < (this._config.battery_critical_threshold ?? 20);
+      const level = parseFloat(state);
+      if (isNaN(level)) return this._config.unavailable_batteries_bucket === 'critical';
+      return level < (this._config.battery_critical_threshold ?? 20);
     }
-    if (type === 'climate')
+    if (type === 'climate') {
       return state !== 'off' && state !== 'unavailable' && state !== 'unknown';
+    }
     return false;
   }
 
@@ -373,6 +349,9 @@ class OrielSummaryCard extends LitElement {
     return !Registry.isEntityExcludedWithStateCategory(id);
   }
 
+  // Build (once, then cached) the set of entity ids this tile watches.
+  // The cache is dropped whenever the entity registry reference or the
+  // config changes.
   private _getRelevantEntities(): void {
     if (!this.hass || this._relevantEntityIds) return;
     if (!Registry.initialized) return;
@@ -394,60 +373,54 @@ class OrielSummaryCard extends LitElement {
           const state = hass.states[id];
           if (!state) return false;
           if (!this._isEntityRelevant(id, state)) return false;
-          const coverDeviceClass = state.attributes?.device_class;
-          if (coverDeviceClass && !COVER_DEVICE_CLASSES.has(coverDeviceClass)) return false;
+          const coverClass = state.attributes?.device_class;
+          if (coverClass && !COVER_CLASSES.has(coverClass)) return false;
           return true;
         });
         break;
 
       case 'security': {
-        const lockIds = Registry.getVisibleEntityIdsForDomain('lock');
-        const coverIds = Registry.getVisibleEntityIdsForDomain('cover');
-        const binarySensorIds = Registry.getVisibleEntityIdsForDomain('binary_sensor');
-
         result = [];
-        for (const id of lockIds) {
+        for (const id of Registry.getVisibleEntityIdsForDomain('lock')) {
           if (hass.states[id] && this._isEntityRelevant(id, hass.states[id])) {
             result.push(id);
           }
         }
-        for (const id of coverIds) {
+        for (const id of Registry.getVisibleEntityIdsForDomain('cover')) {
           const state = hass.states[id];
           if (!state || !this._isEntityRelevant(id, state)) continue;
-          const deviceClass = state.attributes?.device_class;
-          if (deviceClass !== undefined && SECURITY_COVER_CLASSES.has(deviceClass)) {
+          const coverClass = state.attributes?.device_class;
+          if (coverClass !== undefined && SECURITY_COVER_CLASSES.has(coverClass)) {
             result.push(id);
           }
         }
-        for (const id of binarySensorIds) {
+        for (const id of Registry.getVisibleEntityIdsForDomain('binary_sensor')) {
           const state = hass.states[id];
           if (!state || !this._isEntityRelevant(id, state)) continue;
           const entry = Registry.getEntity(id);
           if (entry?.platform && SECURITY_EXCLUDED_PLATFORMS.has(entry.platform)) continue;
-          const deviceClass = state.attributes?.device_class;
-          if (deviceClass === undefined || !SECURITY_BINARY_SENSOR_CLASSES.has(deviceClass)) continue;
-          // Skip relay-style devices that expose an `opening` binary_sensor
-          // alongside their primary switch (e.g. SONOFF ZBMINIR2/L2). The
-          // "opening" state mirrors the relay, not a door/window contact.
-          if (deviceClass === 'opening' && entry?.device_id) {
+          const sensorClass = state.attributes?.device_class;
+          if (sensorClass === undefined || !SECURITY_SENSOR_CLASSES.has(sensorClass)) continue;
+          // Skip relay-shadow "opening" sensors: relay devices expose
+          // one alongside their primary switch, mirroring the relay
+          // rather than a real opening contact.
+          if (sensorClass === 'opening' && entry?.device_id) {
             const siblings = Registry.getEntityIdsForDevice(entry.device_id);
             if (siblings.some((sid) => sid.startsWith('switch.'))) continue;
           }
           result.push(id);
         }
-        // User-picked extra entities — the Security view renders these
-        // (existence-gated only, no visibility filter), so the tile must
-        // watch and count them too.
+        // Pinned extras join the watched set (existence only — the
+        // Security view renders them without a visibility filter).
         for (const id of this._config.security_extra_entities || []) {
           if (typeof id === 'string' && hass.states[id] !== undefined) result.push(id);
         }
         break;
       }
 
-      case 'batteries': {
+      case 'batteries':
         result = getBatteryEntities(hass, this._config);
         break;
-      }
 
       case 'climate':
         result = Registry.getVisibleEntityIdsForDomain('climate').filter(
@@ -499,8 +472,6 @@ class OrielSummaryCard extends LitElement {
           } else if (id.startsWith('binary_sensor.')) {
             if (state.state === 'on') count++;
           } else if (extras.has(id) && state.state === 'on') {
-            // Extra entities of any other domain: 'on' = attention,
-            // mirroring the Security view's semantics.
             count++;
           }
         }
@@ -508,26 +479,27 @@ class OrielSummaryCard extends LitElement {
       }
 
       case 'batteries': {
-        const critThreshold = this._config.battery_critical_threshold ?? 20;
-        // Unavailable/unknown/non-numeric follows the same bucket the
-        // Batteries view uses (unavailable_batteries_bucket, default
-        // 'good') — otherwise the tile reports criticals the view's
-        // Critical section doesn't show.
-        const unavailableCritical = this._config.unavailable_batteries_bucket === 'critical';
+        const threshold = this._config.battery_critical_threshold ?? 20;
+        const missingIsCritical = this._config.unavailable_batteries_bucket === 'critical';
         for (const id of this._relevantEntityIds) {
           const state = hass.states[id];
           if (!state) continue;
           if (id.startsWith('binary_sensor.')) {
-            if (UNAVAILABLE_BATTERY_STATES.has(state.state)) {
-              if (unavailableCritical) count++;
-            } else if (state.state === 'on') count++;
+            if (NON_REPORTING_STATES.has(state.state)) {
+              if (missingIsCritical) count++;
+            } else if (state.state === 'on') {
+              count++;
+            }
           } else {
-            const unit = state.attributes?.unit_of_measurement;
-            if (unit && unit !== '%') continue;
-            const value = parseFloat(state.state);
-            if (isNaN(value)) {
-              if (unavailableCritical) count++;
-            } else if (value < critThreshold) count++;
+            if (state.attributes?.unit_of_measurement && state.attributes.unit_of_measurement !== '%') {
+              continue;
+            }
+            const level = parseFloat(state.state);
+            if (isNaN(level)) {
+              if (missingIsCritical) count++;
+            } else if (level < threshold) {
+              count++;
+            }
           }
         }
         return count;
@@ -545,99 +517,97 @@ class OrielSummaryCard extends LitElement {
     }
   }
 
-  private _getDisplayConfig(): DisplayConfig {
+  private _getDisplayConfig(): TilePresentation {
     const count = this._count;
-    const hasItems = count > 0;
+    const active = count > 0;
 
-    const configs: Record<SummaryType, DisplayConfig> = {
+    const presentations: Record<SummaryKind, TilePresentation> = {
       lights: {
         icon: 'mdi:lamps',
-        name: hasItems ? `${count} ${count === 1 ? localize('summary.lights_on_one') : localize('summary.lights_on_many')}` : localize('summary.lights_off'),
-        color: hasItems ? 'orange' : 'grey',
+        name: active
+          ? `${count} ${count === 1 ? localize('summary.lights_on_one') : localize('summary.lights_on_many')}`
+          : localize('summary.lights_off'),
+        color: active ? 'orange' : 'grey',
         path: 'lights',
       },
       covers: {
         icon: 'mdi:blinds-horizontal',
-        name: hasItems ? `${count} ${count === 1 ? localize('summary.covers_open_one') : localize('summary.covers_open_many')}` : localize('summary.covers_closed'),
-        color: hasItems ? 'purple' : 'grey',
+        name: active
+          ? `${count} ${count === 1 ? localize('summary.covers_open_one') : localize('summary.covers_open_many')}`
+          : localize('summary.covers_closed'),
+        color: active ? 'purple' : 'grey',
         path: 'covers',
       },
       security: {
         icon: 'mdi:security',
-        name: hasItems ? `${count} ${localize('summary.security_unsafe')}` : localize('summary.security_safe'),
-        color: hasItems ? 'yellow' : 'grey',
+        name: active ? `${count} ${localize('summary.security_unsafe')}` : localize('summary.security_safe'),
+        color: active ? 'yellow' : 'grey',
         path: 'security',
       },
       batteries: {
-        icon: hasItems ? 'mdi:battery-alert' : 'mdi:battery-charging',
-        name: hasItems ? `${count} ${count === 1 ? localize('summary.batteries_critical_one') : localize('summary.batteries_critical_many')}` : localize('summary.batteries_ok'),
-        color: hasItems ? 'red' : 'grey',
+        icon: active ? 'mdi:battery-alert' : 'mdi:battery-charging',
+        name: active
+          ? `${count} ${count === 1 ? localize('summary.batteries_critical_one') : localize('summary.batteries_critical_many')}`
+          : localize('summary.batteries_ok'),
+        color: active ? 'red' : 'grey',
         path: 'batteries',
       },
       climate: {
         icon: 'mdi:thermostat',
-        name: hasItems ? `${count} ${count === 1 ? localize('summary.climate_active_one') : localize('summary.climate_active_many')}` : localize('summary.climate_off'),
-        color: hasItems ? 'orange' : 'grey',
+        name: active
+          ? `${count} ${count === 1 ? localize('summary.climate_active_one') : localize('summary.climate_active_many')}`
+          : localize('summary.climate_off'),
+        color: active ? 'orange' : 'grey',
         path: 'climate',
       },
     };
 
-    return configs[this._config.summary_type];
+    return presentations[this._config.summary_type];
   }
 
-  // Action dispatch — uses HA's action-handler directive (attached in
-  // updated()) so tap/hold/double-tap all work, plus Enter/Space when
-  // the card has focus. Matches the ZonePresenceCard contract; the
-  // SummaryCard config is always a navigate to its summary view.
+  // Tap navigates to the domain view; hold / double-tap opens
+  // more-info for the first watched entity when there is one.
   private _onAction(ev: ActionHandlerEvent): void {
     if (!this.hass || !this._config) return;
     const action = ev.detail.action;
-    // Hold and double-tap default to more-info on the summary's first
-    // relevant entity (when available). Tap navigates to the view.
-    const displayConfig = this._getDisplayConfig();
+    const presentation = this._getDisplayConfig();
     const first = this._relevantEntityIds && [...this._relevantEntityIds][0];
+    const navigate = { tap_action: { action: 'navigate', navigation_path: presentation.path } };
     const config =
       action === 'tap'
-        ? { tap_action: { action: 'navigate', navigation_path: displayConfig.path } }
+        ? navigate
         : first
           ? { entity: first, hold_action: { action: 'more-info' }, double_tap_action: { action: 'more-info' } }
-          : { tap_action: { action: 'navigate', navigation_path: displayConfig.path } };
+          : navigate;
     this.dispatchEvent(
       new CustomEvent('hass-action', {
         bubbles: true,
         composed: true,
         detail: { config, action },
-      }),
+      })
     );
   }
 
   protected updated(): void {
-    // Bind HA's global <action-handler> custom element to the
-    // ha-card once, so tap/hold/double-tap all dispatch a single
-    // @action event with `detail.action` set. Same pattern as
-    // ZonePresenceCard — raw @click would lose keyboard + hold
-    // behaviour. Lit reuses the same <ha-card> element across renders,
-    // so tracking the bound element is the correct "once" — the old
-    // `changed.has('_config')` guard was dead (`_config` is a plain
-    // field, never in changedProperties).
+    // Bind HA's action handler to the ha-card once per element
+    // instance; Lit reuses the same ha-card node across renders, so
+    // remembering the bound node is the correct one-time guard.
     const card = this.shadowRoot?.querySelector<HTMLElement>('ha-card');
     if (!card || card === this._actionBoundCard) return;
     this._actionBoundCard = card;
     bindActionHandler(card, { hasHold: true, hasDoubleClick: true });
   }
 
-  /**
-   * Mirror of HA tile-card's `state_content`. Returns the rendered
-   * secondary line text, or undefined to skip rendering.
-   */
+  // Tile-card style secondary line. Returns undefined when nothing
+  // should be rendered.
   private _renderStateContent(): string | undefined {
-    const sc = this._config?.state_content;
-    if (!sc) return undefined;
-    const parts = (Array.isArray(sc) ? sc : [sc])
+    const content = this._config?.state_content;
+    if (!content) return undefined;
+    const parts = (Array.isArray(content) ? content : [content])
       .map((key) => {
         switch (key) {
           case 'count':
-            return this._count > 0 ? `${this._count}` : '0';
+            return `${this._count}`;
           default:
             return '';
         }
@@ -646,7 +616,6 @@ class OrielSummaryCard extends LitElement {
     return parts.length > 0 ? parts.join(' · ') : undefined;
   }
 
-  /** Render the today-vs-yesterday delta indicator. */
   private _renderDelta(): TemplateResult | undefined {
     if (this._config?.show_delta !== true) return undefined;
     if (this._yesterdayCount === null) return undefined;
@@ -659,20 +628,15 @@ class OrielSummaryCard extends LitElement {
 
   protected render() {
     if (!this._config) return html``;
-    const display = this._getDisplayConfig();
-    const colorCss = COLOR_MAP[display.color] || COLOR_MAP.grey;
+    const presentation = this._getDisplayConfig();
+    const colorCss = PALETTE_VARS[presentation.color] || PALETTE_VARS.grey;
     const stateLine = this._renderStateContent();
     const delta = this._renderDelta();
 
     return html`
-      <ha-card
-        role="button"
-        tabindex="0"
-        aria-label=${display.name}
-        @action=${this._onAction}
-      >
-        <ha-icon class="icon" .icon=${display.icon} style="color: ${colorCss}"></ha-icon>
-        <div class="name">${display.name}</div>
+      <ha-card role="button" tabindex="0" aria-label=${presentation.name} @action=${this._onAction}>
+        <ha-icon class="icon" .icon=${presentation.icon} style="color: ${colorCss}"></ha-icon>
+        <div class="name">${presentation.name}</div>
         ${stateLine
           ? html`<div class="state-content">${stateLine}${delta ? html` ${delta}` : ''}</div>`
           : delta
@@ -686,10 +650,8 @@ class OrielSummaryCard extends LitElement {
     return 1;
   }
 
-  // Tile-card pattern: half-section default, never narrower than 3
-  // columns (icon + label needs that minimum to look right). rows: 1
-  // is enough for either density variant. See research note 6.1 in
-  // commit history for the rationale.
+  // Half-section tile: 6 columns wide by default, never narrower
+  // than 3 (icon + label need that much room), one row tall.
   getGridOptions(): {
     columns: number | 'full';
     rows: number | 'auto';
@@ -699,16 +661,13 @@ class OrielSummaryCard extends LitElement {
     return { columns: 6, rows: 1, min_columns: 3, min_rows: 1 };
   }
 
-  // Picker preview — HA's "Add card" dialog calls this to seed the
-  // YAML when the user picks the card. We default to the lights
-  // summary (the most universally useful starting point).
+  // Card-picker seed: the lights tile is the generic starting point.
   public static getStubConfig(): SummaryCardConfig {
     return { summary_type: 'lights' };
   }
 
-  // Visual config editor — surfaces in HA's "Edit card" dialog instead
-  // of the raw YAML fallback. Lazy-imported so SimpleConfigEditor only
-  // joins the editor chunk when the user opens an edit dialog.
+  // Visual editor schema, lazy-loading the shared form editor so it
+  // only joins the bundle when an edit dialog actually opens.
   public static async getConfigElement(): Promise<HTMLElement> {
     const { createSimpleConfigEditor } = await import('./SimpleConfigEditor');
     return createSimpleConfigEditor(
@@ -743,16 +702,15 @@ class OrielSummaryCard extends LitElement {
           },
         },
       ],
-      'card.oriel-summary-card',
+      'card.oriel-summary-card'
     );
   }
 }
 
 customElements.define('oriel-summary-card', OrielSummaryCard);
 
-// Deliberately NOT registered in window.customCards: the card
-// hard-depends on Registry.initialized (set only by the strategy's
-// generate()) and renders nothing when added standalone via the card
-// picker — listing it there just manufactured "blank card" reports
-// (upstream simon42 #147). The element registration above keeps every
-// strategy-emitted and hand-written YAML usage working.
+// Intentionally absent from window.customCards: without the strategy
+// having initialized the Registry this tile counts nothing, so
+// offering it in the card picker only produced blank cards. The
+// element registration above keeps strategy-emitted and hand-written
+// YAML configs working.
