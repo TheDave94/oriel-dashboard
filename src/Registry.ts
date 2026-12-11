@@ -56,6 +56,9 @@ import { setupLocalize } from './utils/localize';
 /** Label users attach to entities the dashboard must leave alone. */
 const EXCLUDED_LABEL = 'no_dboard';
 
+/** Label that keeps an entity out of the security view and its summary only. */
+const SECURITY_EXCLUDED_LABEL = 'no_security';
+
 /** Domain part of an entity id (`light.kitchen` -> `light`). */
 function domainOf(entityId: string): string {
   const separator = entityId.indexOf('.');
@@ -364,6 +367,17 @@ class Registry {
   /** Whether an id carries the dashboard-exclusion label. */
   static isExcludedByLabel(entityId: string): boolean {
     return Registry.labelExcludedIds.has(entityId);
+  }
+
+  /**
+   * Whether an id carries the security-exclusion label.
+   *
+   * Scoped on purpose: `no_dboard` hides an entity from the whole
+   * dashboard, which is too blunt for "this contact is a test rig, keep it
+   * out of the security view" (upstream 522/523). Everything else keeps it.
+   */
+  static isExcludedFromSecurity(entityId: string): boolean {
+    return Registry.entryById.get(entityId)?.labels?.includes(SECURITY_EXCLUDED_LABEL) === true;
   }
 
   /** Whether an id is hidden through the strategy config. */

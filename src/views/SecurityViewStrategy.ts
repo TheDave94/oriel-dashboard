@@ -197,6 +197,8 @@ function collectGroups(hass: HomeAssistant): GroupMap {
   for (const entityId of candidates) {
     const state = hass.states[entityId];
     if (!state) continue;
+    // The `no_security` label keeps an entity out of this view only.
+    if (Registry.isExcludedFromSecurity(entityId)) continue;
     const group = groupFor(entityId, state.attributes?.device_class);
     if (group) groups[group].push(entityId);
   }
