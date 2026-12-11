@@ -1,65 +1,59 @@
-// ====================================================================
-// View Builder - Creates View Definitions
-// ====================================================================
+// Assembly of the home overview view, plus the opt-in flag that lets
+// a sections view pack tightly.
+//
+// Dense packing needs two halves working together: the view-level
+// flag below (HA then backfills holes in the grid out of order) and
+// per-section row spans, which packSections() stamps when the flag
+// is on so short sections have somewhere to slot in. With the flag
+// off this module contributes nothing and the layout stays classic.
 
 import type { LovelaceViewConfig, LovelaceBadgeConfig, LovelaceSectionConfig } from '../types/lovelace';
 import { localize } from './localize';
 import { packSections } from './section-packing';
 
-/**
- * Opt-in dense masonry placement for a `sections` view.
- *
- * HA's sections view is a row-major grid where every row track aligns to the
- * tallest section placed in it — sections of differing height (e.g. the areas
- * grid vs. the summaries block) leave large vertical gaps. Two things have to
- * work together to close them (#182):
- *
- *  1. `dense_section_placement: true` on the view (`grid-auto-flow: row
- *     dense`) lets HA backfill free grid cells out of source order — this
- *     helper contributes the flag, and
- *  2. per-section `row_span` values that split the grid into fine-grained
- *     tracks so short sections can actually stack beside tall ones — without
- *     them the dense flag has no free cells to fill and visibly does
- *     nothing. Views produce those by passing their sections through
- *     `packSections()` (utils/section-packing) and returning its result.
- *
- * Returns a spreadable fragment: the flag when the user enabled it, otherwise
- * nothing — so existing dashboards keep their current layout unless they opt in.
- * Ported from upstream simon42 #338 (fixes the #203 card-arrangement gaps).
- */
-export function densePlacement(config?: {
-  dense_section_placement?: boolean;
-}): { dense_section_placement: true } | Record<string, never> {
-  return config?.dense_section_placement === true ? { dense_section_placement: true } : {};
-}
+/** The slice of dashboard config that governs dense placement. */
+type DenseChoice = { dense_section_placement?: boolean };
+
+const HOME_SLUG = 'home';
+const HOME_ICON = 'mdi:home';
+const HOME_COLUMN_CAP = 3;
 
 /**
- * Creates the main overview view.
- *
- * - Badges and header are only included when personBadges has entries.
- * - Type "sections" with max 3 columns.
+ * A spreadable fragment carrying the dense flag — present as
+ * `{ dense_section_placement: true }` only on an explicit opt-in,
+ * empty otherwise, so the key never appears in emitted JSON unless
+ * the user asked for packed placement.
  */
+export function densePlacement(choice?: DenseChoice): { dense_section_placement: true } | Record<string, never> {
+  const optedIn = choice?.dense_section_placement === true;
+  return optedIn ? { dense_section_placement: true as const } : {};
+}
+
+/** Badges slot of the overview header, filled only when badges exist. */
+function badgeSlotFor(badges: LovelaceBadgeConfig[]): Pick<LovelaceViewConfig, 'badges' | 'header'> {
+  const haveBadges = badges.length > 0;
+  return {
+    badges: haveBadges ? badges : undefined,
+    header: haveBadges ? { layout: 'center', badges_position: 'bottom', badges_wrap: 'wrap' } : undefined,
+  };
+}
+
+/** The home view: capped sections grid, optional person badges on top. */
 export function createOverviewView(
   sections: LovelaceSectionConfig[],
   personBadges: LovelaceBadgeConfig[],
-  config?: { dense_section_placement?: boolean }
+  config?: DenseChoice
 ): LovelaceViewConfig {
+  const slot = badgeSlotFor(personBadges);
   return {
     title: localize('views.overview'),
-    path: 'home',
-    icon: 'mdi:home',
+    path: HOME_SLUG,
+    icon: HOME_ICON,
     type: 'sections',
-    max_columns: 3,
+    max_columns: HOME_COLUMN_CAP,
     ...densePlacement(config),
-    badges: personBadges.length > 0 ? personBadges : undefined,
-    header:
-      personBadges.length > 0
-        ? {
-            layout: 'center',
-            badges_position: 'bottom',
-            badges_wrap: 'wrap',
-          }
-        : undefined,
+    badges: slot.badges,
+    header: slot.header,
     sections: packSections(config, sections, 'overview'),
   };
 }
