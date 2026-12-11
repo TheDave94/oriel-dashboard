@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.40.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.39.0...v4.40.0) (2026-12-11)
+
+
+### Features
+
+* **covers:** optional nesting of cover-group members (upstream 536) ([#271](https://github.com/TheDave94/oriel-dashboard/issues/271)) ([bbda1ba](https://github.com/TheDave94/oriel-dashboard/commit/bbda1baa687689197ea43ae0253950e37e007bd9))
+
 ## [4.39.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.38.0...v4.39.0) (2026-12-11)
 
 
