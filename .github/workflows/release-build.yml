@@ -57,6 +57,12 @@ jobs:
     steps:
       - name: Determine ref
         id: ref
+        # The API lookup below needs a token, and this step runs BEFORE
+        # actions/checkout, so there is no `origin` remote yet — asking git
+        # about the tag here can only fail, which is what made the first
+        # dispatch build a tag that did not exist.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # A DRAFT release carries a tag_name but the git tag does not exist
           # yet - GitHub creates it when the draft is published. Building a
@@ -64,10 +70,11 @@ jobs:
           # that is not there.
           ref="${{ github.event.inputs.tag }}"
           if [ -z "$ref" ]; then ref="${{ github.event.release.tag_name }}"; fi
-          if [ -n "$ref" ] && ! git ls-remote --exit-code --tags origin "$ref" >/dev/null 2>&1; then
-            # A DRAFT release has a tag_name but no git tag yet. Ask the API
-            # for the commit it points at instead of failing on a missing ref.
-            target=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$ref" --jq .target_commitish 2>/dev/null || true)
+          if [ -n "$ref" ]; then
+            # A DRAFT release has a tag_name but no git tag yet, so ask the
+            # API what commit it points at. This replaces a `git ls-remote`
+            # check that cannot work before checkout.
+            target=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$ref" --jq 'if .draft then .target_commitish else "" end' 2>/dev/null || true)
             if [ -n "$target" ]; then
               echo "draft release: building its target commit $target"
               ref="$target"
