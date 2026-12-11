@@ -28,6 +28,8 @@ interface CoversPanelConfig {
   config?: unknown;
   group_type: 'open' | 'closed' | 'partially_open';
   show_partially_open?: boolean;
+  /** Keep a cover group's members next to their parent (upstream 536). */
+  nested_groups?: boolean;
   device_classes?: string[];
   heading_open?: string;
   heading_closed?: string;
@@ -86,6 +88,42 @@ interface CoverFields {
  * in state 'unknown' matched nothing at all and was invisible and
  * uncounted (upstream 454/474).
  */
+/**
+ * Order covers so a group's members follow their parent (upstream 536).
+ *
+ * `membersOf` supplies the child ids a cover exposes (its own `entity_id`
+ * attribute). Only ids already in `ids` are nested — a member the group
+ * filter excluded is not resurrected — and a membership cycle is walked
+ * once, so a malformed group cannot loop.
+ */
+export function orderNestedCovers(
+  ids: string[],
+  membersOf: (id: string) => string[]
+): string[] {
+  const selected = new Set(ids);
+  const childrenOf = new Map<string, string[]>();
+  const isChild = new Set<string>();
+  for (const id of ids) {
+    const kids = membersOf(id).filter((m) => selected.has(m) && m !== id);
+    if (kids.length === 0) continue;
+    childrenOf.set(id, kids);
+    kids.forEach((k) => isChild.add(k));
+  }
+  if (childrenOf.size === 0) return ids;
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const emit = (id: string, depth: number): void => {
+    if (depth > 8 || seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+    for (const kid of childrenOf.get(id) ?? []) emit(kid, depth + 1);
+  };
+  for (const id of ids) if (!isChild.has(id)) emit(id, 0);
+  for (const id of ids) emit(id, 0);
+  return out;
+}
+
 export function coverMatchesGroup(
   kind: 'open' | 'closed' | 'partially_open',
   state: string | undefined,
@@ -275,6 +313,11 @@ class OrielCoversGroupCard extends LitElement {
       }
     }
 
+    // Copy before recursing: nestMembers returns its input unchanged when
+    // nesting is off, and clearing `matched` first would empty that alias.
+    const nested = this.nestMembers([...matched]);
+    matched.length = 0;
+    matched.push(...nested);
     matched.sort((a, b) => {
       const sa = this.hass?.states[a];
       const sb = this.hass?.states[b];
@@ -296,6 +339,28 @@ class OrielCoversGroupCard extends LitElement {
     }
     this.areaMemo.set(id, areaId);
     return areaId;
+  }
+
+  /**
+   * Order matched covers so that a cover-group's members follow their parent
+   * (upstream 536). Off unless `nested_groups` is set: the flat order is what
+   * every existing dashboard shows.
+   *
+   * Members come from a cover entity's own `entity_id` attribute — that is
+   * how Home Assistant exposes a group helper or an integration group. A
+   * member that the group filter did not select (an unavailable child, a
+   * member of another device class) is simply not shown rather than being
+   * resurrected, so nesting never overrides the group's own rules.
+   */
+  private nestMembers(ids: string[]): string[] {
+    if (this.panelCfg.nested_groups !== true || !this.hass) return ids;
+    const membersOf = (id: string): string[] => {
+      const members = this.hass?.states[id]?.attributes?.entity_id;
+      return Array.isArray(members)
+        ? members.filter((m): m is string => typeof m === 'string' && m.startsWith('cover.'))
+        : [];
+    };
+    return orderNestedCovers(ids, membersOf);
   }
 
   private bucketByFloor(ids: string[]): CoverFloorBucket[] {

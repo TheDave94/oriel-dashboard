@@ -51,6 +51,7 @@ class OrielViewCovers extends HTMLElement {
       config: config.config,
       ...(density ? { density } : {}),
       ...(bubbleDrawers ? { bubble_drawers: true } : {}),
+      ...(config.config?.nested_cover_groups === true ? { nested_groups: true } : {}),
     };
 
     // The states each group renders, in display order. The partly-open card
