@@ -8,7 +8,7 @@
 // `selector: { entity: { multiple: true } }`).
 //
 // Field list:
-//   summaries_columns                 select(2|4)
+//   summaries_columns                 select(2|3|4)
 //   show_area_in_summaries            boolean default false (cross-cutting)
 //   show_light_summary                boolean default true
 //   group_lights_by_floors            boolean
@@ -35,11 +35,11 @@
 // ====================================================================
 
 import { html, type TemplateResult } from 'lit';
-import type { OrielConfig } from '../../types/strategy';
+import type { OrielConfig, SummaryType } from '../../types/strategy';
 import { localize } from '../../utils/localize';
 import type { TabRenderContext } from './ViewsTab';
 
-type ColumnCount = 2 | 4;
+type ColumnCount = 2 | 3 | 4;
 type LightsSortBy = 'last_changed' | 'name';
 type BatteriesBucket = 'critical' | 'good';
 
@@ -75,7 +75,7 @@ interface SummariesData {
 function readData(c: OrielConfig): SummariesData {
   const cols = c.summaries_columns;
   return {
-    summaries_columns: cols === 4 ? 4 : 2,
+    summaries_columns: cols === 3 ? 3 : cols === 4 ? 4 : 2,
     show_light_summary: c.show_light_summary !== false,
     group_lights_by_floors: c.group_lights_by_floors === true,
     nested_light_groups: c.nested_light_groups === true,
@@ -113,6 +113,7 @@ const SCHEMA = [
         mode: 'box',
         options: [
           { value: 2, label: localize('editor.columns_2') },
+          { value: 3, label: localize('editor.columns_3') },
           { value: 4, label: localize('editor.columns_4') },
         ],
       },
@@ -184,8 +185,11 @@ const SCHEMA = [
 function buildPatch(v: Partial<SummariesData>): Partial<OrielConfig> {
   const p: Partial<OrielConfig> = {};
 
-  // 2-column is the default — only persist 4.
-  p.summaries_columns = v.summaries_columns === 4 ? 4 : undefined;
+  // 2-column is the default — persist 3 or 4 only.
+  p.summaries_columns =
+    v.summaries_columns === 3 || v.summaries_columns === 4
+      ? v.summaries_columns
+      : undefined;
 
   // default-true booleans → only persist false.
   p.show_light_summary = v.show_light_summary === false ? false : undefined;
@@ -257,10 +261,15 @@ export interface SummariesTabRenderContext extends TabRenderContext {
    * with `selector: { entity: { multiple: true, filter: ... } }`.
    */
   securityExtraSlot: TemplateResult;
+  /**
+   * Custom reorder control for the summary tiles (#202). ha-form has no
+   * reorder primitive, so the tab hosts it as a sibling slot.
+   */
+  summariesOrderSlot: TemplateResult;
 }
 
 export function renderSummariesTab(ctx: SummariesTabRenderContext): TemplateResult {
-  const { hass, config, onChange, securityExtraSlot } = ctx;
+  const { hass, config, onChange, securityExtraSlot, summariesOrderSlot } = ctx;
   const data = readData(config);
 
   return html`
@@ -279,7 +288,110 @@ export function renderSummariesTab(ctx: SummariesTabRenderContext): TemplateResu
           onChange(buildPatch(ev.detail.value));
         }}
       ></ha-form>
+      ${summariesOrderSlot}
       ${securityExtraSlot}
     </div>
+  `;
+}
+
+// --------------------------------------------------------------------
+// Summary tile order (#202) — custom control, not ha-form
+// --------------------------------------------------------------------
+// ha-form has no reorder primitive, so the tab renders the list itself and
+// the parent passes it in as a slot (same pattern as securityExtraSlot).
+// The persisted value is always the FULL effective order: that way a kind
+// that is currently toggled off keeps its slot instead of falling to the
+// end when it is switched back on.
+
+const DEFAULT_SUMMARY_ORDER: SummaryType[] = [
+  'lights',
+  'covers',
+  'security',
+  'batteries',
+  'climate',
+];
+
+/** Configured order first, then every remaining kind in default order. */
+export function effectiveSummariesOrder(config: OrielConfig): SummaryType[] {
+  const seen = new Set<SummaryType>();
+  const out: SummaryType[] = [];
+  for (const kind of [...(config.summaries_order || []), ...DEFAULT_SUMMARY_ORDER]) {
+    if (!DEFAULT_SUMMARY_ORDER.includes(kind) || seen.has(kind)) continue;
+    seen.add(kind);
+    out.push(kind);
+  }
+  return out;
+}
+
+/** Which summary tiles are currently switched on. */
+function enabledSummaryKinds(config: OrielConfig): Set<SummaryType> {
+  const on = new Set<SummaryType>();
+  if (config.show_light_summary !== false) on.add('lights');
+  if (config.show_covers_summary !== false) on.add('covers');
+  if (config.show_security_summary !== false) on.add('security');
+  if (config.show_battery_summary !== false) on.add('batteries');
+  if (config.show_climate_summary === true) on.add('climate');
+  return on;
+}
+
+export function renderSummariesOrder(
+  config: OrielConfig,
+  onReorder: (order: SummaryType[]) => void,
+): TemplateResult {
+  const order = effectiveSummariesOrder(config);
+  const enabled = enabledSummaryKinds(config);
+  // Move up/down within the ENABLED subsequence, leaving disabled kinds
+  // where they are in the persisted order.
+  const move = (kind: SummaryType, delta: -1 | 1): void => {
+    const visible = order.filter((k) => enabled.has(k));
+    const from = visible.indexOf(kind);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= visible.length) return;
+    const target = visible[to];
+    if (target === undefined) return;
+    const next = [...order];
+    const a = next.indexOf(kind);
+    const b = next.indexOf(target);
+    if (a < 0 || b < 0) return;
+    next[a] = target;
+    next[b] = kind;
+    onReorder(next);
+  };
+
+  return html`
+    <div style="font-size: 13px; font-weight: 500; color: var(--primary-text-color); margin-top: 12px;">
+      ${localize('editor.summaries_order')}
+    </div>
+    <div class="description" style="margin-left: 0; margin-bottom: 8px;">
+      ${localize('editor.summaries_order_desc')}
+    </div>
+    ${order
+      .filter((kind) => enabled.has(kind))
+      .map(
+        (kind, index, shown) => html`
+          <div
+            style="display: flex; align-items: center; gap: 8px; padding: 2px 0;"
+            data-summary-kind=${kind}
+          >
+            <span style="flex: 1; color: var(--primary-text-color); font-size: 13px;">
+              ${localize(`editor.summary_kind_${kind}`)}
+            </span>
+            <button
+              style="min-width: 28px; padding: 2px 6px;"
+              ?disabled=${index === 0}
+              @click=${() => move(kind, -1)}
+            >
+              &#x2191;
+            </button>
+            <button
+              style="min-width: 28px; padding: 2px 6px;"
+              ?disabled=${index === shown.length - 1}
+              @click=${() => move(kind, 1)}
+            >
+              &#x2193;
+            </button>
+          </div>
+        `
+      )}
   `;
 }
