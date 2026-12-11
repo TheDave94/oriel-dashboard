@@ -63,12 +63,14 @@ jobs:
           # draft therefore uses target_commitish, or checkout fails on a ref
           # that is not there.
           ref="${{ github.event.inputs.tag }}"
-          if [ -z "$ref" ]; then
-            tag="${{ github.event.release.tag_name }}"
-            if [ -n "$tag" ] && git ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1; then
-              ref="$tag"
-            else
-              ref="${{ github.event.release.target_commitish }}"
+          if [ -z "$ref" ]; then ref="${{ github.event.release.tag_name }}"; fi
+          if [ -n "$ref" ] && ! git ls-remote --exit-code --tags origin "$ref" >/dev/null 2>&1; then
+            # A DRAFT release has a tag_name but no git tag yet. Ask the API
+            # for the commit it points at instead of failing on a missing ref.
+            target=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$ref" --jq .target_commitish 2>/dev/null || true)
+            if [ -n "$target" ]; then
+              echo "draft release: building its target commit $target"
+              ref="$target"
             fi
           fi
           if [ -z "$ref" ]; then
@@ -113,11 +115,15 @@ jobs:
           # Publish the draft only after the assets are on it. A failure
           # above therefore leaves a draft (invisible to users) instead of a
           # release with missing assets.
-          if [ "${{ github.event_name }}" = "release" ]; then
-            is_draft=$(gh release view "${{ steps.ref.outputs.ref }}" --json isDraft --jq .isDraft)
+          if true; then
+            # A draft is invisible to users, so publishing it is only correct
+            # once the assets are on it - which is this point in the job.
+            tag="${{ github.event.release.tag_name }}"
+            if [ -z "$tag" ]; then tag="${{ github.event.inputs.tag }}"; fi
+            is_draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo false)
             if [ "$is_draft" = "true" ]; then
-              gh release edit "${{ steps.ref.outputs.ref }}" --draft=false
-              echo "published ${{ steps.ref.outputs.ref }}"
+              gh release edit "$tag" --draft=false
+              echo "published $tag"
             fi
           fi
 
