@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.32.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.5...v4.32.0) (2026-12-11)
+
+
+### Features
+
+* **covers:** cover_closed_threshold - say when a cover counts as closed ([#249](https://github.com/TheDave94/oriel-dashboard/issues/249)) ([e01658e](https://github.com/TheDave94/oriel-dashboard/commit/e01658e44def1faeda95ed480fda19e78c865f09))
+
 ## [4.31.5](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.4...v4.31.5) (2026-12-11)
 
 
