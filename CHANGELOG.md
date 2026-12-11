@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [4.33.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.32.0...v4.33.0) (2026-12-11)
+
+
+### Features
+
+* **maintenance:** ignore updates that can never be taken ([#252](https://github.com/TheDave94/oriel-dashboard/issues/252)) ([299652d](https://github.com/TheDave94/oriel-dashboard/commit/299652de04a49280e983cd88205a9ce6bc9a5df5))
+
 ## [4.32.0](https://github.com/TheDave94/oriel-dashboard/compare/v4.31.5...v4.32.0) (2026-12-11)
 
 
