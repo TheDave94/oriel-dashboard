@@ -21,7 +21,7 @@ Via HACS (custom repository):
 3. Install **Oriel Dashboard**
 4. Reload Home Assistant when HACS prompts you
 
-Minimum Home Assistant version: **2025.5**.
+Minimum Home Assistant version: **2026.12**.
 
 > **Sprichst du Deutsch?** Du kannst Issues gerne auf Deutsch eröffnen — die Vorlage ist auf Deutsch und der Maintainer ist deutschsprachig.
 

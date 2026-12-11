@@ -21,7 +21,7 @@ Aufgebaut auf der Grundlage der [simon42-dashboard-strategy](https://github.com/
 3. **Oriel Dashboard** installieren  
 4. Home Assistant neu laden, sobald HACS dich dazu auffordert  
 
-Minimale Home-Assistant-Version: **2025.5**.
+Minimale Home-Assistant-Version: **2026.12**.
 
 ## Schnellstart
 
