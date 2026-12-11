@@ -685,7 +685,8 @@ class OrielViewOverview extends HTMLElement {
         createMaintenanceSection(
           hass,
           dashboardConfig.show_maintenance_section === true,
-          hiddenHeadings.has('maintenance')
+          hiddenHeadings.has('maintenance'),
+          dashboardConfig
         ),
       ],
       [
