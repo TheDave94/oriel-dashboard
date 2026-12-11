@@ -10,6 +10,19 @@ import type { HomeAssistant } from './types/homeassistant';
 import type { OrielConfig, OrielBackgroundConfig } from './types/strategy';
 import type { LovelaceConfig, LovelaceViewConfig } from './types/lovelace';
 
+// Webpack writes the chunk base into `__webpack_public_path__`; assigning it
+// here overrides that default for installs that do not live under
+// /hacsfiles/oriel-dashboard/ (a Marketplace install, a hand-placed copy).
+// It has to run before the first dynamic import, which is why it sits at the
+// top of the entry module.
+declare let __webpack_public_path__: string;
+{
+  const override = (globalThis as { __orielPublicPath?: unknown }).__orielPublicPath;
+  if (typeof override === 'string' && override.length > 0) {
+    __webpack_public_path__ = override.endsWith('/') ? override : `${override}/`;
+  }
+}
+
 // Injected at build time by webpack DefinePlugin from package.json#version.
 // `as unknown as string` keeps TS happy since the value isn't declared
 // in any .d.ts (an alternative is a global.d.ts; this is cheaper).

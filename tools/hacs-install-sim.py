@@ -240,9 +240,8 @@ def main() -> int:
         return 0
 
     if public_path is None:
-        # 'auto' means the chunks must sit beside the entry, which is what the
-        # flat write in [6] produces -- and what makes the install independent
-        # of the URL prefix (HACS, /local/community, a hand-copied folder).
+        # A runtime-resolved base means the chunks must sit beside the entry,
+        # which is what the flat write in [6] produces.
         print("    publicPath is runtime-resolved: chunks must sit beside the entry (checked below)")
     else:
         expected_prefix = f"/hacsfiles/{slug}/"

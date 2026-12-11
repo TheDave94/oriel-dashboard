@@ -33,15 +33,16 @@ const config = {
     filename: 'oriel.js',
     chunkFilename: 'oriel-[name].[contenthash:8].js',
     path: path.resolve(__dirname, 'dist'),
-    // Chunks are fetched relative to the entry script's own URL.
+    // Chunk base path. This must be explicit: 'auto' was tried and broke
+    // real installs — in a module script `document.currentScript` is null,
+    // so webpack falls back to scanning <script> tags and can latch onto an
+    // unrelated one (on the demo it resolved chunks under
+    // /local/community/apexcharts-card/, giving ChunkLoadError on every
+    // lazy import).
     //
-    // This used to be hard-coded to '/hacsfiles/oriel-dashboard/', which is
-    // only correct for a HACS install. Anywhere else — a Marketplace install
-    // under /local/community/, a hand-placed copy, a different folder name —
-    // every lazy chunk 404s and the dashboard never comes up (the upstream
-    // project hit the same class of failure on Cast: #552/#499). 'auto'
-    // resolves the base from the script that is actually executing.
-    publicPath: 'auto',
+    // A non-HACS install sets window.__orielPublicPath before the resource
+    // loads; src/oriel.ts applies it to __webpack_public_path__ at startup.
+    publicPath: '/hacsfiles/oriel-dashboard/',
   },
   resolve: {
     extensions: ['.ts', '.js'],
