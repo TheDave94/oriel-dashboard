@@ -1,6 +1,6 @@
 {
   "dashboard": {
-    "title": "Dynamisches Dashboard",
+    "title": "Oriel-Dashboard",
     "views": [
       {
         "title": "Übersicht",
@@ -283,7 +283,7 @@
         ]
       },
       {
-        "title": "Rollos & Abdeckungen",
+        "title": "Rollos & Jalousien",
         "path": "covers",
         "icon": "mdi:blinds-horizontal",
         "subview": false,
@@ -346,9 +346,9 @@
                 "device_classes": [
                   "awning"
                 ],
-                "heading_open": "Ausgefahrene Markisen",
+                "heading_open": "Ausgefahrenene Markisen",
                 "heading_closed": "Eingefahrene Markisen",
-                "heading_partial": "Teilweise ausgefahrene Markisen",
+                "heading_partial": "Teilweise ausgefahrenene Markisen",
                 "batch_open_text": "Alle ausfahren",
                 "batch_close_text": "Alle einfahren",
                 "icon_open": "mdi:storefront-outline",
@@ -372,9 +372,9 @@
                 "device_classes": [
                   "awning"
                 ],
-                "heading_open": "Ausgefahrene Markisen",
+                "heading_open": "Ausgefahrenene Markisen",
                 "heading_closed": "Eingefahrene Markisen",
-                "heading_partial": "Teilweise ausgefahrene Markisen",
+                "heading_partial": "Teilweise ausgefahrenene Markisen",
                 "batch_open_text": "Alle ausfahren",
                 "batch_close_text": "Alle einfahren",
                 "icon_open": "mdi:storefront-outline",
@@ -398,9 +398,9 @@
                 "device_classes": [
                   "window"
                 ],
-                "heading_open": "Offene Fenster",
+                "heading_open": "Geöffnete Fenster",
                 "heading_closed": "Geschlossene Fenster",
-                "heading_partial": "Teiloffene Fenster",
+                "heading_partial": "Teilweise offene Fenster",
                 "batch_open_text": "Alle öffnen",
                 "batch_close_text": "Alle schließen",
                 "group_type": "open",
@@ -421,9 +421,9 @@
                 "device_classes": [
                   "window"
                 ],
-                "heading_open": "Offene Fenster",
+                "heading_open": "Geöffnete Fenster",
                 "heading_closed": "Geschlossene Fenster",
-                "heading_partial": "Teiloffene Fenster",
+                "heading_partial": "Teilweise offene Fenster",
                 "batch_open_text": "Alle öffnen",
                 "batch_close_text": "Alle schließen",
                 "group_type": "closed",
@@ -471,7 +471,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Schlösser - Verriegelt",
+                "heading": "Schlösser (verriegelt)",
                 "heading_style": "subtitle",
                 "icon": "mdi:lock"
               },
@@ -493,7 +493,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Motorisierte Fenster - Geschlossen",
+                "heading": "Motorisierte Fenster (geschlossen)",
                 "heading_style": "subtitle",
                 "icon": "mdi:window-closed-variant"
               },
@@ -515,7 +515,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Tür- & Fenstersensoren - Geschlossen",
+                "heading": "Fenster-/Türkontakte (geschlossen)",
                 "heading_style": "subtitle",
                 "icon": "mdi:window-closed"
               },
@@ -569,7 +569,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Heizen (1)",
+                "heading": "Heizt (1)",
                 "heading_style": "title",
                 "icon": "mdi:fire"
               },
@@ -607,7 +607,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Rollos & Abdeckungen",
+                "heading": "Rollos & Jalousien",
                 "heading_style": "title",
                 "icon": "mdi:window-shutter"
               },
@@ -670,7 +670,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Fenster, Türen & Tore",
+                "heading": "Fenster & Türen",
                 "heading_style": "title",
                 "icon": "mdi:window-open-variant"
               },
@@ -905,7 +905,7 @@
             "cards": [
               {
                 "type": "heading",
-                "heading": "Rollos & Abdeckungen",
+                "heading": "Rollos & Jalousien",
                 "heading_style": "title",
                 "icon": "mdi:window-shutter"
               },
@@ -1284,7 +1284,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Rollos & Abdeckungen",
+            "heading": "Rollos & Jalousien",
             "heading_style": "title",
             "icon": "mdi:window-shutter"
           },
@@ -1514,9 +1514,9 @@
             "device_classes": [
               "awning"
             ],
-            "heading_open": "Ausgefahrene Markisen",
+            "heading_open": "Ausgefahrenene Markisen",
             "heading_closed": "Eingefahrene Markisen",
-            "heading_partial": "Teilweise ausgefahrene Markisen",
+            "heading_partial": "Teilweise ausgefahrenene Markisen",
             "batch_open_text": "Alle ausfahren",
             "batch_close_text": "Alle einfahren",
             "icon_open": "mdi:storefront-outline",
@@ -1540,9 +1540,9 @@
             "device_classes": [
               "awning"
             ],
-            "heading_open": "Ausgefahrene Markisen",
+            "heading_open": "Ausgefahrenene Markisen",
             "heading_closed": "Eingefahrene Markisen",
-            "heading_partial": "Teilweise ausgefahrene Markisen",
+            "heading_partial": "Teilweise ausgefahrenene Markisen",
             "batch_open_text": "Alle ausfahren",
             "batch_close_text": "Alle einfahren",
             "icon_open": "mdi:storefront-outline",
@@ -1566,9 +1566,9 @@
             "device_classes": [
               "window"
             ],
-            "heading_open": "Offene Fenster",
+            "heading_open": "Geöffnete Fenster",
             "heading_closed": "Geschlossene Fenster",
-            "heading_partial": "Teiloffene Fenster",
+            "heading_partial": "Teilweise offene Fenster",
             "batch_open_text": "Alle öffnen",
             "batch_close_text": "Alle schließen",
             "group_type": "open",
@@ -1589,9 +1589,9 @@
             "device_classes": [
               "window"
             ],
-            "heading_open": "Offene Fenster",
+            "heading_open": "Geöffnete Fenster",
             "heading_closed": "Geschlossene Fenster",
-            "heading_partial": "Teiloffene Fenster",
+            "heading_partial": "Teilweise offene Fenster",
             "batch_open_text": "Alle öffnen",
             "batch_close_text": "Alle schließen",
             "group_type": "closed",
@@ -1635,7 +1635,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Schlösser - Verriegelt",
+            "heading": "Schlösser (verriegelt)",
             "heading_style": "subtitle",
             "icon": "mdi:lock"
           },
@@ -1657,7 +1657,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Motorisierte Fenster - Geschlossen",
+            "heading": "Motorisierte Fenster (geschlossen)",
             "heading_style": "subtitle",
             "icon": "mdi:window-closed-variant"
           },
@@ -1679,7 +1679,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Tür- & Fenstersensoren - Geschlossen",
+            "heading": "Fenster-/Türkontakte (geschlossen)",
             "heading_style": "subtitle",
             "icon": "mdi:window-closed"
           },
@@ -1725,7 +1725,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Heizen (1)",
+            "heading": "Heizt (1)",
             "heading_style": "title",
             "icon": "mdi:fire"
           },
@@ -1831,7 +1831,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Anstehende Updates (2)",
+            "heading": "Verfügbare Updates (2)",
             "heading_style": "title",
             "icon": "mdi:update"
           },
