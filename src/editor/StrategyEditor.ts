@@ -1954,30 +1954,30 @@ class OrielEditor extends LitElement {
 
   // -- Overview section --------------------------------------------------
 
+  // ------------------------------------------------------------------
+  // Overview section
+  // ------------------------------------------------------------------
+
   private _renderOverviewSection(): TemplateResult {
-    // Overview tab is ha-form-driven. The "search card deps missing"
-    // warning is preserved as a sibling block — it's a pure
-    // informational notice, not a form input. ha-form drives every
-    // actual config field via the schema.
     if (!this._hass) return html``;
-    const hasSearchCardDeps = this._checkSearchCardDependencies();
-    const showSearchCard = this._config.show_search_card === true;
+    const hasSearchDeps = this._checkSearchCardDependencies();
+    const searchEnabled = this._config.show_search_card === true;
     return html`
       ${renderOverviewTab({
         hass: this._hass,
         config: this._config,
         onChange: (patch) => {
-          const newConfig: OrielConfig = { ...this._config, ...patch };
+          const updated: OrielConfig = { ...this._config, ...patch };
           for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
             if (patch[key] === undefined) {
-              delete (newConfig as Record<string, unknown>)[key as string];
+              delete (updated as Record<string, unknown>)[key as string];
             }
           }
-          this._config = newConfig;
-          this._fireConfigChanged(newConfig);
+          this._config = updated;
+          this._fireConfigChanged(updated);
         },
       })}
-      ${showSearchCard && !hasSearchCardDeps
+      ${searchEnabled && !hasSearchDeps
         ? html`<div class="description" style="margin-top: -8px;">
             <span>&#x26A0;&#xFE0F; ${renderLocalized(localize('editor.show_search_card_missing'))}</span>
           </div>`
@@ -1987,46 +1987,41 @@ class OrielEditor extends LitElement {
 
   private _searchCardVariantChanged(variant: 'custom' | 'tip'): void {
     const updated: OrielConfig = { ...this._config };
-    if (variant === 'custom') {
-      delete updated.search_card_variant;
-    } else {
-      updated.search_card_variant = variant;
-    }
+    if (variant === 'custom') delete updated.search_card_variant;
+    else updated.search_card_variant = variant;
     this._fireConfigChanged(updated);
   }
 
+  // ------------------------------------------------------------------
+  // Summaries section
+  // ------------------------------------------------------------------
+
   private _renderSummariesSection(): TemplateResult {
-    // Summaries tab is ha-form-driven. Security extras passed as a
-    // slot since it's a stateful searchable picker — converting it
-    // to a `selector: { entity: { multiple: true } }` is a future
-    // cleanup.
     if (!this._hass) return html``;
     return renderSummariesTab({
       hass: this._hass,
       config: this._config,
       securityExtraSlot: this._renderSecurityExtraEntitiesPicker(),
       summariesOrderSlot: renderSummariesOrder(this._config, (order) =>
-        this._setSummariesOrder(order)
+        this._setSummariesOrder(order),
       ),
       onChange: (patch) => {
-        const newConfig: OrielConfig = { ...this._config, ...patch };
+        const updated: OrielConfig = { ...this._config, ...patch };
         for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
           if (patch[key] === undefined) {
-            delete (newConfig as Record<string, unknown>)[key as string];
+            delete (updated as Record<string, unknown>)[key as string];
           }
         }
-        this._config = newConfig;
-        this._fireConfigChanged(newConfig);
+        this._config = updated;
+        this._fireConfigChanged(updated);
       },
     });
   }
 
-
   private _renderSecurityExtraEntitiesPicker(): TemplateResult {
-    const extras = this._config.security_extra_entities || [];
-    const allEntities = this._getAllEntitiesForSelect();
-    const entityMap = new Map(allEntities.map((e) => [e.entity_id, e.name]));
-    const filtered = this._getFilteredEntities(this._securityExtraSearch);
+    const extras = this._config.security_extra_entities ?? [];
+    const nameById = new Map(this._getAllEntitiesForSelect().map((e) => [e.entity_id, e.name]));
+    const suggestions = this._getFilteredEntities(this._securityExtraSearch);
     return html`
       <div style="font-size: 13px; font-weight: 500; color: var(--primary-text-color); margin-top: 4px; margin-bottom: 4px;">
         ${localize('editor.security_extra_entities')}
@@ -2036,18 +2031,15 @@ class OrielEditor extends LitElement {
       </div>
       ${extras.length > 0 ? html`
         <div class="entity-list-container" style="margin-bottom: 8px;">
-          ${extras.map((entityId) => {
-            const name = entityMap.get(entityId) || entityId;
-            return html`
-              <div class="entity-list-item" data-entity-id=${entityId}>
-                <span class="item-info">
-                  <span class="item-name">${name}</span>
-                  <span class="item-entity-id">${entityId}</span>
-                </span>
-                <button class="btn-remove" @click=${() => this._removeSecurityExtraEntity(entityId)}>&#x2715;</button>
-              </div>
-            `;
-          })}
+          ${extras.map((entityId) => html`
+            <div class="entity-list-item" data-entity-id=${entityId}>
+              <span class="item-info">
+                <span class="item-name">${nameById.get(entityId) ?? entityId}</span>
+                <span class="item-entity-id">${entityId}</span>
+              </span>
+              <button class="btn-remove" @click=${() => this._removeSecurityExtraEntity(entityId)}>&#x2715;</button>
+            </div>
+          `)}
         </div>
       ` : nothing}
       <div class="entity-search-picker">
@@ -2059,15 +2051,14 @@ class OrielEditor extends LitElement {
         />
         ${this._securityExtraSearch.length >= 2 ? html`
           <div class="entity-search-results">
-            ${filtered.length > 0
-              ? filtered.map((entity) => html`
+            ${suggestions.length > 0
+              ? suggestions.map((entity) => html`
                 <div class="entity-search-result" @mousedown=${(e: Event) => { e.preventDefault(); this._addSecurityExtraEntity(entity.entity_id); this._securityExtraSearch = ''; this.requestUpdate(); }}>
                   <span class="entity-search-name">${entity.name}</span>
                   <span class="entity-search-id">${entity.entity_id}</span>
                 </div>
               `)
-              : html`<div class="entity-search-no-results">${localize('editor.no_results')}</div>`
-            }
+              : html`<div class="entity-search-no-results">${localize('editor.no_results')}</div>`}
           </div>
         ` : nothing}
       </div>
@@ -2075,20 +2066,23 @@ class OrielEditor extends LitElement {
   }
 
   private _addSecurityExtraEntity(entityId: string): void {
-    const current = this._config.security_extra_entities || [];
+    const current = this._config.security_extra_entities ?? [];
     if (current.includes(entityId)) return;
     const updated: OrielConfig = { ...this._config, security_extra_entities: [...current, entityId] };
     this._fireConfigChanged(updated);
   }
 
   private _removeSecurityExtraEntity(entityId: string): void {
-    const current = this._config.security_extra_entities || [];
-    const next = current.filter((e) => e !== entityId);
+    const next = (this._config.security_extra_entities ?? []).filter((id) => id !== entityId);
     const updated: OrielConfig = { ...this._config };
     if (next.length === 0) delete updated.security_extra_entities;
     else updated.security_extra_entities = next;
     this._fireConfigChanged(updated);
   }
+
+  // ------------------------------------------------------------------
+  // Light favorites
+  // ------------------------------------------------------------------
 
   private _renderLightFavoritesSection(): TemplateResult {
     if (!this._hass) return html``;
@@ -2111,40 +2105,36 @@ class OrielEditor extends LitElement {
 
   private _unavailableBatteriesBucketChanged(bucket: 'critical' | 'good'): void {
     const updated: OrielConfig = { ...this._config };
-    // 'good' is now the default → omit the key when matching default
-    if (bucket === 'good') {
-      delete updated.unavailable_batteries_bucket;
-    } else {
-      updated.unavailable_batteries_bucket = bucket;
-    }
+    if (bucket === 'good') delete updated.unavailable_batteries_bucket;
+    else updated.unavailable_batteries_bucket = bucket;
     this._fireConfigChanged(updated);
   }
 
   private _lightsSortByChanged(sortBy: 'last_changed' | 'name'): void {
     const updated: OrielConfig = { ...this._config };
-    if (sortBy === 'last_changed') {
-      delete updated.lights_sort_by;
-    } else {
-      updated.lights_sort_by = sortBy;
-    }
+    if (sortBy === 'last_changed') delete updated.lights_sort_by;
+    else updated.lights_sort_by = sortBy;
     this._fireConfigChanged(updated);
   }
 
   private _addLightFavorite(entityId: string): void {
-    const current = this._config.light_favorite_entities || [];
+    const current = this._config.light_favorite_entities ?? [];
     if (current.includes(entityId)) return;
     const updated: OrielConfig = { ...this._config, light_favorite_entities: [...current, entityId] };
     this._fireConfigChanged(updated);
   }
 
   private _removeLightFavorite(entityId: string): void {
-    const current = this._config.light_favorite_entities || [];
-    const next = current.filter((e) => e !== entityId);
+    const next = (this._config.light_favorite_entities ?? []).filter((id) => id !== entityId);
     const updated: OrielConfig = { ...this._config };
     if (next.length === 0) delete updated.light_favorite_entities;
     else updated.light_favorite_entities = next;
     this._fireConfigChanged(updated);
   }
+
+  // ------------------------------------------------------------------
+  // Favorites
+  // ------------------------------------------------------------------
 
   private _renderFavoritesSection(): TemplateResult {
     if (!this._hass) return html``;
@@ -2164,14 +2154,14 @@ class OrielEditor extends LitElement {
       onAddEntity: (entityId) => this._addFavoriteEntity(entityId),
       onRemoveEntity: (entityId) => this._removeFavoriteEntity(entityId),
       onSetShowWhen: (entityId, raw) => this._setFavoriteShowWhen(entityId, raw),
-      onToggleChange: (k, v, d) => this._toggleChanged(k, v, d),
-      onDragStart: (ev) => this._handleEntityDragStart(ev, 'favorites'),
+      onToggleChange: (key, value, defaultValue) => this._toggleChanged(key, value, defaultValue),
+      onDragStart: (event) => this._handleEntityDragStart(event, 'favorites'),
       onDragEnd: this._handleEntityDragEnd,
       onDragOver: this._handleEntityDragOver,
       onDragLeave: this._handleEntityDragLeave,
-      onDrop: (ev) => this._handleEntityDrop(ev, 'favorites'),
-      onViewportChange: (vp) => {
-        this._favoritesActiveViewport = vp;
+      onDrop: (event) => this._handleEntityDrop(event, 'favorites'),
+      onViewportChange: (viewport) => {
+        this._favoritesActiveViewport = viewport;
         this.requestUpdate();
       },
       onSplitByViewport: () => this._splitFavoritesByViewport(),
@@ -2179,41 +2169,11 @@ class OrielEditor extends LitElement {
     });
   }
 
-  // -- Weather sensors editor -------------------------------------------
-  //
-  // Per-row structured editor for the `weather_sensors` config array.
-  // Each row binds to a WeatherSensorConfig and exposes inline inputs for
-  // icon / unit / round. Adding a row uses the same entity-search picker
-  // pattern as favorites; removal is a single-click button.
+  // ------------------------------------------------------------------
+  // Weather sensors
+  // ------------------------------------------------------------------
 
-  private _renderWeatherSensorsSection(): TemplateResult {
-    if (!this._hass) return html``;
-    const allEntities = this._getAllEntitiesForSelect();
-    return renderWeatherSensorsTab({
-      config: this._config,
-      search: this._weatherSensorSearch,
-      entityNameMap: new Map(allEntities.map((e) => [e.entity_id, e.name])),
-      filteredEntities: this._getFilteredEntities(this._weatherSensorSearch),
-      onSearchChange: (value) => {
-        this._weatherSensorSearch = value;
-        this.requestUpdate();
-      },
-      onAddSensor: (entityId) => this._addWeatherSensor(entityId),
-      onRemoveSensor: (index) => this._removeWeatherSensor(index),
-      onUpdateSensor: (index, field, value) => this._updateWeatherSensor(index, field, value),
-    });
-  }
-
-  // Per device-class defaults used when adding a sensor via the picker.
-  // Each entry covers:
-  //   icon    — MDI fallback when the entity has no explicit attributes.icon
-  //   round   — display precision matching how that quantity is normally read
-  //             (humidity in whole percent, temperature in 0.1 °C steps, etc.)
-  // Users can still override any field afterwards in the editor row.
-  private static readonly _DEVICE_CLASS_DEFAULTS: Record<
-    string,
-    { icon: string; round?: number }
-  > = {
+  private static readonly _DEVICE_CLASS_DEFAULTS: Record<string, { icon: string; round?: number }> = {
     temperature: { icon: 'mdi:thermometer', round: 1 },
     apparent_temperature: { icon: 'mdi:thermometer-lines', round: 1 },
     humidity: { icon: 'mdi:water-percent', round: 0 },
@@ -2242,123 +2202,90 @@ class OrielEditor extends LitElement {
     uv_index: { icon: 'mdi:weather-sunny-alert', round: 1 },
   };
 
-  // Validation regex mirrors the runtime guard in WeatherEnergySection.
-  // Only icons that pass this go into the saved config — keeps malformed
-  // pre-fills from being silently accepted.
   private static readonly _ICON_RE = /^[a-z]+:[a-z0-9-]+$/;
 
-  /**
-   * Derive sensible defaults for icon, unit, round from the entity's HA
-   * registry / state attributes. Used as pre-fill when a sensor is added
-   * via the picker; the user can still edit any field afterwards.
-   *
-   * Resolution order:
-   *   icon  — entity.attributes.icon → device_class lookup → omitted
-   *   unit  — entity.attributes.unit_of_measurement → omitted
-   *   round — device_class lookup → omitted (no inference from state)
-   *
-   * Inferring round from the current state value is unreliable (`37` and
-   * `37.0` both happen for the same humidity sensor), so the table above
-   * is the single source of truth.
-   */
-  private _inferWeatherSensorDefaults(entityId: string): {
-    icon?: string;
-    unit?: string;
-    round?: number;
-  } {
-    const state = this._hass?.states[entityId];
-    const attrs = (state?.attributes || {}) as Record<string, unknown>;
-    const out: { icon?: string; unit?: string; round?: number } = {};
+  private _renderWeatherSensorsSection(): TemplateResult {
+    if (!this._hass) return html``;
+    const allEntities = this._getAllEntitiesForSelect();
+    return renderWeatherSensorsTab({
+      config: this._config,
+      search: this._weatherSensorSearch,
+      entityNameMap: new Map(allEntities.map((e) => [e.entity_id, e.name])),
+      filteredEntities: this._getFilteredEntities(this._weatherSensorSearch),
+      onSearchChange: (value) => {
+        this._weatherSensorSearch = value;
+        this.requestUpdate();
+      },
+      onAddSensor: (entityId) => this._addWeatherSensor(entityId),
+      onRemoveSensor: (index) => this._removeWeatherSensor(index),
+      onUpdateSensor: (index, field, value) => this._updateWeatherSensor(index, field, value),
+    });
+  }
+
+  private _inferWeatherSensorDefaults(entityId: string): { icon?: string; unit?: string; round?: number } {
+    const attrs = (this._hass?.states[entityId]?.attributes ?? {}) as Record<string, unknown>;
+    const result: { icon?: string; unit?: string; round?: number } = {};
 
     const deviceClass = typeof attrs.device_class === 'string' ? attrs.device_class : undefined;
-    const classDefaults = deviceClass
-      ? OrielEditor._DEVICE_CLASS_DEFAULTS[deviceClass]
-      : undefined;
+    const classDefaults = deviceClass ? OrielEditor._DEVICE_CLASS_DEFAULTS[deviceClass] : undefined;
 
-    // Icon: prefer explicit entity icon → device_class map → omit
     const explicitIcon = typeof attrs.icon === 'string' ? attrs.icon : undefined;
-    const icon = explicitIcon || classDefaults?.icon;
-    if (icon && OrielEditor._ICON_RE.test(icon)) {
-      out.icon = icon;
-    }
+    const icon = explicitIcon ?? classDefaults?.icon;
+    if (icon && OrielEditor._ICON_RE.test(icon)) result.icon = icon;
 
-    // Unit: straight passthrough of unit_of_measurement if present
     const unit = typeof attrs.unit_of_measurement === 'string' ? attrs.unit_of_measurement : undefined;
-    if (unit && unit.length > 0) out.unit = unit;
+    if (unit) result.unit = unit;
 
-    // Decimals: device_class table only — no state-precision inference
-    if (classDefaults && classDefaults.round !== undefined) {
-      out.round = classDefaults.round;
-    }
+    if (classDefaults?.round !== undefined) result.round = classDefaults.round;
 
-    return out;
+    return result;
   }
 
   private _addWeatherSensor(entityId: string): void {
     if (!this._hass) return;
-    const current = this._config.weather_sensors || [];
-    if (current.some((s) => s.entity === entityId)) return;
-
-    const defaults = this._inferWeatherSensorDefaults(entityId);
-    const newEntry: WeatherSensorConfig = { entity: entityId, ...defaults };
-
-    const newConfig: OrielConfig = {
-      ...this._config,
-      weather_sensors: [...current, newEntry],
-    };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const current = this._config.weather_sensors ?? [];
+    if (current.some((sensor) => sensor.entity === entityId)) return;
+    const entry: WeatherSensorConfig = { entity: entityId, ...this._inferWeatherSensorDefaults(entityId) };
+    const updated: OrielConfig = { ...this._config, weather_sensors: [...current, entry] };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _removeWeatherSensor(index: number): void {
-    const current = this._config.weather_sensors || [];
+    const current = this._config.weather_sensors ?? [];
     if (index < 0 || index >= current.length) return;
-
     const next = [...current.slice(0, index), ...current.slice(index + 1)];
-    const newConfig: OrielConfig = { ...this._config };
-    if (next.length > 0) {
-      newConfig.weather_sensors = next;
-    } else {
-      delete newConfig.weather_sensors;
-    }
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    const updated: OrielConfig = { ...this._config };
+    if (next.length > 0) updated.weather_sensors = next;
+    else delete updated.weather_sensors;
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
-  private _updateWeatherSensor(
-    index: number,
-    field: keyof WeatherSensorConfig,
-    rawValue: string
-  ): void {
-    const current = this._config.weather_sensors || [];
+  private _updateWeatherSensor(index: number, field: keyof WeatherSensorConfig, rawValue: string): void {
+    const current = this._config.weather_sensors ?? [];
     if (index < 0 || index >= current.length) return;
-
-    const target = { ...current[index] } as WeatherSensorConfig;
+    const entry = { ...current[index] } as WeatherSensorConfig;
     const trimmed = rawValue.trim();
 
     if (field === 'round') {
-      if (trimmed === '') {
-        delete target.round;
-      } else {
-        const n = Number.parseInt(trimmed, 10);
-        if (Number.isFinite(n) && n >= 0) target.round = n;
+      if (trimmed === '') delete entry.round;
+      else {
+        const parsed = Number.parseInt(trimmed, 10);
+        if (Number.isFinite(parsed) && parsed >= 0) entry.round = parsed;
       }
     } else if (field === 'icon' || field === 'unit') {
-      if (trimmed === '') {
-        delete target[field];
-      } else {
-        target[field] = trimmed;
-      }
+      if (trimmed === '') delete entry[field];
+      else entry[field] = trimmed;
     } else if (field === 'entity') {
-      // entity is read-only via this method; ignore
       return;
     }
 
     const next = [...current];
-    next[index] = target;
-    const newConfig: OrielConfig = { ...this._config, weather_sensors: next };
-    this._config = newConfig;
-    this._fireConfigChanged(newConfig);
+    next[index] = entry;
+    const updated: OrielConfig = { ...this._config, weather_sensors: next };
+    this._config = updated;
+    this._fireConfigChanged(updated);
   }
 
   private _renderAreasSection(): TemplateResult {
