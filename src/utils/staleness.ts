@@ -1,88 +1,75 @@
-// ====================================================================
-// Source-staleness detection (ROADMAP §3 — promoted 2026-05)
-// ====================================================================
-// A sensor can stop reporting without ever going `unavailable` — the
-// integration keeps the last value around and the entity just sits on
-// a frozen number. `hide_unavailable_in_rooms` / the unavailable alert
-// badge never catch this case. These helpers detect "available but
-// stale" so the dashboard can degrade visibly instead of showing a
-// silent, frozen reading.
+// Detecting sensor readings that have stopped arriving.
 //
-// Two deliberate design choices:
+// A sensor can keep displaying its last value long after the
+// integration stopped reporting: the state never becomes
+// `unavailable`, it just stops moving. The helpers here recognise
+// that case so the dashboard can flag it — the overview header
+// counts such sensors, and room views can dim their badges — instead
+// of presenting a frozen number as a live one.
 //
-//   * Uses `last_updated`, NOT `last_changed`. `last_changed` only moves
-//     when the value itself changes — a thermostat holding 21°C for an
-//     hour has a fresh `last_updated` (still reporting) but a stale
-//     `last_changed`. Staleness means "no updates received", which is
-//     `last_updated`.
+// Freshness is judged on `last_updated`, the moment HA last received
+// an update for the entity, not on `last_changed`: a reading that
+// holds its value still refreshes `last_updated` as new reports
+// arrive, while `last_changed` would look old for any steady value.
 //
-//   * Scoped to MEASUREMENT sensors, not just the `sensor` domain. The
-//     spec is "showing a frozen number" — a periodically-reporting
-//     measurement (temperature, humidity, power, %, air quality). Many
-//     healthy `sensor` entities update only on change and legitimately
-//     sit still for hours: enum sensors (a "mode"), timestamp sensors
-//     (sun_next_dawn), id/text sensors. Counting those produces constant
-//     false positives (verified against a live instance: ~520 "stale"
-//     sensors at a 5-min window collapse to the real measurement set once
-//     filtered). A sensor counts as a measurement when it declares
-//     `state_class: measurement` or carries a numeric value with a unit.
-//
-// All checks run at generate-time (the same pass as the unavailable
-// badge), so there is zero added cost on the reactive `willUpdate` hot
-// path of the custom cards — the constraint the ROADMAP deferral flagged.
-// ====================================================================
+// Only measurement-style sensors are considered. A `sensor.*` entity
+// counts as one when it declares `state_class: measurement` or when
+// it reports a numeric value together with a unit. Sensors that
+// merely mirror a mode, an identifier or a timestamp update only
+// when that text changes and would otherwise be flagged permanently.
 
 import type { HomeAssistant, HassEntity } from '../types/homeassistant';
 import type { OrielConfig } from '../types/strategy';
 import { Registry } from '../Registry';
 
-/** Default freshness window (minutes) when `stale_after` is unset. */
+/** Fallback freshness window, in minutes, when `stale_after` is unusable. */
 export const DEFAULT_STALE_AFTER_MINUTES = 60;
 
-/** Resolve the configured staleness threshold to milliseconds. */
+const MS_PER_MINUTE = 60_000;
+
+/** State strings that carry no reading to judge for freshness. */
+const NO_READING_STATES: ReadonlySet<string> = new Set(['unavailable', 'unknown', 'none']);
+
+/** The configured freshness window converted to milliseconds. */
 export function staleThresholdMs(config: OrielConfig): number {
-  const minutes =
-    typeof config.stale_after === 'number' && config.stale_after > 0 ? config.stale_after : DEFAULT_STALE_AFTER_MINUTES;
-  return minutes * 60_000;
+  const configured = config.stale_after;
+  const minutes = typeof configured === 'number' && configured > 0 ? configured : DEFAULT_STALE_AFTER_MINUTES;
+  return minutes * MS_PER_MINUTE;
 }
 
 /**
- * True when a state looks like a periodically-reporting measurement: it
- * declares `state_class: measurement`, or it carries a numeric value with
- * a unit. Filters out enum / timestamp / id / text sensors that update
- * only on change and would otherwise be flagged as "stale" forever.
+ * Whether a state looks like a periodically reporting measurement:
+ * declared as one via `state_class`, or numeric with a unit.
  */
 export function isMeasurementSensor(state: HassEntity | undefined): boolean {
   if (!state) return false;
-  const attrs = (state.attributes ?? {}) as Record<string, unknown>;
-  if (attrs.state_class === 'measurement') return true;
-  if (!attrs.unit_of_measurement) return false;
-  return state.state !== '' && state.state != null && !Number.isNaN(Number(state.state));
+  const attributes = (state.attributes ?? {}) as Record<string, unknown>;
+  if (attributes.state_class === 'measurement') return true;
+  const numericValue = state.state !== '' && state.state != null && !Number.isNaN(Number(state.state));
+  return Boolean(attributes.unit_of_measurement) && numericValue;
 }
 
 /**
- * True when an entity is "available but stale": it has a real value
- * (not unavailable/unknown/none) but its `last_updated` is older than
- * `thresholdMs`. Returns false for missing states and missing/invalid
- * timestamps — absence of evidence is not staleness.
+ * Whether a state still shows a reading whose `last_updated` is more
+ * than `thresholdMs` before `now`. Missing states, readings that
+ * already say `unavailable` / `unknown` / `none`, and missing or
+ * unparseable timestamps are not stale — there is nothing to judge.
  */
 export function isStateStale(state: HassEntity | undefined, thresholdMs: number, now: number = Date.now()): boolean {
   if (!state) return false;
-  const s = state.state;
-  if (s === 'unavailable' || s === 'unknown' || s === 'none' || s == null || s === '') return false;
-  const ts = state.last_updated;
-  if (!ts) return false;
-  const updatedMs = new Date(ts).getTime();
-  if (Number.isNaN(updatedMs)) return false;
-  return now - updatedMs > thresholdMs;
+  if (state.state == null || state.state === '' || NO_READING_STATES.has(state.state)) return false;
+  if (!state.last_updated) return false;
+  const updatedAtMs = Date.parse(state.last_updated);
+  if (Number.isNaN(updatedAtMs)) return false;
+  return now - updatedAtMs > thresholdMs;
 }
 
 /**
- * Count stale measurement sensors, skipping anything the user hid
- * (no_dboard label, Registry config-hidden, or registry `hidden`).
- * Mirrors the unavailable-badge filtering so the two alerts agree on
- * what "counts". Returns the count plus one sample entity id to anchor
- * the badge.
+ * Count the stale measurement sensors in `hass`, skipping the ones
+ * the user has hidden from the dashboard (labelled, hidden by
+ * config, or hidden in the registry — the same exclusions the
+ * unavailable-entity badge applies). Also returns the first stale
+ * sensor found, as an anchor for that badge.
  */
 export function collectStaleSensors(
   hass: HomeAssistant,
@@ -91,14 +78,14 @@ export function collectStaleSensors(
 ): { count: number; sampleId?: string } {
   let count = 0;
   let sampleId: string | undefined;
-  for (const [entityId, state] of Object.entries(hass.states)) {
+  for (const entityId of Object.keys(hass.states)) {
     if (!entityId.startsWith('sensor.')) continue;
-    if (!isMeasurementSensor(state as HassEntity)) continue;
-    if (!isStateStale(state as HassEntity, thresholdMs, now)) continue;
+    const state = hass.states[entityId] as HassEntity;
+    if (!isMeasurementSensor(state) || !isStateStale(state, thresholdMs, now)) continue;
     if (Registry.isExcludedByLabel(entityId)) continue;
     if (Registry.isHiddenByConfig(entityId)) continue;
     if (Registry.getEntity(entityId)?.hidden) continue;
-    if (!sampleId) sampleId = entityId;
+    if (sampleId === undefined) sampleId = entityId;
     count++;
   }
   return { count, sampleId };

@@ -1,22 +1,24 @@
-// ====================================================================
-// Viewport helpers (generate-time)
-// ====================================================================
-// Oriel resolves a few layout choices from the viewport at generate()
-// time (same approach as the favorite_entities viewport map). This is a
-// per-load decision — the dashboard re-generates on load/navigation, so
-// a phone gets the phone layout and a desktop the desktop one; it does
-// not reflow live on window resize.
+// Layout choices that depend on the width the dashboard loads at.
+//
+// Generation runs when the dashboard loads, so the answer is read
+// once from the current window width: a phone gets the phone layout
+// and a wide screen the wide one. Resizing the window afterwards
+// does not regenerate anything.
 
-/** True when rendering on a phone-width viewport (< 640px). */
+/** Widths below this many pixels count as phone-width. */
+const PHONE_WIDTH_LIMIT_PX = 640;
+
+/** True when there is a window and it is narrower than the phone limit. */
 export function isPhoneViewport(): boolean {
-  return typeof window !== 'undefined' && window.innerWidth < 640;
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth < PHONE_WIDTH_LIMIT_PX;
 }
 
 /**
- * grid_options that force a card full-width (one per row) on phones only,
- * leaving the responsive default on larger screens. Spread into a card
- * config: `...phoneFullWidth()`. Avoids cramped 2-up tiles whose names
- * truncate on narrow screens, without changing desktop density.
+ * A fragment to spread into a card config that makes the card span
+ * the full row on phone-width viewports and leaves the responsive
+ * grid to decide otherwise. Useful for tiles whose names would be
+ * squeezed by a two-across layout on a narrow screen.
  */
 export function phoneFullWidth(): { grid_options?: { columns: 'full' } } {
   return isPhoneViewport() ? { grid_options: { columns: 'full' } } : {};

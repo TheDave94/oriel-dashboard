@@ -1,72 +1,57 @@
-// ====================================================================
-// safe-localize — render translation strings with whitelisted HTML
-// ====================================================================
-// Translation files contain a small amount of formatting markup
-// (`<strong>`, `<em>`). Earlier code piped these through
-// `unsafeHTML(localize(...))` — a supply-chain XSS sink: a translation
-// PR claiming "just translations" could inject `<script>`, `<img
-// onerror=...>` or any other tag.
+// Rendering translated strings that contain a little markup.
 //
-// This helper parses the translation string and renders ONLY the
-// whitelisted tags as actual HTML. Every other tag becomes literal
-// text (auto-escaped by Lit). Closes review §S-1.
+// Translation text occasionally wraps a word in `<strong>` or `<em>`
+// for emphasis. Those two bare tags are turned into real elements;
+// everything else in the string is emitted as plain text, which Lit
+// escapes. A translation therefore cannot introduce scripts, images,
+// links or handler attributes into the editor pages that render it,
+// however hostile the contributed string is.
 //
-// Allowed tags:
-//   <strong>…</strong>
-//   <em>…</em>
-//
-// Tags must:
-//   - have no attributes (`<strong class="foo">` → literal text)
-//   - be properly closed in the same string
-//
-// Unknown tags pass through as escaped text. No way for a hostile
-// translation to execute scripts or break out of the parent context.
-// ====================================================================
+// A tag only qualifies when it is written bare — exactly `<strong>`
+// or `<em>`, with nothing between the name and the closing bracket —
+// and is closed by the matching tag later in the same string. The
+// contents are processed recursively, so an allowed tag may contain
+// the other one.
 
 import { html, type TemplateResult } from 'lit';
 
-const ALLOWED_TAGS = new Set(['strong', 'em']);
+/**
+ * One complete, bare `<strong>…</strong>` or `<em>…</em>` span. The
+ * `>` right after the name is what leaves attributed spellings such
+ * as `<strong class="x">` unmatched, and the back-reference requires
+ * the closing tag to carry the same name. The lazy body keeps nested
+ * allowed tags inside the outer match instead of ending it early.
+ *
+ * Built fresh on every call: the recursive rendering of a span's
+ * contents runs the same scan, and a shared global expression would
+ * have its `lastIndex` moved by the inner scan mid-iteration.
+ */
+function allowedSpanPattern(): RegExp {
+  return /<(strong|em)>([\s\S]*?)<\/\1>/g;
+}
+
+/** Render one allowed span as its element, processing its contents first. */
+function renderAllowedSpan(tag: string, innerText: string): TemplateResult {
+  const inner = renderLocalized(innerText);
+  return tag === 'strong' ? html`<strong>${inner}</strong>` : html`<em>${inner}</em>`;
+}
 
 /**
- * Tokenize a localized string into a sequence of Lit template parts.
- * Returns a single TemplateResult composed of text + allowed
- * inline-formatting tags.
- *
- * Hostile input examples (all rendered as escaped text):
- *   "<script>alert(1)</script>"                  → literal text
- *   "<img src=x onerror=alert(1)>"               → literal text
- *   "<strong onclick='evil()'>foo</strong>"      → literal text (attrs rejected)
- *   "<a href='javascript:evil()'>x</a>"          → literal text
- *
- * Friendly input:
- *   "Click <strong>here</strong> to continue"    → renders <strong>here</strong>
- *   "Press <em>Tab</em> for next"                → renders <em>Tab</em>
+ * Turn a localized string into Lit template parts: `<strong>` and
+ * `<em>` spans become elements, and all other text — including any
+ * other markup, attributed tags, and unmatched allowed tags — stays
+ * literal text.
  */
 export function renderLocalized(input: string): TemplateResult {
-  // Regex: match exactly `<tag>…</tag>` for tag in {strong, em}. No
-  // attributes allowed (the `[^a-z]` after the tag name ensures we
-  // don't accidentally match `<strongfoo>`).
-  // Lazy `.*?` so nested allowed tags work (in practice translations
-  // don't nest, but be safe).
-  const tagRe = /<(strong|em)>([\s\S]*?)<\/\1>/g;
+  const allowedSpan = allowedSpanPattern();
   const parts: Array<string | TemplateResult> = [];
   let cursor = 0;
   let match: RegExpExecArray | null;
-  while ((match = tagRe.exec(input)) !== null) {
+  while ((match = allowedSpan.exec(input)) !== null) {
     if (match.index > cursor) parts.push(input.slice(cursor, match.index));
-    const tag = match[1] as string;
-    const inner = match[2] as string;
-    if (ALLOWED_TAGS.has(tag)) {
-      // Recurse so allowed tags can contain allowed tags (rare but safe).
-      parts.push(tag === 'strong'
-        ? html`<strong>${renderLocalized(inner)}</strong>`
-        : html`<em>${renderLocalized(inner)}</em>`);
-    } else {
-      parts.push(match[0]);
-    }
-    cursor = tagRe.lastIndex;
+    parts.push(renderAllowedSpan(match[1] as string, match[2] as string));
+    cursor = allowedSpan.lastIndex;
   }
   if (cursor < input.length) parts.push(input.slice(cursor));
-  // Lit auto-escapes string children → safe.
   return html`${parts}`;
 }

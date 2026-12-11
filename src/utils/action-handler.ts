@@ -1,22 +1,17 @@
-// ====================================================================
-// HA action-handler integration — shared utility
-// ====================================================================
-// HA's frontend registers a global `<action-handler>` custom element
-// that custom cards bind to in order to support tap / hold /
-// double-tap, including keyboard activation (Enter / Space) when the
-// target has `tabindex`.
+// Binding tap / hold / double-tap gestures to a node.
 //
-// Used by oriel-zone-presence-card (per-zone dot), oriel-summary-
-// card (the whole tile), and any future card that needs richer-than-
-// `@click` interaction. Identical contract to HA's official
-// `actionHandler` directive — we expose a `bindActionHandler(node,
-// opts)` helper because the directive itself isn't exported as a
-// loose function we can call outside Lit's template flow.
+// Home Assistant's frontend provides one shared `action-handler`
+// element. Giving it a node and an options object makes that node
+// emit `action` events whose `detail.action` is 'tap', 'hold' or
+// 'double_tap'; a focusable node also answers Enter / Space with a
+// tap. The cards using this helper (area, summary, sparkline and
+// zone-presence) all read that detail field and branch on the three
+// values above, and they pass options such as `{ hasHold: true }` to
+// say which gestures to recognise.
 //
-// References:
-//   developers.home-assistant.io/docs/frontend/custom-ui/custom-card/
-//   home-assistant/frontend → src/panels/lovelace/common/directives/action-handler-directive.ts
-// ====================================================================
+// The shared element is found in the document body, or created there
+// when the frontend has not installed one yet, and is then reused
+// for every later binding in the page.
 
 export interface ActionHandlerOptions {
   hasHold?: boolean;
@@ -24,59 +19,51 @@ export interface ActionHandlerOptions {
   disabled?: boolean;
 }
 
-type ActionHandlerElement = HTMLElement & {
+/** The slice of HA's shared gesture element this module relies on. */
+type SharedGestureElement = HTMLElement & {
   bind: (el: HTMLElement, opts: ActionHandlerOptions) => void;
 };
 
-let _actionHandlerEl: ActionHandlerElement | null = null;
+let sharedElement: SharedGestureElement | null = null;
 
-/**
- * Locate (or lazily create) HA's `<action-handler>` element. It's a
- * singleton in the document body; HA frontends register it on first
- * use of the directive, so it normally exists by the time any custom
- * card mounts. We create it defensively in case it doesn't.
- */
-function getActionHandler(): ActionHandlerElement {
-  if (_actionHandlerEl) return _actionHandlerEl;
-  const existing = document.body.querySelector('action-handler') as ActionHandlerElement | null;
+function resolveSharedElement(): SharedGestureElement {
+  if (sharedElement) return sharedElement;
+  const existing = document.body.querySelector('action-handler') as SharedGestureElement | null;
   if (existing) {
-    _actionHandlerEl = existing;
-    return _actionHandlerEl;
+    sharedElement = existing;
+    return sharedElement;
   }
-  const el = document.createElement('action-handler') as ActionHandlerElement;
-  document.body.appendChild(el);
-  _actionHandlerEl = el;
-  return _actionHandlerEl;
+  const created = document.createElement('action-handler') as SharedGestureElement;
+  document.body.appendChild(created);
+  sharedElement = created;
+  return sharedElement;
 }
 
 /**
- * Bind HA's action-handler to a DOM node. The node will fire a single
- * `action` CustomEvent with `detail.action ∈ 'tap' | 'hold' |
- * 'double_tap'` matching the user's gesture. Keyboard Enter / Space
- * also fire 'tap' when the node has `tabindex`.
- *
- * Lifecycle: HA's `<action-handler>` element attaches its listeners
- * directly to `el`. When the bound node is GC'd (e.g. the card is
- * removed from the DOM), the listeners go with it — no manual
- * `unbind` step is needed.
+ * Hand `el` to HA's shared gesture element together with `opts`.
+ * When the element in the document is not (yet) upgraded to the
+ * custom element that provides `bind`, binding is simply skipped.
  */
 export function bindActionHandler(el: HTMLElement, opts: ActionHandlerOptions): void {
-  const handler = getActionHandler();
+  const handler = resolveSharedElement();
+  // Call through the element so its `bind` keeps its own receiver.
   if (typeof handler.bind === 'function') {
     handler.bind(el, opts);
   }
 }
 
 /**
- * For tests / harnesses that reset DOM between cases. Production
- * code doesn't need to call this — the action-handler element lives
- * for the lifetime of the document.
+ * Forget the cached shared element so the next bind looks it up in
+ * the document again. The element itself stays in the body; this
+ * only matters to test harnesses that rebuild the DOM between cases.
  */
 export function _resetActionHandlerForTesting(): void {
-  _actionHandlerEl = null;
+  sharedElement = null;
 }
 
+/** Payload carried by the `action` events the binding produces. */
 export type ActionHandlerEventDetail = {
   action: 'tap' | 'hold' | 'double_tap';
 };
+
 export type ActionHandlerEvent = CustomEvent<ActionHandlerEventDetail>;
