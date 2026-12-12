@@ -3308,6 +3308,15 @@ class OrielEditor extends LitElement {
           // Whole-section config: keep section-level fields (column_span,
           // visibility, ...) intact instead of unwrapping to cards only.
           entry.parsed_config = parsed as Record<string, any>;
+        } else if (
+          parsed &&
+          typeof parsed === 'object' &&
+          (parsed as Record<string, unknown>).strategy
+        ) {
+          // A native section strategy carries no `cards` — it builds its own.
+          // Wrapping it in a list would turn it into a one-card section, which
+          // the renderer drops (upstream 543).
+          entry.parsed_config = parsed as Record<string, any>;
         } else if (parsed && typeof parsed === 'object') {
           entry.parsed_config = [parsed as Record<string, any>];
         } else {
