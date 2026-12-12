@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.13.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.12.1...v5.13.0) (2026-12-12)
+
+
+### Features
+
+* **strategy:** overview blocks can be section strategies ([#341](https://github.com/TheDave94/oriel-dashboard/issues/341)) ([31f0ec6](https://github.com/TheDave94/oriel-dashboard/commit/31f0ec63fdec93b760a2a4c454e3395da732b9e0))
+
 ## [5.12.1](https://github.com/TheDave94/oriel-dashboard/compare/v5.12.0...v5.12.1) (2026-12-12)
 
 
