@@ -20,12 +20,6 @@ interface HaFormSchemaItem {
   required?: boolean;
 }
 
-export interface SimpleConfigEditorConfig {
-  schema: HaFormSchemaItem[];
-  /** Translation key prefix for labels (e.g. `card.oriel-summary-card`). */
-  labelPrefix: string;
-}
-
 /**
  * Build a one-off `<oriel-simple-config-editor>` element configured
  * with the given schema + label prefix. Each custom card constructs

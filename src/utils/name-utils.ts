@@ -282,10 +282,6 @@ export function getVisibleAreasFromHass(
  * so the `hass` argument is accepted for signature symmetry and not
  * read.
  */
-export function isEntityHiddenOrDisabled(entity: EntityRegistryEntry, _hass: HomeAssistant): boolean {
-  return Registry.isEntityExcludedWithStateCategory(entity.entity_id);
-}
-
 /**
  * Sort comparator ordering entity ids by `last_changed`, newest
  * first. Ids without a state compare equal (0), leaving their

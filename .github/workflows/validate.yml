@@ -214,13 +214,24 @@ jobs:
           # section-height recorder) both live in core, since LazyCard and
           # the other cards import from the same module graph. ~2KB
           # gzipped; ~1KB headroom kept.
+          # v5.1 — raised 78 → 84 KB deliberately, not by drift. Core was
+          # sitting at 78/78 with zero headroom: the next feature to land in
+          # core (rather than views or editor) would have failed this budget
+          # and blocked every merge, on whoever happened to touch it. The
+          # 6 KB reserve is sized to absorb ordinary growth without another
+          # bump. If core reaches 84 the answer is to SPLIT it, not to raise
+          # it again: the two locales (en + de JSON, imported by localize.ts)
+          # are the largest movable block, and a lazy second-locale import is
+          # the obvious cut — the reason it has not been done is that it makes
+          # the first paint of a German dashboard English until the chunk
+          # lands, which is a real regression to weigh first.
           # v4.28 — raised 75 → 78 KB to absorb the review-wave card fixes
           # (reactive guards + pool invalidation in the group cards,
           # SummaryCard count alignment, RoutinesCard label filtering) and
           # the maintenance-view wave's shared utils (category-inclusive
           # update query, version gate) that live in core. ~2KB gzipped;
           # ~2KB headroom kept.
-          check "oriel-core.*.js.gz" 78
+          check "oriel-core.*.js.gz" 84
           check "oriel-views.*.js.gz" 20
           check "oriel-editor.*.js.gz" 80
           check "oriel-lit.*.js.gz" 25

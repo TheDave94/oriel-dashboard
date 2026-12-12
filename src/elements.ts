@@ -64,4 +64,3 @@ export const ORIEL_ELEMENTS = [
   ...INTERNAL_TAGS,
 ] as const;
 
-export type OrielElementTag = (typeof ORIEL_ELEMENTS)[number];

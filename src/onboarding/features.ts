@@ -87,7 +87,6 @@ function hasCustomElement(tag: string): boolean {
  * fall back to "at least 1 user (you)" for them.
  */
 
-
 // -- Registry ---------------------------------------------------------
 
 export const FEATURE_REGISTRY: FeatureEntry[] = [
@@ -261,28 +260,3 @@ export function findFeature(id: string): FeatureEntry | undefined {
   return FEATURE_REGISTRY.find((f) => f.id === id);
 }
 
-export function isFeatureActive(
-  id: string,
-  config: Record<string, unknown>,
-  hass: HomeAssistant,
-): boolean {
-  const f = findFeature(id);
-  if (!f) return false;
-  if (!f.detect(hass).installed) return false;
-  return f.isEnabled ? f.isEnabled(config) : false;
-}
-
-export function groupByCategory(): Record<FeatureCategory, FeatureEntry[]> {
-  const out: Record<FeatureCategory, FeatureEntry[]> = {
-    layout: [],
-    tiles: [],
-    panel: [],
-    users: [],
-    data: [],
-    integration: [],
-  };
-  for (const f of FEATURE_REGISTRY) {
-    out[f.category].push(f);
-  }
-  return out;
-}
