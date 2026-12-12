@@ -13,6 +13,7 @@ import { Registry } from '../Registry';
 import { trackHassUpdate, debugLog, timeStart, timeEnd } from '../utils/debug';
 import { localize } from '../utils/localize';
 import { getBatteryEntities, SECURITY_EXCLUDED_PLATFORMS } from '../utils/entity-filter';
+import { effectiveCoverState } from '../utils/cover-state';
 import { bindActionHandler, type ActionHandlerEvent } from '../utils/action-handler';
 
 declare global {
@@ -45,6 +46,8 @@ interface SummaryCardConfig {
   // Show a delta against yesterday's count at the same time. Costs one
   // history request on mount plus an hourly refresh. Default false.
   show_delta?: boolean;
+  /** Covers whose hardware reads backwards (upstream 17). */
+  cover_inverted_entities?: string[];
 }
 
 interface TilePresentation {
@@ -508,7 +511,9 @@ class OrielSummaryCard extends LitElement {
 
       case 'covers':
         for (const id of this._relevantEntityIds) {
-          const s = hass.states[id]?.state;
+          // A cover the user flagged as reading backwards counts by what they
+          // see, not by what the integration reports (upstream 17).
+          const s = effectiveCoverState(id, hass.states[id]?.state, this._config);
           if (s === 'open' || s === 'opening') count++;
         }
         return count;
