@@ -134,6 +134,7 @@ files and re-records the corpus in the same commit.
 | D47 | `AreasSection` takes a registry reader and the config (audit P2.12, slice 3) | landed | [D47-areas-section-reader.md](deltas/D47-areas-section-reader.md) |
 | D48 | `OverviewSection` takes a registry reader and the config (audit P2.12, slice 4) | landed | [D48-overview-section-reader.md](deltas/D48-overview-section-reader.md) |
 | D49 | Nine utils take a `RegistryReader`; `src/utils/` has no static reads (audit P2.12, slice 5) | landed | [D49-utils-registry-reader.md](deltas/D49-utils-registry-reader.md) |
+| D50 | Views and cards take a registry reader; no static content reads remain (audit P2.12, slice 6) | landed | [D50-views-and-cards-reader.md](deltas/D50-views-and-cards-reader.md) |
 
 
 ## 5. What I will not churn, and why

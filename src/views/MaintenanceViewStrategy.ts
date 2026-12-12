@@ -182,8 +182,8 @@ export function buildMaintenanceActivitySection(
 // -- Collecting what belongs on the view ---------------------------------
 
 /** Update entities currently offering an update (state `on`). */
-function pendingUpdateIds(hass: HomeAssistant): string[] {
-  return Registry.getUpdateEntityIds().filter((id) => hass.states[id]?.state === 'on');
+function pendingUpdateIds(registry: RegistryReader, hass: HomeAssistant): string[] {
+  return registry.getUpdateEntityIds().filter((id) => hass.states[id]?.state === 'on');
 }
 
 const UNREADABLE_BATTERY_STATES = new Set(['unavailable', 'unknown', 'none', 'restarting']);
@@ -240,12 +240,12 @@ function criticalBatteryIds(registry: RegistryReader, hass: HomeAssistant, confi
  * problem, not a device outage, so partial failures do not qualify;
  * devices with no visible entities cannot be represented at all.
  */
-function fullyUnavailableDevices(hass: HomeAssistant): UnavailableDevice[] {
+function fullyUnavailableDevices(registry: RegistryReader, hass: HomeAssistant): UnavailableDevice[] {
   const rollups: UnavailableDevice[] = [];
 
   for (const deviceId of Object.keys(hass.devices ?? {})) {
-    const visibleIds = Registry.getEntityIdsForDevice(deviceId).filter(
-      (entityId) => !Registry.isEntityExcluded(entityId) && hass.states[entityId] !== undefined
+    const visibleIds = registry.getEntityIdsForDevice(deviceId).filter(
+      (entityId) => !registry.isEntityExcluded(entityId) && hass.states[entityId] !== undefined
     );
     if (visibleIds.length === 0) continue;
     if (!visibleIds.every((entityId) => hass.states[entityId]?.state === 'unavailable')) {
@@ -254,7 +254,7 @@ function fullyUnavailableDevices(hass: HomeAssistant): UnavailableDevice[] {
 
     const representativeId = visibleIds[0];
     if (!representativeId) continue;
-    const device = Registry.getDevice(deviceId);
+    const device = registry.getDevice(deviceId);
     rollups.push({
       representativeId,
       name: device?.name_by_user || device?.name || representativeId,
@@ -270,9 +270,9 @@ class OrielViewMaintenance extends HTMLElement {
     Registry.initialize(hass, dashboard);
     const registry = Registry.reader();
 
-    const pending = pendingUpdateIds(hass);
+    const pending = pendingUpdateIds(registry, hass);
     const critical = criticalBatteryIds(registry, hass, dashboard);
-    const unavailable = fullyUnavailableDevices(hass);
+    const unavailable = fullyUnavailableDevices(registry, hass);
 
     const candidates: (LovelaceSectionConfig | null)[] = [
       buildNativeMaintenanceSection(hass),

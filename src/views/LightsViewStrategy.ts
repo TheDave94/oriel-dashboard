@@ -35,6 +35,9 @@ class OrielViewLights extends HTMLElement {
     hass: HomeAssistant,
   ): Promise<LovelaceViewConfig> {
     const dashboard: OrielConfig = config.dashboardConfig || config.config || {};
+    // The dashboard strategy already initialized the snapshot; this binds a
+    // reader to it rather than reaching for the class at each call site.
+    const registry = Registry.reader();
     const density = resolveDensity(dashboard);
     const bubbleDrawers =
       dashboard.use_bubble_drawers === true && isBubbleCardInstalled();
@@ -65,7 +68,7 @@ class OrielViewLights extends HTMLElement {
     // card's rewired taps to resolve.
     if (bubbleDrawers) {
       const popups = buildBubblePopupSection(
-        Registry.getVisibleEntityIdsForDomain('light'),
+        registry.getVisibleEntityIdsForDomain('light'),
         hass,
       );
       if (popups) sections.push(popups);

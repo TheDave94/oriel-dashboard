@@ -282,7 +282,7 @@ class OrielCoversGroupCard extends LitElement {
   }
 
   private seedPool(hass: HomeAssistant): string[] {
-    return Registry.getVisibleEntityIdsForDomain('cover').filter((id) => {
+    return Registry.reader().getVisibleEntityIdsForDomain('cover').filter((id) => {
       const st = hass.states[id];
       if (!st) return false;
       const dc = fieldsOf(st).device_class;
@@ -338,10 +338,10 @@ class OrielCoversGroupCard extends LitElement {
   private areaFor(id: string): string | null {
     if (!this.areaMemo) this.areaMemo = new Map();
     if (this.areaMemo.has(id)) return this.areaMemo.get(id) ?? null;
-    const entry = Registry.getEntity(id);
+    const entry = Registry.reader().getEntity(id);
     let areaId: string | null = entry?.area_id ?? null;
     if (!areaId && entry?.device_id) {
-      const dev = Registry.getDevice(entry.device_id);
+      const dev = Registry.reader().getDevice(entry.device_id);
       areaId = dev?.area_id ?? null;
     }
     this.areaMemo.set(id, areaId);
