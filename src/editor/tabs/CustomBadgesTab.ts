@@ -5,12 +5,16 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import type { OrielConfig, CustomBadge } from '../../types/strategy';
 import { localize } from '../../utils/localize';
+import type { HomeAssistant } from '../../types/homeassistant';
 
 export interface CustomBadgesTabContext {
   config: OrielConfig;
+  hass: HomeAssistant;
   onAdd: () => void;
   onRemove: (index: number) => void;
   onUpdateYaml: (index: number, yamlString: string) => void;
+  /** '' clears the area, putting the badge back on the dashboard header. */
+  onTargetAreaChange: (index: number, areaId: string) => void;
 }
 
 function renderBadgeItem(
@@ -29,6 +33,24 @@ function renderBadgeItem(
       <div class="custom-item-header">
         <strong>${localize('editor.new_badge')} #${index + 1}</strong>
         <button class="btn-remove" @click=${() => ctx.onRemove(index)}>&#x2715;</button>
+      </div>
+      <div class="custom-item-field">
+        <label>${localize('editor.target_area')}:</label>
+        <select
+          @change=${(e: Event) =>
+            ctx.onTargetAreaChange(index, (e.target as HTMLSelectElement).value)}
+        >
+          <option value="" ?selected=${!badge.target_area}>${localize('editor.target_area_none')}</option>
+          ${Object.values(ctx.hass.areas)
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map(
+              (area) => html`
+                <option value=${area.area_id} ?selected=${badge.target_area === area.area_id}>
+                  ${area.name}
+                </option>
+              `,
+            )}
+        </select>
       </div>
       <textarea
         rows="4"

@@ -2534,9 +2534,11 @@ class OrielEditor extends LitElement {
     if (!this._hass) return html``;
     return renderCustomBadgesTab({
       config: this._config,
+      hass: this._hass,
       onAdd: () => this._addCustomBadge(),
       onRemove: (index) => this._removeCustomBadge(index),
       onUpdateYaml: (index, yamlString) => this._updateCustomBadgeYaml(index, yamlString),
+      onTargetAreaChange: (index, areaId) => this._setCustomBadgeTargetArea(index, areaId),
     });
   }
 
@@ -3337,6 +3339,18 @@ class OrielEditor extends LitElement {
     const updated: OrielConfig = { ...this._config };
     if (remaining.length === 0) delete updated.custom_badges;
     else updated.custom_badges = remaining;
+    this._config = updated;
+    this._fireConfigChanged(updated);
+  }
+
+  private _setCustomBadgeTargetArea(index: number, areaId: string): void {
+    const badges: CustomBadge[] = [...(this._config.custom_badges ?? [])];
+    if (!badges[index]) return;
+    const entry: CustomBadge = { ...badges[index] };
+    if (areaId) entry.target_area = areaId;
+    else delete entry.target_area;
+    badges[index] = entry;
+    const updated: OrielConfig = { ...this._config, custom_badges: badges };
     this._config = updated;
     this._fireConfigChanged(updated);
   }
