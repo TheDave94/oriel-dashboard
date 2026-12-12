@@ -331,6 +331,57 @@ export function readMeasuredHeights(storeKey: string): Record<string, number> {
  * good measurements. Failures (quota, private mode) are silently
  * ignored: the estimator covers for missing data.
  */
+/**
+ * Store bookkeeping so the measurement cache cannot grow without bound.
+ *
+ * One key per dashboard+view, and a user who visits many views over months
+ * would otherwise accumulate them forever: nothing ever removed a key, not
+ * even when a view was deleted. The index records when each key was last
+ * written and the oldest are evicted past `MAX_MEASUREMENT_KEYS`.
+ */
+const MEASUREMENT_INDEX_KEY = `${SECTION_HEIGHTS_STORAGE_PREFIX}:__index`;
+
+/** Views whose measurements are kept. Far more than a home has. */
+export const MAX_MEASUREMENT_KEYS = 40;
+
+interface MeasurementIndexEntry {
+  key: string;
+  at: number;
+}
+
+function readMeasurementIndex(): MeasurementIndexEntry[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(MEASUREMENT_INDEX_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (e): e is MeasurementIndexEntry =>
+        typeof e === 'object' && e !== null && typeof (e as MeasurementIndexEntry).key === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Record a write and evict the least recently written keys past the cap. */
+function touchMeasurementIndex(storeKey: string): void {
+  try {
+    const now = Date.now();
+    const index = readMeasurementIndex().filter((e) => e.key !== storeKey);
+    index.push({ key: storeKey, at: now });
+    // Oldest first; a stable sort keeps ties in insertion order.
+    index.sort((a, b) => a.at - b.at);
+    while (index.length > MAX_MEASUREMENT_KEYS) {
+      const evicted = index.shift();
+      if (evicted) globalThis.localStorage?.removeItem(evicted.key);
+    }
+    globalThis.localStorage?.setItem(MEASUREMENT_INDEX_KEY, JSON.stringify(index));
+  } catch {
+    /* storage unavailable — nothing to evict */
+  }
+}
+
 export function writeMeasuredHeights(storeKey: string, heights: Record<string, number>): void {
   try {
     const fresh: Record<string, number> = {};
@@ -344,6 +395,7 @@ export function writeMeasuredHeights(storeKey: string, heights: Record<string, n
         ? fresh
         : { ...existing, ...fresh };
     globalThis.localStorage?.setItem(storeKey, JSON.stringify(next));
+    touchMeasurementIndex(storeKey);
   } catch {
     /* storage unavailable — estimator remains the source */
   }

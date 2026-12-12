@@ -19,6 +19,7 @@ import {
   measurementStoreKey,
   writeMeasuredHeights,
   readMeasuredHeights,
+  MAX_MEASUREMENT_KEYS,
 } from '../../src/utils/section-packing';
 import type { LovelaceSectionConfig } from '../../src/types/lovelace';
 
@@ -352,5 +353,47 @@ describe('measured heights store', () => {
     expect(readMeasuredHeights(STORE)).toEqual({});
     writeMeasuredHeights(STORE, { 'A#0': 100 });
     expect(readMeasuredHeights(STORE)).toEqual({ 'A#0': 100 });
+  });
+});
+
+// ====================================================================
+// Measurement cache eviction (2026-12-12 audit)
+// ====================================================================
+// One localStorage key per dashboard+view, and nothing ever removed one —
+// not even when a view was deleted. A user who visits many views accumulated
+// them forever. The store now keeps the most recently written
+// MAX_MEASUREMENT_KEYS and evicts the oldest.
+// ====================================================================
+describe('measured heights store — bounded growth', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('keeps every key until the cap is reached', () => {
+    for (let i = 0; i < MAX_MEASUREMENT_KEYS; i++) {
+      writeMeasuredHeights(`k${i}`, { 'section#0': 100 + i });
+    }
+    for (let i = 0; i < MAX_MEASUREMENT_KEYS; i++) {
+      expect(localStorage.getItem(`k${i}`), `k${i} should survive`).not.toBeNull();
+    }
+  });
+
+  it('evicts the least recently written key past the cap', () => {
+    for (let i = 0; i < MAX_MEASUREMENT_KEYS + 3; i++) {
+      writeMeasuredHeights(`k${i}`, { 'section#0': 100 });
+    }
+    expect(localStorage.getItem('k0')).toBeNull();
+    expect(localStorage.getItem('k1')).toBeNull();
+    expect(localStorage.getItem('k2')).toBeNull();
+    expect(localStorage.getItem(`k${MAX_MEASUREMENT_KEYS + 2}`)).not.toBeNull();
+  });
+
+  it('re-writing a key keeps it alive instead of evicting it', () => {
+    for (let i = 0; i < MAX_MEASUREMENT_KEYS; i++) {
+      writeMeasuredHeights(`k${i}`, { 'section#0': 100 });
+    }
+    // Refresh the oldest, then add a new one: k0 must survive, k1 must go.
+    writeMeasuredHeights('k0', { 'section#0': 120 });
+    writeMeasuredHeights('new', { 'section#0': 90 });
+    expect(localStorage.getItem('k0')).not.toBeNull();
+    expect(localStorage.getItem('k1')).toBeNull();
   });
 });
