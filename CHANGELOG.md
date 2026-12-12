@@ -6,6 +6,14 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.15.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.14.0...v5.15.0) (2026-12-12)
+
+
+### Features
+
+* **overview:** the voice FAB uses the view's native footer ([#344](https://github.com/TheDave94/oriel-dashboard/issues/344)) ([7ac2dd0](https://github.com/TheDave94/oriel-dashboard/commit/7ac2dd0f555275704ded2bd536849f70d8fdfc35))
+* **sections:** per-section theme and background ([#345](https://github.com/TheDave94/oriel-dashboard/issues/345)) ([dd32b60](https://github.com/TheDave94/oriel-dashboard/commit/dd32b60e94f8a4cf65a38d5851bdff0c4160856a))
+
 ## [5.14.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.13.0...v5.14.0) (2026-12-12)
 
 
