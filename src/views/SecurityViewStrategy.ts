@@ -19,6 +19,7 @@ import { packSections } from '../utils/section-packing';
 import type { LovelaceViewConfig, LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import type { OrielConfig } from '../types/strategy';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { effectiveCoverState, type CoverInversionConfig } from '../utils/cover-state';
 import { localize } from '../utils/localize';
 import { SECURITY_EXCLUDED_PLATFORMS } from '../utils/entity-filter';
@@ -35,8 +36,8 @@ interface SecurityViewStrategyParams {
 // `no_dboard` label that hides entities from the dashboard entirely.
 const SECTLOG_SILENCED_LABEL = 'no_seclog';
 
-function optedOutOfLog(entityId: string): boolean {
-  const labels = Registry.getEntity(entityId)?.labels;
+function optedOutOfLog(registry: RegistryReader, entityId: string): boolean {
+  const labels = registry.getEntity(entityId)?.labels;
   return labels?.includes(SECTLOG_SILENCED_LABEL) ?? false;
 }
 
@@ -47,6 +48,7 @@ function optedOutOfLog(entityId: string): boolean {
  * or when nothing would be listed. Exported for tests.
  */
 export function buildActivitySection(
+  registry: RegistryReader,
   hass: HomeAssistant,
   dashboardConfig: OrielConfig,
   securityEntityIds: string[]
@@ -54,8 +56,8 @@ export function buildActivitySection(
   if (dashboardConfig.show_security_activity === false) return null;
   if (hass.config?.components?.includes('logbook') !== true) return null;
 
-  const watched = [...securityEntityIds, ...Registry.getVisibleEntityIdsForDomain('person')].filter(
-    (entityId) => !optedOutOfLog(entityId)
+  const watched = [...securityEntityIds, ...registry.getVisibleEntityIdsForDomain('person')].filter(
+    (entityId) => !optedOutOfLog(registry, entityId)
   );
   if (watched.length === 0) return null;
 
@@ -141,8 +143,8 @@ const OPENING_CLASSES = new Set(['door', 'window', 'garage_door', 'opening']);
 const HAZARD_CLASSES = new Set(['smoke', 'gas', 'heat']);
 const UNREADABLE = new Set(['unavailable', 'unknown']);
 
-function hasSwitchSibling(deviceId: string): boolean {
-  return Registry.getEntityIdsForDevice(deviceId).some((sibling) => sibling.startsWith('switch.'));
+function hasSwitchSibling(registry: RegistryReader, deviceId: string): boolean {
+  return registry.getEntityIdsForDevice(deviceId).some((sibling) => sibling.startsWith('switch.'));
 }
 
 /**
@@ -152,7 +154,7 @@ function hasSwitchSibling(deviceId: string): boolean {
  * follows its relay), so they are dropped; platforms on the security
  * exclusion list are dropped too (see entity-filter).
  */
-function groupFor(entityId: string, deviceClass: string | undefined): GroupKey | null {
+function groupFor(registry: RegistryReader, entityId: string, deviceClass: string | undefined): GroupKey | null {
   if (entityId.startsWith('lock.')) return 'locks';
 
   if (entityId.startsWith('cover.')) {
@@ -171,9 +173,9 @@ function groupFor(entityId: string, deviceClass: string | undefined): GroupKey |
 
   if (!entityId.startsWith('binary_sensor.')) return null;
 
-  const entry = Registry.getEntity(entityId);
+  const entry = registry.getEntity(entityId);
   if (entry?.platform && SECURITY_EXCLUDED_PLATFORMS.has(entry.platform)) return null;
-  if (deviceClass === 'opening' && entry?.device_id && hasSwitchSibling(entry.device_id)) {
+  if (deviceClass === 'opening' && entry?.device_id && hasSwitchSibling(registry, entry.device_id)) {
     return null;
   }
   if (deviceClass && OPENING_CLASSES.has(deviceClass)) return 'openings';
@@ -181,7 +183,7 @@ function groupFor(entityId: string, deviceClass: string | undefined): GroupKey |
   return deviceClass === 'moisture' ? 'waterLeak' : null;
 }
 
-function collectGroups(hass: HomeAssistant): GroupMap {
+function collectGroups(registry: RegistryReader, hass: HomeAssistant): GroupMap {
   const groups: GroupMap = {
     locks: [],
     doors: [],
@@ -193,14 +195,14 @@ function collectGroups(hass: HomeAssistant): GroupMap {
   };
 
   const candidates = ['lock', 'cover', 'binary_sensor'].flatMap((domain) =>
-    Registry.getVisibleEntityIdsForDomain(domain)
+    registry.getVisibleEntityIdsForDomain(domain)
   );
   for (const entityId of candidates) {
     const state = hass.states[entityId];
     if (!state) continue;
     // The `no_security` label keeps an entity out of this view only.
-    if (Registry.isExcludedFromSecurity(entityId)) continue;
-    const group = groupFor(entityId, state.attributes?.device_class);
+    if (registry.isExcludedFromSecurity(entityId)) continue;
+    const group = groupFor(registry, entityId, state.attributes?.device_class);
     if (group) groups[group].push(entityId);
   }
   return groups;
@@ -381,8 +383,9 @@ class OrielViewSecurity extends HTMLElement {
   static async generate(config: SecurityViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
     const dashboard = config.config || {};
     Registry.initialize(hass, dashboard);
+    const registry = Registry.reader();
 
-    const groups = collectGroups(hass);
+    const groups = collectGroups(registry, hass);
 
     const sections: LovelaceSectionConfig[] = [];
     for (const spec of GROUP_SPECS) {
@@ -397,7 +400,7 @@ class OrielViewSecurity extends HTMLElement {
 
     const cameraIds =
       dashboard.show_cameras_in_security === true
-        ? Registry.getVisibleEntityIdsForDomain('camera').filter((entityId) => hass.states[entityId] !== undefined)
+        ? registry.getVisibleEntityIdsForDomain('camera').filter((entityId) => hass.states[entityId] !== undefined)
         : [];
     const cameras = buildCamerasSection(cameraIds, dashboard.show_camera_view === true);
     if (cameras) sections.push(cameras);
@@ -406,13 +409,13 @@ class OrielViewSecurity extends HTMLElement {
     // camera motion events appear too), but not the hand-picked
     // extras. It leads the view unless configured to trail it.
     const watched = [...GROUP_SPECS.flatMap((spec) => groups[spec.key]), ...cameraIds];
-    const activity = buildActivitySection(hass, dashboard, watched);
+    const activity = buildActivitySection(registry, hass, dashboard, watched);
     if (activity) {
       if (dashboard.security_activity_position === 'end') sections.push(activity);
       else sections.unshift(activity);
     }
 
-    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(Registry.reader(), sections, hass) : sections;
+    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(registry, sections, hass) : sections;
     return {
       type: 'sections',
       ...densePlacement(dashboard),

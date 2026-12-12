@@ -19,6 +19,7 @@ import type { RoomEntities, SensorEntities, RoomSectionKey, CustomCard, OrielCon
 import { DEFAULT_ROOM_SECTION_ORDER, VALID_ROOM_SECTION_KEYS } from '../types/strategy';
 import { stripAreaName, tileName, sortByLastChanged } from '../utils/name-utils';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { timeStart, timeEnd, debugLog } from '../utils/debug';
 import { localize } from '../utils/localize';
 import { resolveDensity } from '../utils/density';
@@ -349,11 +350,11 @@ interface RoomBadgeInputs {
  * stale measurement sensor (sensor domain only) is muted grey with a
  * clock-alert icon instead of its normal colour.
  */
-function buildRoomBadges(inputs: RoomBadgeInputs): LovelaceBadgeConfig[] {
+function buildRoomBadges(registry: RegistryReader, inputs: RoomBadgeInputs): LovelaceBadgeConfig[] {
   const { area, hass, dashboardConfig, groupsOptions, sensors } = inputs;
 
   const assignedSensorIfPresent = (entityId: string | null | undefined): string | null =>
-    entityId && hass.states[entityId] && !Registry.isEntityExcluded(entityId) ? entityId : null;
+    entityId && hass.states[entityId] && !registry.isEntityExcluded(entityId) ? entityId : null;
   const primaryTemp = assignedSensorIfPresent(area.temperature_entity_id);
   const primaryHumidity = assignedSensorIfPresent(area.humidity_entity_id);
 
@@ -483,7 +484,10 @@ interface CameraSectionInputs {
  * (light, motion, siren, battery, doorbell) ride along as glance
  * entities in that fixed order when the camera has any.
  */
-function buildCameraSections(inputs: CameraSectionInputs): LovelaceSectionConfig[] {
+function buildCameraSections(
+  registry: RegistryReader,
+  inputs: CameraSectionInputs
+): LovelaceSectionConfig[] {
   const { area, hass, dashboardConfig, cameraHero, cameraIds } = inputs;
   const sections: LovelaceSectionConfig[] = [];
   if (cameraIds.length === 0) return sections;
@@ -517,7 +521,7 @@ function buildCameraSections(inputs: CameraSectionInputs): LovelaceSectionConfig
     if (cameraId === heroExclude) continue;
     if (!hass.states[cameraId]) continue;
 
-    const companions = extractCameraCompanions(Registry.reader(), cameraId, hass, companionsEnabled);
+    const companions = extractCameraCompanions(registry, cameraId, hass, companionsEnabled);
     if (!hasAnyCompanion(companions)) {
       cameraCards.push({
         type: 'custom:oriel-camera-card',
@@ -877,14 +881,14 @@ function buildMiscCards(
  * excluded actionable pin must not point at a pop-up that does not
  * exist on this view.
  */
-function buildPinsSection(ctx: TileContext): LovelaceSectionConfig | null {
+function buildPinsSection(registry: RegistryReader, ctx: TileContext): LovelaceSectionConfig | null {
   const pinnedIds: string[] = ctx.dashboardConfig.room_pin_entities || [];
   const pinsForArea = pinnedIds.filter((entityId) => {
-    const entity = Registry.getEntity(entityId);
+    const entity = registry.getEntity(entityId);
     if (!entity) return false;
     if (entity.area_id) return entity.area_id === ctx.area.area_id;
     if (entity.device_id) {
-      const device = Registry.getDevice(entity.device_id);
+      const device = registry.getDevice(entity.device_id);
       if (device?.area_id === ctx.area.area_id) return true;
     }
     return false;
@@ -902,7 +906,7 @@ function buildPinsSection(ctx: TileContext): LovelaceSectionConfig | null {
       vertical: false,
       ...(pinStateContent.length > 0 ? { state_content: pinStateContent } : {}),
     };
-    return ctx.bubbleEnabled && isBubbleActionable(entityId) && !Registry.isEntityExcluded(entityId)
+    return ctx.bubbleEnabled && isBubbleActionable(entityId) && !registry.isEntityExcluded(entityId)
       ? withBubbleTapAction(tile, entityId)
       : tile;
   });
@@ -956,12 +960,12 @@ interface RoomModeInputs {
  * tile. A configured sticky entity adds the sticky-lock feature to
  * the same tile.
  */
-function buildRoomModeSection(inputs: RoomModeInputs): LovelaceSectionConfig | null {
+function buildRoomModeSection(registry: RegistryReader, inputs: RoomModeInputs): LovelaceSectionConfig | null {
   const { areaId, hass, dashboardConfig, areaOptions } = inputs;
   let roomModeEntity = areaOptions.room_mode_entity as string | undefined;
 
   if (!roomModeEntity) {
-    const candidates = Registry.getVisibleEntitiesForArea(areaId)
+    const candidates = registry.getVisibleEntitiesForArea(areaId)
       .map((entity) => entity.entity_id)
       .filter((entityId) => {
         const objectId = entityId.split('.')[1];
@@ -1109,9 +1113,10 @@ class OrielViewRoom extends HTMLElement {
     const dashboardConfig = config.dashboardConfig || {};
 
     Registry.initialize(hass, dashboardConfig);
+    const registry = Registry.reader();
     const groupsOptions: Record<string, any> = config.groups_options || {};
 
-    const visibleEntities = Registry.getVisibleEntitiesForArea(area.area_id);
+    const visibleEntities = registry.getVisibleEntitiesForArea(area.area_id);
     // Computed per generate: cheap (a scan of the registry platform field) and
     // it cannot go stale against a registry that changed since load.
     const managedClimate = betterThermostatManagedIds(
@@ -1126,7 +1131,7 @@ class OrielViewRoom extends HTMLElement {
     );
     applyGroupsOptions(roomEntities, groupsOptions);
 
-    const badges = buildRoomBadges({
+    const badges = buildRoomBadges(registry, {
       area,
       hass,
       dashboardConfig,
@@ -1144,7 +1149,7 @@ class OrielViewRoom extends HTMLElement {
       (dashboardConfig.areas_options?.[area.area_id] as Record<string, unknown>) || {};
 
     sections.push(
-      ...buildCameraSections({
+      ...buildCameraSections(registry, {
         area,
         hass,
         dashboardConfig,
@@ -1301,7 +1306,7 @@ class OrielViewRoom extends HTMLElement {
       (entityId) => scriptTile(entityId, tileCtx)
     );
 
-    const pinsSection = buildPinsSection(tileCtx);
+    const pinsSection = buildPinsSection(registry, tileCtx);
     if (pinsSection) groupSections.set('pins', pinsSection);
 
     const { effectiveOrder, seenKeys } = resolveRoomSectionOrder(dashboardConfig, area.area_id);
@@ -1317,7 +1322,7 @@ class OrielViewRoom extends HTMLElement {
       }
     }
 
-    const roomModeSection = buildRoomModeSection({
+    const roomModeSection = buildRoomModeSection(registry, {
       areaId: area.area_id,
       hass,
       dashboardConfig,

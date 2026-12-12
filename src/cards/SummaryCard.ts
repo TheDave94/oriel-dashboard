@@ -373,7 +373,7 @@ class OrielSummaryCard extends LitElement {
     if (Registry.isEntityExcludedWithStateCategory(id)) return false;
     // The security surface honours the `no_security` label; other summaries
     // have no reason to.
-    if (this._config.summary_type === 'security' && Registry.isExcludedFromSecurity(id)) return false;
+    if (this._config.summary_type === 'security' && Registry.reader().isExcludedFromSecurity(id)) return false;
     return true;
   }
 
@@ -391,19 +391,19 @@ class OrielSummaryCard extends LitElement {
 
     switch (this._config.summary_type) {
       case 'lights':
-        result = Registry.getVisibleEntityIdsForDomain('light').filter(
+        result = Registry.reader().getVisibleEntityIdsForDomain('light').filter(
           (id) => hass.states[id] && this._isEntityRelevant(id, hass.states[id])
         );
         break;
 
       case 'switches':
-        result = Registry.getVisibleEntityIdsForDomain('switch').filter(
+        result = Registry.reader().getVisibleEntityIdsForDomain('switch').filter(
           (id) => hass.states[id] && this._isEntityRelevant(id, hass.states[id])
         );
         break;
 
       case 'covers':
-        result = Registry.getVisibleEntityIdsForDomain('cover').filter((id) => {
+        result = Registry.reader().getVisibleEntityIdsForDomain('cover').filter((id) => {
           const state = hass.states[id];
           if (!state) return false;
           if (!this._isEntityRelevant(id, state)) return false;
@@ -415,12 +415,12 @@ class OrielSummaryCard extends LitElement {
 
       case 'security': {
         result = [];
-        for (const id of Registry.getVisibleEntityIdsForDomain('lock')) {
+        for (const id of Registry.reader().getVisibleEntityIdsForDomain('lock')) {
           if (hass.states[id] && this._isEntityRelevant(id, hass.states[id])) {
             result.push(id);
           }
         }
-        for (const id of Registry.getVisibleEntityIdsForDomain('cover')) {
+        for (const id of Registry.reader().getVisibleEntityIdsForDomain('cover')) {
           const state = hass.states[id];
           if (!state || !this._isEntityRelevant(id, state)) continue;
           const coverClass = state.attributes?.device_class;
@@ -428,10 +428,10 @@ class OrielSummaryCard extends LitElement {
             result.push(id);
           }
         }
-        for (const id of Registry.getVisibleEntityIdsForDomain('binary_sensor')) {
+        for (const id of Registry.reader().getVisibleEntityIdsForDomain('binary_sensor')) {
           const state = hass.states[id];
           if (!state || !this._isEntityRelevant(id, state)) continue;
-          const entry = Registry.getEntity(id);
+          const entry = Registry.reader().getEntity(id);
           if (entry?.platform && SECURITY_EXCLUDED_PLATFORMS.has(entry.platform)) continue;
           const sensorClass = state.attributes?.device_class;
           if (sensorClass === undefined || !SECURITY_SENSOR_CLASSES.has(sensorClass)) continue;
@@ -439,7 +439,7 @@ class OrielSummaryCard extends LitElement {
           // one alongside their primary switch, mirroring the relay
           // rather than a real opening contact.
           if (sensorClass === 'opening' && entry?.device_id) {
-            const siblings = Registry.getEntityIdsForDevice(entry.device_id);
+            const siblings = Registry.reader().getEntityIdsForDevice(entry.device_id);
             if (siblings.some((sid) => sid.startsWith('switch.'))) continue;
           }
           result.push(id);
@@ -460,7 +460,7 @@ class OrielSummaryCard extends LitElement {
         // One thermostat per room: a Better Thermostat entity already drives its
         // real TRVs (upstream 21).
         result = withoutManagedClimate(
-          Registry.getVisibleEntityIdsForDomain('climate'),
+          Registry.reader().getVisibleEntityIdsForDomain('climate'),
           betterThermostatManagedIds(hass, Object.values(hass.entities ?? {}))
         ).filter((id) => hass.states[id] && this._isEntityRelevant(id, hass.states[id]));
         break;

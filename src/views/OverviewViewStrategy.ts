@@ -431,6 +431,7 @@ function notificationSection(dashboardConfig: OrielConfig): LovelaceSectionConfi
  * no drawer.
  */
 async function bubblePopupSectionForOverview(
+  registry: RegistryReader,
   dashboardConfig: OrielConfig,
   hass: HomeAssistant
 ): Promise<LovelaceSectionConfig | null> {
@@ -438,7 +439,7 @@ async function bubblePopupSectionForOverview(
   const { isBubbleCardInstalled, buildBubblePopupSection, collectBubbleCandidates } =
     await import('../utils/bubble-integration');
   if (!isBubbleCardInstalled()) return null;
-  const candidates = collectBubbleCandidates(hass, (id) => Registry.isEntityExcluded(id));
+  const candidates = collectBubbleCandidates(hass, (id) => registry.isEntityExcluded(id));
   return buildBubblePopupSection(candidates, hass);
 }
 
@@ -498,9 +499,9 @@ function buildConfiguredHeaderBadges(
     let firstUnavailableId: string | undefined;
     for (const [entityId, state] of Object.entries(hass.states)) {
       if (state.state !== 'unavailable') continue;
-      if (Registry.isExcludedByLabel(entityId)) continue;
-      if (Registry.isHiddenByConfig(entityId)) continue;
-      if (Registry.getEntity(entityId)?.hidden) continue;
+      if (registry.isExcludedByLabel(entityId)) continue;
+      if (registry.isHiddenByConfig(entityId)) continue;
+      if (registry.getEntity(entityId)?.hidden) continue;
       if (!firstUnavailableId) firstUnavailableId = entityId;
       unavailableCount++;
     }
@@ -532,7 +533,7 @@ function buildConfiguredHeaderBadges(
 
   const nowPlayingBadges: LovelaceBadgeConfig[] = [];
   if (dashboardConfig.show_now_playing_badge === true) {
-    const playingId = Registry.getVisibleEntityIdsForDomain('media_player').find((id) => {
+    const playingId = registry.getVisibleEntityIdsForDomain('media_player').find((id) => {
       const state = Reflect.get(hass.states as Record<string, unknown>, id) as { state?: string } | undefined;
       return state?.state === 'playing';
     });
@@ -552,7 +553,7 @@ function buildConfiguredHeaderBadges(
   if (dashboardConfig.show_updates_badge === true) {
     let pendingCount = 0;
     let firstPendingId: string | undefined;
-    for (const id of Registry.getUpdateEntityIds()) {
+    for (const id of registry.getUpdateEntityIds()) {
       const state = Reflect.get(hass.states as Record<string, unknown>, id) as { state?: string } | undefined;
       if (state?.state === 'on') {
         pendingCount++;
@@ -628,7 +629,7 @@ class OrielViewOverview extends HTMLElement {
     const { getRoomVisibilityChecker } = await import('../utils/visibility');
     const roomVisible = getRoomVisibilityChecker(dashboardConfig, hass);
     const visibleAreas = getVisibleAreas(
-      Registry.areas,
+      registry.areas,
       dashboardConfig.areas_display,
       dashboardConfig.use_default_area_sort
     ).filter((area) => roomVisible(area.area_id));
@@ -737,7 +738,7 @@ class OrielViewOverview extends HTMLElement {
     const notification = notificationSection(dashboardConfig);
     if (notification) overviewSections.unshift(notification);
 
-    const bubblePopups = await bubblePopupSectionForOverview(dashboardConfig, hass);
+    const bubblePopups = await bubblePopupSectionForOverview(registry, dashboardConfig, hass);
     if (bubblePopups) overviewSections.push(bubblePopups);
 
     const pluginContributions = await pluginOverviewContributions(dashboardConfig, hass);

@@ -14,6 +14,7 @@ import { packSections } from '../utils/section-packing';
 import type { LovelaceViewConfig, LovelaceSectionConfig, LovelaceCardConfig } from '../types/lovelace';
 import type { OrielConfig } from '../types/strategy';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 import {
   extractCameraCompanions,
@@ -25,11 +26,11 @@ interface CameraViewStrategyParams {
   config?: OrielConfig;
 }
 
-function getAreaIdForEntity(entityId: string): string | null {
-  const entity = Registry.getEntity(entityId);
+function getAreaIdForEntity(registry: RegistryReader, entityId: string): string | null {
+  const entity = registry.getEntity(entityId);
   let areaId: string | null = entity?.area_id ?? null;
   if (!areaId && entity?.device_id) {
-    const device = Registry.getDevice(entity.device_id);
+    const device = registry.getDevice(entity.device_id);
     areaId = device?.area_id ?? null;
   }
   return areaId;
@@ -80,9 +81,10 @@ class OrielViewCamera extends HTMLElement {
   ): Promise<LovelaceViewConfig> {
     // Ensure Registry is initialized (idempotent — no-op if already done)
     Registry.initialize(hass, config.config || {});
+    const registry = Registry.reader();
 
     const strategyConfig = config.config || {};
-    const cameraIds = Registry.getVisibleEntityIdsForDomain('camera').filter(
+    const cameraIds = registry.getVisibleEntityIdsForDomain('camera').filter(
       (id) => hass.states[id] !== undefined,
     );
     const companionsEnabled = sanitizeCompanionList(strategyConfig.room_camera_companions);
@@ -91,7 +93,7 @@ class OrielViewCamera extends HTMLElement {
     const byArea = new Map<string, string[]>();
     const ungrouped: string[] = [];
     for (const cameraId of cameraIds) {
-      const areaId = getAreaIdForEntity(cameraId);
+      const areaId = getAreaIdForEntity(registry, cameraId);
       if (areaId && hass.areas?.[areaId]) {
         const list = byArea.get(areaId) || [];
         list.push(cameraId);

@@ -177,8 +177,16 @@ export interface RegistryReader {
   getDevice(deviceId: string): DeviceRegistryEntry | undefined;
   /** The `no_dboard` label. */
   isExcludedByLabel(entityId: string): boolean;
+  /** The `no_security` label: out of the security view only. */
+  isExcludedFromSecurity(entityId: string): boolean;
   /** Listed under a config `hidden` option. */
   isHiddenByConfig(entityId: string): boolean;
+  /** All areas, in registry order. */
+  areas: AreaRegistryEntry[];
+  /** The area an entity resolves to (own assignment, else its device's). */
+  getAreaIdForEntity(entityId: string): string | null;
+  /** Ids that exist only in `hass.states`, with the same exclusions. */
+  getStateOnlyEntityIdsForDomain(domain: string): string[];
   /** Update entities, including the category-carrying ones firmware ships as. */
   getUpdateEntityIds(): string[];
   isEntityExcluded(entityId: string): boolean;
@@ -328,7 +336,33 @@ class Registry {
       getEntityIdsForDomain: (domain) => snapshot.idsByDomain.get(domain) ?? [],
       getDevice: (deviceId) => snapshot.deviceById.get(deviceId),
       isExcludedByLabel: (entityId) => snapshot.labelExcludedIds.has(entityId),
+      isExcludedFromSecurity: (entityId) =>
+        snapshot.entryById.get(entityId)?.labels?.includes('no_security') === true,
       isHiddenByConfig: (entityId) => snapshot.configHiddenIds.has(entityId),
+      areas: snapshot.areaSnapshot,
+      getAreaIdForEntity: (entityId) => {
+        const entry = snapshot.entryById.get(entityId);
+        if (!entry) return null;
+        if (entry.area_id) return entry.area_id;
+        if (!entry.device_id) return null;
+        const device = snapshot.deviceById.get(entry.device_id);
+        return device?.area_id ?? null;
+      },
+      getStateOnlyEntityIdsForDomain: (domain) => {
+        const states = Registry.liveHass?.states;
+        if (!states) return [];
+        const out: string[] = [];
+        for (const entityId of Object.keys(states)) {
+          if (entityId.split('.')[0] !== domain) continue;
+          if (snapshot.entryById.has(entityId)) continue;
+          if (snapshot.labelExcludedIds.has(entityId)) continue;
+          if (snapshot.configHiddenIds.has(entityId)) continue;
+          const category = (states[entityId]?.attributes as { entity_category?: unknown })?.entity_category;
+          if (category !== undefined) continue;
+          out.push(entityId);
+        }
+        return out;
+      },
       getUpdateEntityIds: () => Registry.getUpdateEntityIds(),
       // Same rule as the static getter, read from the snapshot instead of the
       // current one: labelled, config-hidden, registry-hidden, or categorised.

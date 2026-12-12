@@ -15,6 +15,7 @@ import { packSections } from '../utils/section-packing';
 import type { LovelaceViewConfig, LovelaceSectionConfig } from '../types/lovelace';
 import type { OrielConfig } from '../types/strategy';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { betterThermostatManagedIds, withoutManagedClimate } from '../utils/climate-dedup';
 import { localize } from '../utils/localize';
 import { applyAreaContextToSections, showAreaInSummaries } from '../utils/name-utils';
@@ -68,6 +69,7 @@ function bucketFor(stateValue: string, hvacAction: string | undefined): ClimateB
  * area land in a trailing section so nothing is lost.
  */
 function areaGroupedSections(
+  registry: RegistryReader,
   climateIds: string[],
   hass: HomeAssistant,
   bubbleDrawers: boolean
@@ -75,7 +77,7 @@ function areaGroupedSections(
   const byArea = new Map<string, string[]>();
   const unassigned: string[] = [];
   for (const id of climateIds) {
-    const areaId = Registry.getAreaIdForEntity(id);
+    const areaId = registry.getAreaIdForEntity(id);
     if (!areaId) {
       unassigned.push(id);
       continue;
@@ -123,6 +125,7 @@ class OrielViewClimate extends HTMLElement {
   ): Promise<LovelaceViewConfig> {
     const dashboard: OrielConfig = config.config || {};
     Registry.initialize(hass, dashboard);
+    const registry = Registry.reader();
 
     const bubbleDrawers =
       dashboard.use_bubble_drawers === true && isBubbleCardInstalled();
@@ -132,8 +135,8 @@ class OrielViewClimate extends HTMLElement {
     const managedClimate = betterThermostatManagedIds(hass, Object.values(hass.entities ?? {}));
     const climateIds = withoutManagedClimate(
       [
-        ...Registry.getVisibleEntityIdsForDomain('climate'),
-        ...Registry.getStateOnlyEntityIdsForDomain('climate'),
+        ...registry.getVisibleEntityIdsForDomain('climate'),
+        ...registry.getStateOnlyEntityIdsForDomain('climate'),
       ],
       managedClimate
     ).filter((id) => hass.states[id] !== undefined);
@@ -175,7 +178,7 @@ class OrielViewClimate extends HTMLElement {
       } as LovelaceSectionConfig);
     }
     if (dashboard.climate_group_by_area === true) {
-      sections.push(...areaGroupedSections(climateIds, hass, bubbleDrawers));
+      sections.push(...areaGroupedSections(registry, climateIds, hass, bubbleDrawers));
     }
     for (const { bucket, textKey, icon } of dashboard.climate_group_by_area === true || reactive ? [] : BUCKETS) {
       const entities = byBucket[bucket];

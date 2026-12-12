@@ -246,7 +246,7 @@ class OrielLightsGroupCard extends LitElement {
     if (Array.isArray(wanted) && wanted.length > 0) {
       return wanted.filter((id) => id.startsWith('light.') && this.stateOf(id) !== undefined);
     }
-    return Registry.getVisibleEntityIdsForDomain('light').filter((id) => this.stateOf(id) !== undefined);
+    return Registry.reader().getVisibleEntityIdsForDomain('light').filter((id) => this.stateOf(id) !== undefined);
   }
 
   private visibleLights(pool?: Iterable<string>): string[] {
@@ -283,10 +283,10 @@ class OrielLightsGroupCard extends LitElement {
   private areaOf(id: string): string | null {
     if (!this.areaCache) this.areaCache = new Map();
     if (this.areaCache.has(id)) return this.areaCache.get(id) ?? null;
-    const entry = Registry.getEntity(id);
+    const entry = Registry.reader().getEntity(id);
     let areaId: string | null = entry?.area_id ?? null;
     if (!areaId && entry?.device_id) {
-      const dev = Registry.getDevice(entry.device_id);
+      const dev = Registry.reader().getDevice(entry.device_id);
       areaId = dev?.area_id ?? null;
     }
     this.areaCache.set(id, areaId);
