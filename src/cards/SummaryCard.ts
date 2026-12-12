@@ -15,6 +15,7 @@ import { localize } from '../utils/localize';
 import { getBatteryEntities, SECURITY_EXCLUDED_PLATFORMS } from '../utils/entity-filter';
 import { effectiveCoverState } from '../utils/cover-state';
 import { bindActionHandler, type ActionHandlerEvent } from '../utils/action-handler';
+import { betterThermostatManagedIds, withoutManagedClimate } from '../utils/climate-dedup';
 
 declare global {
   interface Window {
@@ -456,9 +457,12 @@ class OrielSummaryCard extends LitElement {
         break;
 
       case 'climate':
-        result = Registry.getVisibleEntityIdsForDomain('climate').filter(
-          (id) => hass.states[id] && this._isEntityRelevant(id, hass.states[id])
-        );
+        // One thermostat per room: a Better Thermostat entity already drives its
+        // real TRVs (upstream 21).
+        result = withoutManagedClimate(
+          Registry.getVisibleEntityIdsForDomain('climate'),
+          betterThermostatManagedIds(hass, Object.values(hass.entities ?? {}))
+        ).filter((id) => hass.states[id] && this._isEntityRelevant(id, hass.states[id]));
         break;
 
       default:

@@ -36,6 +36,7 @@ import {
 // single source of truth shared with the Bubble pop-up control builder.
 import { fanSupportsSpeed, mediaPlayerSupportsPlayback } from '../utils/domain-features';
 import { applyTileActions, coverStateContent } from '../utils/tile-actions';
+import { betterThermostatManagedIds } from '../utils/climate-dedup';
 
 /** Fresh, empty domain buckets for one room's entities. */
 function emptyRoomBuckets(): RoomEntities {
@@ -204,7 +205,8 @@ interface CategorizedRoomEntities {
 function categorizeAreaEntities(
   visibleEntities: EntityRegistryEntry[],
   hass: HomeAssistant,
-  dashboardConfig: OrielConfig
+  dashboardConfig: OrielConfig,
+  managedClimate: Set<string>
 ): CategorizedRoomEntities {
   const rooms = emptyRoomBuckets();
   const sensors = emptySensorBuckets();
@@ -239,7 +241,9 @@ function categorizeAreaEntities(
         rooms.scenes.push(entityId);
         break;
       case 'climate':
-        rooms.climate.push(entityId);
+        // A Better Thermostat entity already drives its real TRVs; listing both
+        // shows the room twice (upstream 21).
+        if (!managedClimate.has(entityId)) rooms.climate.push(entityId);
         break;
       case 'media_player':
         rooms.media_player.push(entityId);
@@ -1108,10 +1112,17 @@ class OrielViewRoom extends HTMLElement {
     const groupsOptions: Record<string, any> = config.groups_options || {};
 
     const visibleEntities = Registry.getVisibleEntitiesForArea(area.area_id);
+    // Computed per generate: cheap (a scan of the registry platform field) and
+    // it cannot go stale against a registry that changed since load.
+    const managedClimate = betterThermostatManagedIds(
+      hass,
+      Object.values(hass.entities ?? {})
+    );
     const { rooms: roomEntities, sensors: sensorEntities } = categorizeAreaEntities(
       visibleEntities,
       hass,
-      dashboardConfig
+      dashboardConfig,
+      managedClimate
     );
     applyGroupsOptions(roomEntities, groupsOptions);
 
