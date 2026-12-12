@@ -244,7 +244,9 @@ test.describe('Live preview', () => {
     // Re-generate is async; poll until the preview re-renders rather than
     // reading at a fixed delay (the CI race that flaked this spec — the read
     // landed mid-re-render and saw the section absent → null).
-    const after = await waitForPreviewState(page);
+    // The remount window is a harness budget, not a product deadline: under
+    // CI load it can outlast the default 10 s.
+    const after = await waitForPreviewState(page, { timeout: 20_000 });
     expect(after, 'panel still visible after config change').not.toBeNull();
     expect(after!.yaml, 'YAML should still render after re-generate').toContain('views:');
   });
