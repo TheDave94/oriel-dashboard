@@ -727,17 +727,13 @@ class OrielViewOverview extends HTMLElement {
       overviewSections.push(pluginSection);
     }
 
-    if (dashboardConfig.show_voice_fab === true) {
-      overviewSections.push({
-        type: 'grid',
-        cards: [
-          {
-            type: 'custom:oriel-voice-fab',
-            grid_options: { columns: 'full', rows: 0 },
-          } as LovelaceCardConfig,
-        ],
-      });
-    }
+    // The voice FAB lives in the view's native footer, not in a section: the
+    // footer is what HA keeps pinned above the scrolling content, which is what
+    // the card was faking with a full-width grid row (audit P1.6).
+    const voiceFabFooter =
+      dashboardConfig.show_voice_fab === true
+        ? { card: { type: 'custom:oriel-voice-fab' } as LovelaceCardConfig }
+        : undefined;
 
     if (dashboardConfig.panel_mode === 'wall') {
       overviewSections.push({
@@ -766,7 +762,8 @@ class OrielViewOverview extends HTMLElement {
     return createOverviewView(
       overviewSections,
       [...personBadges, ...configuredBadges, ...pluginContributions.badges],
-      dashboardConfig
+      dashboardConfig,
+      voiceFabFooter
     );
   }
 }
