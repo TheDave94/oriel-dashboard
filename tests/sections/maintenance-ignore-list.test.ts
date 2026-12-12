@@ -19,6 +19,9 @@ beforeEach(() => {
   Registry.resetForTesting();
 });
 
+/** The reader for whatever snapshot the test just initialized. */
+const registryFor = () => Registry.reader();
+
 const hass = () =>
   makeHass({
     areas: [{ area_id: 'garden', name: 'Garden' }],
@@ -35,21 +38,21 @@ const tiles = (section: any): string[] =>
 describe('maintenance ignore list', () => {
   it('shows every pending update when nothing is configured', () => {
     Registry.initialize(hass(), {} as OrielConfig);
-    const section = createMaintenanceSection(hass(), true);
+    const section = createMaintenanceSection(registryFor(), hass(), true);
     expect(tiles(section)).toEqual(['update.camera_firmware', 'update.core']);
   });
 
   it('drops an ignored entity id', () => {
     const cfg = { maintenance_ignored_entities: ['update.camera_firmware'] } as OrielConfig;
     Registry.initialize(hass(), cfg);
-    const section = createMaintenanceSection(hass(), true, false, cfg);
+    const section = createMaintenanceSection(registryFor(), hass(), true, false, cfg);
     expect(tiles(section)).toEqual(['update.core']);
   });
 
   it('drops every update on an ignored device', () => {
     const cfg = { maintenance_ignored_devices: ['cam'] } as OrielConfig;
     Registry.initialize(hass(), cfg);
-    const section = createMaintenanceSection(hass(), true, false, cfg);
+    const section = createMaintenanceSection(registryFor(), hass(), true, false, cfg);
     expect(tiles(section)).toEqual(['update.core']);
   });
 
@@ -58,13 +61,13 @@ describe('maintenance ignore list', () => {
       maintenance_ignored_entities: ['update.camera_firmware', 'update.core'],
     } as OrielConfig;
     Registry.initialize(hass(), cfg);
-    expect(createMaintenanceSection(hass(), true, false, cfg)).toBeNull();
+    expect(createMaintenanceSection(registryFor(), hass(), true, false, cfg)).toBeNull();
   });
 
   it('ignores ids that are not pending without disturbing the rest', () => {
     const cfg = { maintenance_ignored_entities: ['update.not_here'] } as OrielConfig;
     Registry.initialize(hass(), cfg);
-    const section = createMaintenanceSection(hass(), true, false, cfg);
+    const section = createMaintenanceSection(registryFor(), hass(), true, false, cfg);
     expect(tiles(section)).toHaveLength(2);
   });
 });

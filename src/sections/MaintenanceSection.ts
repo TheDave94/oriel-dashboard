@@ -1,6 +1,6 @@
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
-import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 import type { OrielConfig } from '../types/strategy';
 
@@ -28,24 +28,25 @@ function updateIsPending(hass: HomeAssistant, entityId: string): boolean {
  * Whether the user asked for this update to stay out of the row, by entity
  * id or by the device the entity belongs to.
  */
-function isIgnored(entityId: string, config: OrielConfig | undefined): boolean {
+function isIgnored(registry: RegistryReader, entityId: string, config: OrielConfig | undefined): boolean {
   if (!config) return false;
   if (config.maintenance_ignored_entities?.includes(entityId)) return true;
   const devices = config.maintenance_ignored_devices;
   if (!devices || devices.length === 0) return false;
-  const deviceId = Registry.getEntity(entityId)?.device_id;
+  const deviceId = registry.getEntity(entityId)?.device_id;
   return typeof deviceId === 'string' && devices.includes(deviceId);
 }
 
 /** All update ids, in registry order, whose update is still waiting. */
 function pendingUpdateIdsInRegistryOrder(
+  registry: RegistryReader,
   hass: HomeAssistant,
   config?: OrielConfig
 ): string[] {
   const pending: string[] = [];
-  for (const entityId of Registry.getUpdateEntityIds()) {
+  for (const entityId of registry.getUpdateEntityIds()) {
     if (!updateIsPending(hass, entityId)) continue;
-    if (isIgnored(entityId, config)) continue;
+    if (isIgnored(registry, entityId, config)) continue;
     pending.push(entityId);
   }
   return pending;
@@ -73,6 +74,7 @@ function pendingUpdateTile(entityId: string): LovelaceCardConfig {
 }
 
 export function createMaintenanceSection(
+  registry: RegistryReader,
   hass: HomeAssistant,
   enabled: boolean,
   hideHeading: boolean = false,
@@ -80,7 +82,7 @@ export function createMaintenanceSection(
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const pendingIds = pendingUpdateIdsInRegistryOrder(hass, config);
+  const pendingIds = pendingUpdateIdsInRegistryOrder(registry, hass, config);
   if (pendingIds.length === 0) return null;
 
   const cards = pendingIds.map(pendingUpdateTile);

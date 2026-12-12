@@ -1,6 +1,6 @@
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
-import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 
 // Overview section for calendars: one built-in calendar card fed with
@@ -8,8 +8,8 @@ import { localize } from '../utils/localize';
 // strategy config. No calendars to show means no section at all.
 
 /** Calendar ids the registry reports visible and that also have a live state here. */
-function listedCalendarIds(hass: HomeAssistant): string[] {
-  return Registry.getVisibleEntityIdsForDomain('calendar').filter((entityId) => hass.states[entityId] !== undefined);
+function listedCalendarIds(registry: RegistryReader, hass: HomeAssistant): string[] {
+  return registry.getVisibleEntityIdsForDomain('calendar').filter((entityId) => hass.states[entityId] !== undefined);
 }
 
 /**
@@ -37,6 +37,7 @@ function titleCard(hideHeading: boolean): LovelaceCardConfig[] {
 }
 
 export function createAgendaSection(
+  registry: RegistryReader,
   hass: HomeAssistant,
   enabled: boolean,
   calendarEntities: string[] | undefined,
@@ -44,7 +45,7 @@ export function createAgendaSection(
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const chosen = chooseCalendars(listedCalendarIds(hass), calendarEntities);
+  const chosen = chooseCalendars(listedCalendarIds(registry, hass), calendarEntities);
   if (chosen.length === 0) return null;
 
   return {

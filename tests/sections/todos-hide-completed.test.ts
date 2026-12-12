@@ -33,7 +33,7 @@ const hass = () =>
 function section(): any {
   const h = hass();
   Registry.initialize(h, {});
-  return createTodosSection(h, true, undefined, false);
+  return createTodosSection(Registry.reader(), h, true, undefined, false);
 }
 
 const lists = (s: any): any[] => (s?.cards ?? []).filter((c: any) => c.type === 'todo-list');

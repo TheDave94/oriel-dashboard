@@ -1,6 +1,6 @@
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
-import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 
 // Overview section for to-do lists: one built-in todo-list card per
@@ -8,8 +8,8 @@ import { localize } from '../utils/localize';
 // nothing to list.
 
 /** Todo ids the registry reports visible and that also have a live state here. */
-function listedTodoIds(hass: HomeAssistant): string[] {
-  return Registry.getVisibleEntityIdsForDomain('todo').filter((entityId) => hass.states[entityId] !== undefined);
+function listedTodoIds(registry: RegistryReader, hass: HomeAssistant): string[] {
+  return registry.getVisibleEntityIdsForDomain('todo').filter((entityId) => hass.states[entityId] !== undefined);
 }
 
 /** Configured subset of the listed ids, or all listed ids when no subset is set. */
@@ -33,6 +33,7 @@ function titleCard(hideHeading: boolean): LovelaceCardConfig[] {
 }
 
 export function createTodosSection(
+  registry: RegistryReader,
   hass: HomeAssistant,
   enabled: boolean,
   todoEntities: string[] | undefined,
@@ -40,7 +41,7 @@ export function createTodosSection(
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const chosen = chooseTodos(listedTodoIds(hass), todoEntities);
+  const chosen = chooseTodos(listedTodoIds(registry, hass), todoEntities);
   if (chosen.length === 0) return null;
 
   return {

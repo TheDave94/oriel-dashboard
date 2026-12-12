@@ -20,6 +20,7 @@ import { findWeatherEntity } from '../utils/entity-filter';
 import { getVisibleAreas } from '../utils/name-utils';
 import { hideCompletedTodoItems } from '../utils/todo-card-options';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 
 import { createOverviewSection, createCustomCardsSection } from '../sections/OverviewSection';
 import { createAreasSection } from '../sections/AreasSection';
@@ -72,6 +73,8 @@ export const STRATEGY_SECTION_KEYS: readonly OverviewSectionKey[] = [
 
 export interface OverviewSectionContext {
   hass: HomeAssistant;
+  /** What the section builders may ask the registry (audit P2.12). */
+  registry: RegistryReader;
   dashboardConfig: OrielConfig;
   hiddenHeadings: Set<string>;
   visibleAreas: AreaRegistryEntry[];
@@ -100,6 +103,7 @@ export function overviewSectionContext(
     configured && hass.states[configured] ? configured : findWeatherEntity(hass);
   return {
     hass,
+    registry: Registry.registryReaderFor(hass, dashboardConfig),
     dashboardConfig,
     hiddenHeadings: new Set(dashboardConfig.hidden_section_headings || []),
     visibleAreas,
@@ -115,7 +119,7 @@ export function buildOverviewSection(
   key: OverviewSectionKey,
   ctx: OverviewSectionContext
 ): LovelaceSectionConfig | LovelaceSectionConfig[] | null {
-  const { hass, dashboardConfig, hiddenHeadings } = ctx;
+  const { hass, dashboardConfig, hiddenHeadings, registry } = ctx;
 
   switch (key) {
     case 'overview':
@@ -181,6 +185,7 @@ export function buildOverviewSection(
 
     case 'plants':
       return createPlantsSection(
+        registry,
         hass,
         dashboardConfig.show_plants_section === true,
         hiddenHeadings.has('plants'),
@@ -189,6 +194,7 @@ export function buildOverviewSection(
 
     case 'agenda':
       return createAgendaSection(
+        registry,
         hass,
         dashboardConfig.show_agenda_section === true,
         dashboardConfig.agenda_calendar_entities,
@@ -197,6 +203,7 @@ export function buildOverviewSection(
 
     case 'todos': {
       const section = createTodosSection(
+        registry,
         hass,
         dashboardConfig.show_todos_section === true,
         dashboardConfig.todos_entities,
@@ -210,6 +217,7 @@ export function buildOverviewSection(
 
     case 'persons':
       return createPersonsSection(
+        registry,
         hass,
         dashboardConfig.show_persons_section === true,
         hiddenHeadings.has('persons')
@@ -217,6 +225,7 @@ export function buildOverviewSection(
 
     case 'vacuums':
       return createVacuumsSection(
+        registry,
         hass,
         dashboardConfig.show_vacuums_section === true,
         hiddenHeadings.has('vacuums'),
@@ -225,6 +234,7 @@ export function buildOverviewSection(
 
     case 'maintenance':
       return createMaintenanceSection(
+        registry,
         hass,
         dashboardConfig.show_maintenance_section === true,
         hiddenHeadings.has('maintenance'),
