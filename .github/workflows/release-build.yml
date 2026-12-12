@@ -33,6 +33,8 @@ name: Release Build
 # install and proving they install. Either can be retried independently.
 
 on:
+  # Draft releases fire no `release` events at all, so the draft path is
+  # driven by an explicit dispatch from the release-please workflow.
   release:
     types: [published]
   workflow_dispatch:
@@ -50,16 +52,39 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ref: ${{ steps.ref.outputs.ref }}
+      tag: ${{ steps.ref.outputs.tag }}
       dist_files: ${{ steps.manifest.outputs.dist_files }}
     steps:
-      - name: Determine ref
+      - name: Determine ref and release id
         id: ref
+        # Runs BEFORE actions/checkout (no `origin` remote yet) and needs a
+        # token for the API lookups below.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "${{ github.event.inputs.tag }}" ]; then
-            echo "ref=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+          tag="${{ github.event.inputs.tag }}"
+          if [ -z "$tag" ]; then tag="${{ github.event.release.tag_name }}"; fi
+          if [ -z "$tag" ]; then echo "::error::no tag to build"; exit 1; fi
+
+          # Drafts are unreachable by tag everywhere (by-tag endpoint 404s,
+          # and so do `gh release view/upload/edit`); the listing exposes them.
+          rid=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .id" 2>/dev/null | head -1)
+          draft=false
+          ref="$tag"
+          if [ -n "$rid" ]; then
+            draft=$(gh api "repos/${GITHUB_REPOSITORY}/releases/$rid" --jq .draft 2>/dev/null || echo false)
+            if [ "$draft" = "true" ]; then
+              # A draft has a tag_name but no git tag yet; build its commit.
+              target=$(gh api "repos/${GITHUB_REPOSITORY}/releases/$rid" --jq .target_commitish)
+              if echo "$target" | grep -Eq '^[A-Za-z0-9._/-]+$'; then ref="$target"; fi
+            fi
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release_id=$rid" >> "$GITHUB_OUTPUT"
+          echo "is_draft=$draft" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "building $ref (tag $tag, id ${rid:-none}, draft=$draft)"
 
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
@@ -86,13 +111,42 @@ jobs:
         # from a genuinely missing file.
         run: echo "dist_files=$(ls dist | sort | tr '\n' ' ' | sed 's/ $//')" >> "$GITHUB_OUTPUT"
 
-      - name: Upload each dist file as an individual release asset
+      - name: Upload each dist file, then publish a draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cd dist
-          # --clobber overwrites any existing same-named asset (idempotent rerun).
-          gh release upload "${{ steps.ref.outputs.ref }}" * --clobber
+          set -e
+          tag="${{ steps.ref.outputs.tag }}"
+          rid="${{ steps.ref.outputs.release_id }}"
+          draft="${{ steps.ref.outputs.is_draft }}"
+
+          if [ "$draft" != "true" ] || [ -z "$rid" ]; then
+            # Published release: the tag exists, so the ordinary path is right.
+            gh release upload "$tag" dist/* --clobber
+            echo "uploaded by tag (release already published)"
+            exit 0
+          fi
+
+          # A draft cannot be uploaded to by tag, and its assets do not live on
+          # api.github.com either - uploads go to uploads.github.com. Both
+          # facts cost a CI run each to learn; they are the reason this is not
+          # a `gh release upload` line.
+          for f in dist/*; do
+            name=$(basename "$f")
+            curl -sS -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@$f" \
+              "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${rid}/assets?name=${name}" \
+              > /dev/null
+          done
+          echo "uploaded $(ls dist | wc -l) assets to draft $rid"
+
+          # Publish only now that every asset is attached: a failure above
+          # leaves an invisible draft instead of a release users can install
+          # with half its files missing.
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/$rid" -F draft=false > /dev/null
+          echo "published $tag"
 
   verify-install:
     name: Verify HACS install of published assets
@@ -113,7 +167,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.ref }}
+          TAG: ${{ needs.build.outputs.tag }}
           EXPECTED_ASSETS: ${{ needs.build.outputs.dist_files }}
         run: |
           set -u
