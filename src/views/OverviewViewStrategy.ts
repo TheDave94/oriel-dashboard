@@ -187,6 +187,26 @@ function withTodoCardOptions(
   return config.todos_hide_completed === true ? hideCompletedTodoItems(section) : section;
 }
 
+/**
+ * The HA-native visibility condition for one section, when the rule maps 1:1.
+ *
+ * `section_visibility` entries are `{entity, state}` — exactly HA's
+ * `{condition: 'state', entity, state}`. Anything else (role, time window, mode,
+ * `any`/`all`) has no native equivalent and stays a generate-time decision.
+ */
+function nativeVisibilityCondition(
+  config: OrielConfig,
+  key: string
+): Record<string, unknown> | null {
+  const rule = (config.section_visibility as Record<string, unknown> | undefined)?.[key] as
+    | { entity?: unknown; state?: unknown }
+    | undefined;
+  if (!rule || typeof rule !== 'object') return null;
+  if (Object.keys(rule).length !== 2) return null;
+  if (typeof rule.entity !== 'string' || typeof rule.state !== 'string') return null;
+  return { condition: 'state', entity: rule.entity, state: rule.state };
+}
+
 /** Bucket custom cards by the section key they target, preserving order. */
 function groupCardsBySectionTarget(cards: CustomCard[]): Map<string, CustomCard[]> {
   const byTarget = new Map<string, CustomCard[]>();
@@ -630,8 +650,19 @@ class OrielViewOverview extends HTMLElement {
       customCardsForSection: customCardsBySection.get('custom_cards') || [],
     });
     const sectionMap = new Map<string, LovelaceSectionConfig | LovelaceSectionConfig[] | null>();
+    // Rules that map 1:1 onto HA's own visibility condition are handed to HA
+    // instead of being resolved here (audit P1.7): the section then appears and
+    // disappears live, on the entity's state, without a regenerate.
+    const nativeVisibility = new Map<string, Array<Record<string, unknown>>>();
     for (const key of OVERVIEW_SECTION_KEYS) {
       const built = buildOverviewSection(key, sectionCtx);
+      const condition = nativeVisibilityCondition(dashboardConfig, key);
+      if (condition && built) {
+        nativeVisibility.set(key, [condition]);
+        for (const section of Array.isArray(built) ? built : [built]) {
+          (section as { visibility?: unknown[] }).visibility = [condition];
+        }
+      }
       sectionMap.set(key, built);
     }
 
@@ -663,7 +694,11 @@ class OrielViewOverview extends HTMLElement {
     );
 
     const { getSectionVisibilityChecker } = await import('../utils/visibility');
-    const sectionVisible = getSectionVisibilityChecker(dashboardConfig, hass);
+    const generateTimeVisible = getSectionVisibilityChecker(dashboardConfig, hass);
+    // A section whose rule HA can evaluate itself is never dropped here: dropping
+    // it would mean it could only come back on a regenerate (audit P1.7).
+    const sectionVisible = (key: string): boolean =>
+      nativeVisibility.has(key) ? true : generateTimeVisible(key);
 
     const { ordered: overviewSections, orphanedCards } = assembleSectionsInOrder({
       sectionMap,
