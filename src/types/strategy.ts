@@ -1336,6 +1336,12 @@ export interface WeatherSensorConfig {
   unit?: string;
   /** Round the numeric value to N decimals; omit to show the raw state. */
   round?: number;
+  /**
+   * Show this row only while the rule holds (upstream 394) — the same
+   * vocabulary sections use: entity/state, role, time window, mode, any/all.
+   * Unset: always shown.
+   */
+  visibility?: import('../utils/visibility').VisibilityRule;
 }
 
 // ====================================================================

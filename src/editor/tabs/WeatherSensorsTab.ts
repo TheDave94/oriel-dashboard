@@ -17,7 +17,11 @@ export interface WeatherSensorsTabContext {
   onSearchChange: (value: string) => void;
   onAddSensor: (entityId: string) => void;
   onRemoveSensor: (index: number) => void;
-  onUpdateSensor: (index: number, field: 'icon' | 'unit' | 'round', value: string) => void;
+  onUpdateSensor: (
+    index: number,
+    field: 'icon' | 'unit' | 'round' | 'vis_entity' | 'vis_state',
+    value: string,
+  ) => void;
 }
 
 export function renderWeatherSensorsTab(ctx: WeatherSensorsTabContext): TemplateResult {
@@ -78,6 +82,24 @@ export function renderWeatherSensorsTab(ctx: WeatherSensorsTabContext): Template
                           ctx.onUpdateSensor(index, 'round', (e.target as HTMLInputElement).value)}
                       />
                     </div>
+                  </div>
+                  <div class="custom-item-row">
+                    <input
+                      type="text"
+                      style="flex: 2;"
+                      placeholder=${localize('editor.weather_sensor_vis_entity')}
+                      .value=${sensor.visibility?.entity || ''}
+                      @change=${(e: Event) =>
+                        ctx.onUpdateSensor(index, 'vis_entity', (e.target as HTMLInputElement).value)}
+                    />
+                    <input
+                      type="text"
+                      style="flex: 1;"
+                      placeholder=${localize('editor.weather_sensor_vis_state')}
+                      .value=${sensor.visibility?.state || ''}
+                      @change=${(e: Event) =>
+                        ctx.onUpdateSensor(index, 'vis_state', (e.target as HTMLInputElement).value)}
+                    />
                   </div>
                 </div>
               `;

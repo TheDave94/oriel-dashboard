@@ -700,6 +700,8 @@
     "position_bottom": "Unten, nach den erzeugten Karten",
     "after_view": "Nach Ansicht platzieren",
     "after_view_placeholder": "Pfad einer erzeugten Ansicht, z. B. wohnzimmer (leer: am Ende)",
-    "after_view_desc": "Leer hängt die Ansicht ans Ende an — dort, wo eigene Ansichten immer standen."
+    "after_view_desc": "Leer hängt die Ansicht ans Ende an — dort, wo eigene Ansichten immer standen.",
+    "weather_sensor_vis_entity": "Nur anzeigen solange Entität (optional)",
+    "weather_sensor_vis_state": "…diesen Zustand hat (leer = an)"
   }
 }
