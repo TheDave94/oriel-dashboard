@@ -6,6 +6,15 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.7.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.6.1...v5.7.0) (2026-12-12)
+
+
+### Features
+
+* **custom-sections:** accept a native section strategy ([#320](https://github.com/TheDave94/oriel-dashboard/issues/320)) ([962382c](https://github.com/TheDave94/oriel-dashboard/commit/962382c91608294d279ca85da43dc688db539cb8))
+* **editor:** foldable settings sections that remember their state ([#325](https://github.com/TheDave94/oriel-dashboard/issues/325)) ([3d5646e](https://github.com/TheDave94/oriel-dashboard/commit/3d5646ea932f03a50a76083345c9b83e5169c8c2))
+* **views:** place a custom view after a named view ([#321](https://github.com/TheDave94/oriel-dashboard/issues/321)) ([40b944c](https://github.com/TheDave94/oriel-dashboard/commit/40b944c003dc179fb3591f76d6aeee93713fb664))
+
 ## [5.6.1](https://github.com/TheDave94/oriel-dashboard/compare/v5.6.0...v5.6.1) (2026-12-12)
 
 
