@@ -33,10 +33,13 @@ name: Release Build
 # install and proving they install. Either can be retried independently.
 
 on:
-  # Draft releases fire no `release` events at all, so the draft path is
-  # driven by an explicit dispatch from the release-please workflow.
-  release:
-    types: [published]
+  # No `release` trigger on purpose. Draft releases fire no events, so the
+  # build is dispatched by the release-please workflow; and when that dispatch
+  # publishes the draft, the resulting `published` event would start a SECOND
+  # build for a release whose assets are already attached. That race is real:
+  # v5.0.2 produced a successful dispatch run and a failing `published` run
+  # whose install gate read the release mid-upload. One publisher, one run.
+  # A manual build is `gh workflow run release-build.yml -f tag=vX.Y.Z`.
   workflow_dispatch:
     inputs:
       tag:
