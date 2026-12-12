@@ -45,32 +45,26 @@ written (459, 546) are named with the delta that finished them.
 **Small, self-contained:** every row in this bracket has landed (D18–D31); the
 shipped list is the table above.
 
-**Medium (a mechanism we do not have yet):**
-
-| # | Row | Why it is not a config key |
-|---|---|---|
-| 354 | collapse sections in the editor, remember state | editor persistence |
-| 377 | move custom views between rooms | editor operation |
-| 394 | conditional weather sensors | reuse the visibility engine inside a section |
-| 414 | house-mode selector card | new card |
-| 463 | banner/notification bar in view headers | new card |
-| 543 | native section strategies | the audit's P2 item; largest single item left |
+**Medium:** all six landed — 543 (D32), 377 (D33), 394 (D34), 414 (D35), 463 (D36),
+354 (D37).
 
 **Bugs rather than requests:**
 
 | # | Row | Status |
 |---|---|---|
-| 546 | climate tiles do not regroup live | **closed by D16/D17.** The reactive climate group card re-buckets on state change and is on by default; this row's old text claimed no such card existed, which was true when written and false by D16. |
-| 17 | cover state shown inverted for some hardware | needs a fixture to confirm |
-| 21 | Better Thermostat entities treated as normal thermostats | integration detection |
+| 546 | climate tiles do not regroup live | **closed by D16/D17.** |
+| 17 | cover state shown inverted for some hardware | **blocked on evidence.** Needs one reporter's `device_class` and raw `state`/`current_position` for a cover that reads backwards. Oriel reads HA's own state; without knowing which attribute is inverted, an "invert" option would guess, and a wrong guess silently breaks everyone whose covers are fine. |
+| 21 | Better Thermostat entities treated as normal thermostats | **blocked on evidence.** BT exposes an ordinary `climate` entity with no documented marker, so "detect BT" has no reliable predicate. What would settle it: whether the duplicate the reporter saw was BT + its underlying TRV (a de-duplication question, solvable) or something else. |
+| F7 | bubble-card not registered at `generate()` time | **half-shipped.** The diagnostic landed (D-report: one console line naming F7). The guarded re-generation is the fix, and it cannot be verified without a cold-cache HA; shipping a rebuild loop unverified is worse than the reload. |
 
 ## What this pass changes
 
-Nothing by itself — it is a map. But three things fall out of it that the census could not say:
+Nothing by itself — it is a map. What it established, and what has since been done with it:
 
-1. **Two rows are half-shipped** (459, 546) and would otherwise be reported as "done".
-2. **Three pairs are one feature** (520+574, 516+579, 506+438+486), so the real count of new work
-   is 32 rows ≈ 26 features.
-3. **One real bug hides in the `adopt-lite` column** (546): climate grouping is static by
-   construction, and no config key fixes that — it needs a reactive card like
-   `LightsGroupCard`/`CoversGroupCard`.
+1. **Three pairs are one feature** (520+574, 516+579, 506+438+486), so the real count of new work
+   was 32 rows ≈ 26 features. Each pair shipped as one delta.
+2. **Two rows were half-shipped** (459's tile, 546's reactive grouping) and would otherwise have
+   been reported as done. Both are closed now: D27 and D16/D17.
+3. **Two rows cannot be answered without one reporter's data** (17, 21). They stay open with what
+   would settle them written down, rather than being guessed at — an invert flag for the wrong
+   attribute breaks every dashboard whose covers are currently correct.

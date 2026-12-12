@@ -111,6 +111,17 @@ files and re-records the corpus in the same commit.
 | D24 | Room light groups honour `light_groups_default_expanded` like the lights view does (upstream 544) | landed | [D24-room-light-groups-expanded.md](deltas/D24-room-light-groups-expanded.md) |
 | D25 | Hidden-area counts: entity-level exclusion is the mechanism, documented and pinned by test (upstream 428) | landed | [D25-hidden-areas-and-counts.md](deltas/D25-hidden-areas-and-counts.md) |
 | D26 | Idle summary icon uses `--secondary-text-color`, not `--disabled-color` (upstream 472) | landed | [D26-summary-idle-icon-contrast.md](deltas/D26-summary-idle-icon-contrast.md) |
+| D27 | New opt-in `switches` summary tile, counting switches that are on (upstream 459) | landed | [D27-switch-summary-tile.md](deltas/D27-switch-summary-tile.md) |
+| D28 | `custom_badges` can be aimed at a room with `target_area` (upstream 538) | landed | [D28-room-custom-badges.md](deltas/D28-room-custom-badges.md) |
+| D29 | Per-room custom sections: `room_view_overrides.sections` is the mechanism, now tested (upstream 317) | landed | [D29-per-room-custom-sections.md](deltas/D29-per-room-custom-sections.md) |
+| D30 | New opt-in `position: top | bottom` on a custom card inside its target section (upstream 514) | landed | [D30-custom-card-position.md](deltas/D30-custom-card-position.md) |
+| D31 | New opt-in `show_<kind>_view` so a summary view can outlive its tile (upstream 391/417) | landed | [D31-summary-views-decoupled.md](deltas/D31-summary-views-decoupled.md) |
+| D32 | `custom_sections` accepts a native section strategy (upstream 543) | landed | [D32-section-strategies.md](deltas/D32-section-strategies.md) |
+| D33 | New opt-in `after_view` places a custom view after a named view (upstream 377) | landed | [D33-custom-view-after-view.md](deltas/D33-custom-view-after-view.md) |
+| D34 | A weather sensor row can carry a visibility rule (upstream 394) | landed | [D34-weather-sensor-visibility.md](deltas/D34-weather-sensor-visibility.md) |
+| D35 | New opt-in `show_house_mode_card`: the house-mode dropdown tile (upstream 414) | landed | [D35-house-mode-card.md](deltas/D35-house-mode-card.md) |
+| D36 | New opt-in `header_banner`: a text bar on every generated view (upstream 463) | landed | [D36-header-banner.md](deltas/D36-header-banner.md) |
+| D37 | Editor settings blocks fold, and the folded set is remembered (upstream 354) | landed | [D37-editor-collapsible-sections.md](deltas/D37-editor-collapsible-sections.md) |
 
 
 ## 5. What I will not churn, and why
