@@ -21,7 +21,7 @@ declare global {
   }
 }
 
-type SummaryKind = 'lights' | 'covers' | 'security' | 'batteries' | 'climate';
+type SummaryKind = 'lights' | 'covers' | 'security' | 'batteries' | 'climate' | 'switches';
 
 interface SummaryCardConfig {
   summary_type: SummaryKind;
@@ -93,7 +93,14 @@ export const PALETTE_VARS: Record<string, string> = {
   grey: 'var(--secondary-text-color)',
 };
 
-const VALID_KINDS: readonly SummaryKind[] = ['lights', 'covers', 'security', 'batteries', 'climate'];
+const VALID_KINDS: readonly SummaryKind[] = [
+  'lights',
+  'covers',
+  'security',
+  'batteries',
+  'climate',
+  'switches',
+];
 
 class OrielSummaryCard extends LitElement {
   @property({ attribute: false }) accessor hass: HomeAssistant | undefined;
@@ -385,6 +392,12 @@ class OrielSummaryCard extends LitElement {
         );
         break;
 
+      case 'switches':
+        result = Registry.getVisibleEntityIdsForDomain('switch').filter(
+          (id) => hass.states[id] && this._isEntityRelevant(id, hass.states[id])
+        );
+        break;
+
       case 'covers':
         result = Registry.getVisibleEntityIdsForDomain('cover').filter((id) => {
           const state = hass.states[id];
@@ -482,6 +495,12 @@ class OrielSummaryCard extends LitElement {
 
     switch (this._config.summary_type) {
       case 'lights':
+        for (const id of this._relevantEntityIds) {
+          if (hass.states[id]?.state === 'on') count++;
+        }
+        return count;
+
+      case 'switches':
         for (const id of this._relevantEntityIds) {
           if (hass.states[id]?.state === 'on') count++;
         }
@@ -590,6 +609,16 @@ class OrielSummaryCard extends LitElement {
         color: active ? 'red' : 'grey',
         path: 'batteries',
       },
+      switches: {
+        icon: 'mdi:power-socket-de',
+        name: active
+          ? `${count} ${count === 1 ? localize('summary.switches_on_one') : localize('summary.switches_on_many')}`
+          : localize('summary.switches_off'),
+        color: active ? 'orange' : 'grey',
+        // No switches view exists to link to, so the tile has no path; a tap
+        // opens the first switch that is on instead of navigating nowhere.
+        path: '',
+      },
       climate: {
         icon: 'mdi:thermostat',
         name: active
@@ -610,7 +639,13 @@ class OrielSummaryCard extends LitElement {
     const action = ev.detail.action;
     const presentation = this._getDisplayConfig();
     const first = this._relevantEntityIds && [...this._relevantEntityIds][0];
-    const navigate = { tap_action: { action: 'navigate', navigation_path: presentation.path } };
+    // A kind without a view of its own (switches) has no path to navigate to;
+    // falling back to more-info keeps the tap useful instead of dead.
+    const navigate = presentation.path
+      ? { tap_action: { action: 'navigate', navigation_path: presentation.path } }
+      : first
+        ? { entity: first, tap_action: { action: 'more-info' } }
+        : { tap_action: { action: 'none' } };
     const config =
       action === 'tap'
         ? navigate

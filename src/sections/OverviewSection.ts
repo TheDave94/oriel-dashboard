@@ -54,6 +54,7 @@ const DEFAULT_SUMMARY_ORDER: SummaryType[] = [
   'security',
   'batteries',
   'climate',
+  'switches',
 ];
 
 /** Binary-sensor device classes that feed the zone-presence card. */
@@ -98,6 +99,8 @@ function isSummaryEnabled(kind: SummaryType, config: OrielConfig): boolean {
       return config.show_battery_summary !== false;
     case 'climate':
       return config.show_climate_summary === true;
+    case 'switches':
+      return config.show_switches_summary === true;
   }
 }
 
@@ -116,6 +119,7 @@ function buildSummaryTile(kind: SummaryType, config: OrielConfig): LovelaceCardC
     case 'lights':
     case 'covers':
     case 'climate':
+    case 'switches':
       return {
         type: 'custom:oriel-summary-card',
         summary_type: kind,

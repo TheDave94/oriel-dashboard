@@ -72,7 +72,10 @@
     "climate_active_one": "Thermostat aktiv",
     "climate_active_many": "Thermostate aktiv",
     "climate_off": "Keine Thermostate aktiv",
-    "security_unverifiable": "Nicht prüfbar"
+    "security_unverifiable": "Nicht prüfbar",
+    "switches_on_one": "Schalter an",
+    "switches_on_many": "Schalter an",
+    "switches_off": "Alle Schalter aus"
   },
   "lights": {
     "on": "Lichter an",
@@ -684,6 +687,8 @@
     "vacuums_presentation_default": "Standard (eine Kachel je Sauger)",
     "section_presentation_hacs_group": "Installierte HACS-Karten",
     "visibility_not_acl": "UI default, not access control.",
-    "domain_buttons": "Tasten"
+    "domain_buttons": "Tasten",
+    "show_switches_summary": "Schalter-Zusammenfassung anzeigen",
+    "show_switches_summary_desc": "Zählt Schalter und Steckdosen, die an sind. Standardmäßig aus: In den meisten Häusern gäbe es dafür zu viele Schalter, als dass die Zahl etwas aussagt."
   }
 }

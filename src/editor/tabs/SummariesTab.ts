@@ -57,6 +57,7 @@ interface SummariesData {
   security_activity_at_end: boolean;
   show_cameras_in_security: boolean;
   show_climate_summary: boolean;
+  show_switches_summary: boolean;
   show_battery_summary: boolean;
   show_battery_view: boolean;
   hide_mobile_app_batteries: boolean;
@@ -88,6 +89,7 @@ function readData(c: OrielConfig): SummariesData {
     security_activity_at_end: c.security_activity_position === 'end',
     show_cameras_in_security: c.show_cameras_in_security === true,
     show_climate_summary: c.show_climate_summary === true,
+    show_switches_summary: c.show_switches_summary === true,
     show_battery_summary: c.show_battery_summary !== false,
     show_battery_view: (c.show_battery_view ?? c.show_battery_summary) !== false,
     hide_mobile_app_batteries: c.hide_mobile_app_batteries === true,
@@ -145,6 +147,7 @@ const SCHEMA = [
   { name: 'security_activity_at_end', selector: { boolean: {} } },
   { name: 'show_cameras_in_security', selector: { boolean: {} } },
   { name: 'show_climate_summary', selector: { boolean: {} } },
+  { name: 'show_switches_summary', selector: { boolean: {} } },
   { name: 'show_battery_summary', selector: { boolean: {} } },
   { name: 'show_battery_view', selector: { boolean: {} } },
   { name: 'hide_mobile_app_batteries', selector: { boolean: {} } },
@@ -211,6 +214,7 @@ function buildPatch(v: Partial<SummariesData>): Partial<OrielConfig> {
   p.show_partially_open_covers = v.show_partially_open_covers === true ? true : undefined;
   p.group_covers_by_floors = v.group_covers_by_floors === true ? true : undefined;
   p.show_climate_summary = v.show_climate_summary === true ? true : undefined;
+  p.show_switches_summary = v.show_switches_summary === true ? true : undefined;
   p.hide_mobile_app_batteries = v.hide_mobile_app_batteries === true ? true : undefined;
   p.show_area_in_summaries = v.show_area_in_summaries === true ? true : undefined;
   // Migrate the legacy battery-only flag away once the general toggle is saved (#131).
@@ -331,6 +335,7 @@ function enabledSummaryKinds(config: OrielConfig): Set<SummaryType> {
   if (config.show_security_summary !== false) on.add('security');
   if (config.show_battery_summary !== false) on.add('batteries');
   if (config.show_climate_summary === true) on.add('climate');
+  if (config.show_switches_summary === true) on.add('switches');
   return on;
 }
 
