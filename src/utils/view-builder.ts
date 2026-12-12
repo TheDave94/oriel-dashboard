@@ -7,7 +7,7 @@
 // is on so short sections have somewhere to slot in. With the flag
 // off this module contributes nothing and the layout stays classic.
 
-import type { LovelaceViewConfig, LovelaceBadgeConfig, LovelaceSectionConfig } from '../types/lovelace';
+import type { LovelaceViewConfig, LovelaceBadgeConfig, LovelaceSectionConfig, LovelaceCardConfig } from '../types/lovelace';
 import { localize } from './localize';
 import { packSections } from './section-packing';
 
@@ -42,7 +42,8 @@ function badgeSlotFor(badges: LovelaceBadgeConfig[]): Pick<LovelaceViewConfig, '
 export function createOverviewView(
   sections: LovelaceSectionConfig[],
   personBadges: LovelaceBadgeConfig[],
-  config?: DenseChoice
+  config?: DenseChoice,
+  footer?: { card: LovelaceCardConfig }
 ): LovelaceViewConfig {
   const slot = badgeSlotFor(personBadges);
   return {
@@ -55,5 +56,6 @@ export function createOverviewView(
     badges: slot.badges,
     header: slot.header,
     sections: packSections(config, sections, 'overview'),
+    ...(footer ? { footer } : {}),
   };
 }
