@@ -694,6 +694,9 @@
     "editor.show_light_view_desc": "Die Licht-Seite bleibt, auch wenn die Licht-Kachel aus ist — praktisch auf einem Wandpanel, das per Direktlink geöffnet wird.",
     "editor.show_covers_view": "Rollladen-Ansicht ohne Kachel behalten",
     "editor.show_security_view": "Sicherheits-Ansicht ohne Kachel behalten",
-    "editor.show_climate_view": "Klima-Ansicht ohne Kachel behalten"
+    "editor.show_climate_view": "Klima-Ansicht ohne Kachel behalten",
+    "position": "Position im Abschnitt",
+    "position_top": "Oben, unter der Überschrift",
+    "position_bottom": "Unten, nach den erzeugten Karten"
   }
 }

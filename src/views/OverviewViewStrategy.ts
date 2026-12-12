@@ -256,10 +256,20 @@ function assembleSectionsInOrder(args: {
     if (key === 'custom_cards') continue;
     const assigned = args.cardsBySection.get(key);
     if (!assigned || assigned.length === 0) continue;
-    const extraCards = renderCustomCards(assigned);
-    if (extraCards.length === 0) continue;
+    const bottomCards = renderCustomCards(assigned.filter((card) => card.position !== 'top'));
+    const topCards = renderCustomCards(assigned.filter((card) => card.position === 'top'));
     const receivingSection = ordered[ordered.length - 1];
-    if (receivingSection?.cards) receivingSection.cards.push(...extraCards);
+    if (!receivingSection?.cards) continue;
+    if (bottomCards.length > 0) receivingSection.cards.push(...bottomCards);
+    if (topCards.length > 0) {
+      // Directly under the heading, above the generated cards. Sections that
+      // start with headings keep them first: an inserted card above its own
+      // section title would read as belonging to the previous section.
+      const cards = receivingSection.cards;
+      let index = 0;
+      while (index < cards.length && cards[index]?.type === 'heading') index++;
+      cards.splice(index, 0, ...topCards);
+    }
   }
 
   return { ordered, orphanedCards };

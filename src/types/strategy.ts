@@ -1410,6 +1410,12 @@ export interface CustomCard {
    * section; overrides target_section when set.
    */
   target_area?: string;
+  /**
+   * Where inside the target section the card lands (upstream 514).
+   * `bottom` (default) appends after the section's generated cards;
+   * `top` places it directly under the section's heading, above them.
+   */
+  position?: 'top' | 'bottom';
   yaml?: string;
   /** Parsed Lovelace card config (generated from yaml). */
   parsed_config?: Record<string, any> | null;
