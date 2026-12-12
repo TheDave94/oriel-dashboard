@@ -128,6 +128,7 @@ files and re-records the corpus in the same commit.
 | D41 | New opt-in `overview_section_strategies`: overview blocks emitted as section strategies (audit P2.9) | landed | [D41-overview-section-strategies.md](deltas/D41-overview-section-strategies.md) |
 | D42 | `section_visibility` rules that map 1:1 are emitted as HA-native visibility (audit P1.7) | landed | [D42-native-section-visibility.md](deltas/D42-native-section-visibility.md) |
 | D43 | `show_voice_fab` uses the view's native `footer` instead of a grid row (audit P1.6) | landed | [D43-voice-fab-native-footer.md](deltas/D43-voice-fab-native-footer.md) |
+| D44 | New opt-in `section_theme` / `section_background`, keyed by section (audit P1.5) | landed | [D44-section-theme-background.md](deltas/D44-section-theme-background.md) |
 
 
 ## 5. What I will not churn, and why
