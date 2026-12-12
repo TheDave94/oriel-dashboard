@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.14.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.13.0...v5.14.0) (2026-12-12)
+
+
+### Features
+
+* **visibility:** hand 1:1 section rules to HA instead of resolving them ([#343](https://github.com/TheDave94/oriel-dashboard/issues/343)) ([2e8f2f5](https://github.com/TheDave94/oriel-dashboard/commit/2e8f2f57ac043d3e74a8e76fcd5e004f3d4db55d))
+
 ## [5.13.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.12.1...v5.13.0) (2026-12-12)
 
 
