@@ -126,6 +126,7 @@ files and re-records the corpus in the same commit.
 | D39 | One thermostat per room: Better Thermostat's real TRVs are left out of climate surfaces (upstream 21) | landed | [D39-better-thermostat-dedup.md](deltas/D39-better-thermostat-dedup.md) |
 | D40 | New opt-in `bubble_reload_on_late_load`: one automatic reload when bubble-card arrives late (F7) | landed | [D40-bubble-late-load.md](deltas/D40-bubble-late-load.md) |
 | D41 | New opt-in `overview_section_strategies`: overview blocks emitted as section strategies (audit P2.9) | landed | [D41-overview-section-strategies.md](deltas/D41-overview-section-strategies.md) |
+| D42 | `section_visibility` rules that map 1:1 are emitted as HA-native visibility (audit P1.7) | landed | [D42-native-section-visibility.md](deltas/D42-native-section-visibility.md) |
 
 
 ## 5. What I will not churn, and why
