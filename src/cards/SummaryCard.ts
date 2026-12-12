@@ -79,13 +79,18 @@ const SECURITY_SENSOR_CLASSES = new Set([
 ]);
 
 // Config-facing palette names mapped to HA theme variables. Unknown
-// names fall back to the grey (disabled) token.
-const PALETTE_VARS: Record<string, string> = {
+// names fall back to the idle token.
+//
+// Idle used `--disabled-color`, which is deliberately low-contrast: in a dark
+// theme a tile with nothing to report had an icon you could barely see
+// (upstream 472). Idle is a real state, not a disabled control, so it reads in
+// `--secondary-text-color` — legible against both themes' card backgrounds.
+export const PALETTE_VARS: Record<string, string> = {
   orange: 'var(--orange-color)',
   purple: 'var(--purple-color)',
   yellow: 'var(--yellow-color)',
   red: 'var(--red-color)',
-  grey: 'var(--disabled-color)',
+  grey: 'var(--secondary-text-color)',
 };
 
 const VALID_KINDS: readonly SummaryKind[] = ['lights', 'covers', 'security', 'batteries', 'climate'];

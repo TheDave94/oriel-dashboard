@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import '../../src/cards/SummaryCard';
+import { PALETTE_VARS } from '../../src/cards/SummaryCard';
 import { Registry } from '../../src/Registry';
 import { makeHass } from '../fixtures/hass';
 
@@ -313,3 +314,27 @@ describe('oriel-summary-card', () => {
     });
   });
 });
+
+// ====================================================================
+// Idle icon legibility (upstream 472)
+// ====================================================================
+// An idle summary tile used `--disabled-color`, which is deliberately
+// low-contrast: in a dark theme a tile with nothing to report had an icon you
+// could barely see. Idle is a real state, not a disabled control.
+// ====================================================================
+describe('summary tile palette', () => {
+  it('does not use the disabled token for the idle state', () => {
+    expect(PALETTE_VARS.grey).not.toContain('--disabled-color');
+  });
+
+  it('paints idle in a readable text token', () => {
+    expect(PALETTE_VARS.grey).toBe('var(--secondary-text-color)');
+  });
+
+  it('maps every palette name to a CSS variable, never a raw colour', () => {
+    for (const [name, value] of Object.entries(PALETTE_VARS)) {
+      expect(value, `${name} should be a theme variable`).toMatch(/^var\(--[a-z-]+\)$/);
+    }
+  });
+});
+
