@@ -172,6 +172,13 @@ export interface RegistryReader {
   getVisibleEntitiesForArea(areaId: string): EntityRegistryEntry[];
   getEntity(entityId: string): EntityRegistryEntry | undefined;
   getEntityIdsForDevice(deviceId: string): string[];
+  /** Every id in a domain, exclusions included. */
+  getEntityIdsForDomain(domain: string): string[];
+  getDevice(deviceId: string): DeviceRegistryEntry | undefined;
+  /** The `no_dboard` label. */
+  isExcludedByLabel(entityId: string): boolean;
+  /** Listed under a config `hidden` option. */
+  isHiddenByConfig(entityId: string): boolean;
   /** Update entities, including the category-carrying ones firmware ships as. */
   getUpdateEntityIds(): string[];
   isEntityExcluded(entityId: string): boolean;
@@ -318,6 +325,10 @@ class Registry {
       getVisibleEntitiesForArea: (areaId) => snapshot.visibleEntriesByAreaId.get(areaId) ?? [],
       getEntity: (entityId) => snapshot.entryById.get(entityId),
       getEntityIdsForDevice: (deviceId) => snapshot.idsByDeviceId.get(deviceId) ?? [],
+      getEntityIdsForDomain: (domain) => snapshot.idsByDomain.get(domain) ?? [],
+      getDevice: (deviceId) => snapshot.deviceById.get(deviceId),
+      isExcludedByLabel: (entityId) => snapshot.labelExcludedIds.has(entityId),
+      isHiddenByConfig: (entityId) => snapshot.configHiddenIds.has(entityId),
       getUpdateEntityIds: () => Registry.getUpdateEntityIds(),
       // Same rule as the static getter, read from the snapshot instead of the
       // current one: labelled, config-hidden, registry-hidden, or categorised.

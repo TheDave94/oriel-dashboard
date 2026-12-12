@@ -213,7 +213,7 @@ class OrielViewClimate extends HTMLElement {
     }
 
     const finalSections = showAreaInSummaries(dashboard)
-      ? applyAreaContextToSections(sections, hass)
+      ? applyAreaContextToSections(Registry.reader(), sections, hass)
       : sections;
     return {
       type: 'sections',

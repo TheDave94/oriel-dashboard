@@ -32,7 +32,7 @@ const hass = () =>
 const ids = (cfg: OrielConfig): string[] => {
   const h = hass();
   Registry.initialize(h, cfg);
-  return getBatteryEntities(h, cfg).sort();
+  return getBatteryEntities(Registry.reader(), h, cfg).sort();
 };
 
 describe('battery blocklist', () => {

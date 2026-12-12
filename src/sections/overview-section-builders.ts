@@ -95,15 +95,16 @@ export function overviewSectionContext(
     customCardsForSection?: CustomCard[];
   } = {}
 ): OverviewSectionContext {
+  const registry = Registry.registryReaderFor(hass, dashboardConfig);
   const visibleAreas =
     extra.visibleAreas ??
     getVisibleAreas(Registry.areas, dashboardConfig.areas_display, dashboardConfig.use_default_area_sort);
   const configured = dashboardConfig.weather_entity;
   const weatherEntity =
-    configured && hass.states[configured] ? configured : findWeatherEntity(hass);
+    configured && hass.states[configured] ? configured : findWeatherEntity(registry, hass);
   return {
     hass,
-    registry: Registry.registryReaderFor(hass, dashboardConfig),
+    registry,
     dashboardConfig,
     hiddenHeadings: new Set(dashboardConfig.hidden_section_headings || []),
     visibleAreas,

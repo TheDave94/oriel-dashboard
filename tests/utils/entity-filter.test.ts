@@ -28,7 +28,7 @@ describe('collectPersons', () => {
       ] 
     });
     Registry.initialize(hass, {});
-    const result = collectPersons(hass, {});
+    const result = collectPersons(Registry.reader(), hass, {});
     expect(result).toEqual([]);
     expect(result.length).toBe(0);
   });
@@ -42,7 +42,7 @@ describe('collectPersons', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const result = collectPersons(hass, {});
+    const result = collectPersons(Registry.reader(), hass, {});
     
     expect(result).toHaveLength(3);
     expect(result[0]).toMatchObject({
@@ -73,7 +73,7 @@ describe('collectPersons', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const result = collectPersons(hass, {});
+    const result = collectPersons(Registry.reader(), hass, {});
     
     expect(result).toHaveLength(2);
     expect(result[0].name).toBe('diana');
@@ -89,7 +89,7 @@ describe('collectPersons', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const result = collectPersons(hass, {});
+    const result = collectPersons(Registry.reader(), hass, {});
     
     expect(result[0].name).toBe('frank');
     expect(result[1].name).toBe('grace');
@@ -106,7 +106,7 @@ describe('collectPersons', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const result = collectPersons(hass, {});
+    const result = collectPersons(Registry.reader(), hass, {});
     
     const byId = Object.fromEntries(result.map(p => [p.entity_id, p]));
     expect(byId['person.alice'].isHome).toBe(true);
@@ -125,7 +125,7 @@ describe('findWeatherEntity', () => {
       ] 
     });
     Registry.initialize(hass, {});
-    expect(findWeatherEntity(hass)).toBeUndefined();
+    expect(findWeatherEntity(Registry.reader(), hass)).toBeUndefined();
   });
 
   it('returns the first visible weather entity in registry order', () => {
@@ -137,7 +137,7 @@ describe('findWeatherEntity', () => {
       ],
     });
     Registry.initialize(hass, {});
-    expect(findWeatherEntity(hass)).toBe('weather.home');
+    expect(findWeatherEntity(Registry.reader(), hass)).toBe('weather.home');
   });
 
   it('returns undefined when weather entities exist but lack states', () => {
@@ -148,6 +148,6 @@ describe('findWeatherEntity', () => {
     });
     Registry.initialize(hass, {});
     // stateOnly entities have states but no registry entry, so Registry won't see them
-    expect(findWeatherEntity(hass)).toBeUndefined();
+    expect(findWeatherEntity(Registry.reader(), hass)).toBeUndefined();
   });
 });

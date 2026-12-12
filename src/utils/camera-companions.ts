@@ -29,6 +29,7 @@
 
 import type { HomeAssistant } from '../types/homeassistant';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 
 export type CameraCompanionKind = 'light' | 'motion' | 'siren' | 'battery' | 'doorbell';
 
@@ -58,6 +59,7 @@ export interface CameraCompanions {
  * disabled/no_dboard rules.
  */
 function matches(
+  registry: RegistryReader,
   kind: CameraCompanionKind,
   entityId: string,
   hass: HomeAssistant,
@@ -70,13 +72,13 @@ function matches(
   // exclusions still hold for every kind.
   if (kind === 'battery') {
     if (
-      Registry.isExcludedByLabel(entityId) ||
-      Registry.isHiddenByConfig(entityId) ||
-      Registry.getEntity(entityId)?.hidden
+      registry.isExcludedByLabel(entityId) ||
+      registry.isHiddenByConfig(entityId) ||
+      registry.getEntity(entityId)?.hidden
     ) {
       return false;
     }
-  } else if (Registry.isEntityExcluded(entityId)) {
+  } else if (registry.isEntityExcluded(entityId)) {
     return false;
   }
   const state = hass.states[entityId];
@@ -123,6 +125,7 @@ function matches(
  * any companion exists) or fall back to plain `picture-entity`.
  */
 export function extractCameraCompanions(
+  registry: RegistryReader,
   cameraEntityId: string,
   hass: HomeAssistant,
   enabled: CameraCompanionKind[] = DEFAULT_CAMERA_COMPANIONS,
@@ -130,11 +133,11 @@ export function extractCameraCompanions(
   const out: CameraCompanions = {};
   if (!cameraEntityId.startsWith('camera.')) return out;
 
-  const camEntry = Registry.getEntity(cameraEntityId);
+  const camEntry = registry.getEntity(cameraEntityId);
   const deviceId = camEntry?.device_id;
   if (!deviceId) return out;
 
-  const devEntities = Registry.getEntityIdsForDevice(deviceId);
+  const devEntities = registry.getEntityIdsForDevice(deviceId);
   if (devEntities.length === 0) return out;
 
   // Resolve in a stable order — light, motion, siren, battery,
@@ -143,7 +146,7 @@ export function extractCameraCompanions(
   const enabledSet = new Set(enabled);
   for (const kind of ['light', 'motion', 'siren', 'battery', 'doorbell'] as const) {
     if (!enabledSet.has(kind)) continue;
-    const hit = devEntities.find((id) => matches(kind, id, hass));
+    const hit = devEntities.find((id) => matches(registry, kind, id, hass));
     if (hit) out[kind] = hit;
   }
   return out;

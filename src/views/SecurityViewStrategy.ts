@@ -412,7 +412,7 @@ class OrielViewSecurity extends HTMLElement {
       else sections.unshift(activity);
     }
 
-    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(sections, hass) : sections;
+    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(Registry.reader(), sections, hass) : sections;
     return {
       type: 'sections',
       ...densePlacement(dashboard),

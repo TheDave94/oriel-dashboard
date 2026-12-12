@@ -41,7 +41,7 @@ function buildCameraCard(
   companionsEnabled: ReturnType<typeof sanitizeCompanionList>,
   title: string,
 ): LovelaceCardConfig {
-  const companions = extractCameraCompanions(cameraId, hass, companionsEnabled);
+  const companions = extractCameraCompanions(Registry.reader(), cameraId, hass, companionsEnabled);
 
   if (hasAnyCompanion(companions)) {
     const glanceEntities: Array<{ entity: string }> = [];
