@@ -16,6 +16,10 @@ actionable half.
 
 ## Open
 
+*None.*
+
+## Fixed
+
 ### F7 — bubble emission races bubble-card registration  · severity: low-medium · ✅ FIX SHIPPED (opt-in) — see below
 
 - **Status:** **fix shipped in v5.12.1 as an opt-in** — `bubble_reload_on_late_load:
