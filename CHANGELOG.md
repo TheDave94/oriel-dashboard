@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.4.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.3.0...v5.4.0) (2026-12-12)
+
+
+### Features
+
+* **rooms:** aim a custom badge at a room; prove per-room custom sections ([#309](https://github.com/TheDave94/oriel-dashboard/issues/309)) ([9c8f2d8](https://github.com/TheDave94/oriel-dashboard/commit/9c8f2d8662ae91f76a2e7ec5fdac0b56518eb1f9))
+
 ## [5.3.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.2.0...v5.3.0) (2026-12-12)
 
 
