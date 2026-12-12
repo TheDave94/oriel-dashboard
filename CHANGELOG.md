@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.0.3](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.2...v5.0.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **perf:** bound the measured-height cache, which never evicted ([#292](https://github.com/TheDave94/oriel-dashboard/issues/292)) ([fdeae09](https://github.com/TheDave94/oriel-dashboard/commit/fdeae09fc66e678b9c13ed686917a2e7ef4eb9be))
+
 ## [5.0.2](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.1...v5.0.2) (2026-12-12)
 
 
