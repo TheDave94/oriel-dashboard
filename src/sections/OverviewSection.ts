@@ -125,6 +125,10 @@ function buildSummaryTile(kind: SummaryType, config: OrielConfig): LovelaceCardC
         summary_type: kind,
         areas_options: areasOptions,
         density,
+        // The covers tile must count what the covers view groups (upstream 17).
+        ...(kind === 'covers' && config.cover_inverted_entities?.length
+          ? { cover_inverted_entities: config.cover_inverted_entities }
+          : {}),
       };
     case 'security':
       return {

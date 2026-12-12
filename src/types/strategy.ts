@@ -337,6 +337,13 @@ export interface OrielConfig {
   // ------------------------------------------------------------------
 
   /** Clock card at the top of the overview. Default: true. */
+  /**
+   * Covers whose hardware reports the opposite of what it means (upstream 17):
+   * a cover listed here is grouped, counted and judged by the inverted reading
+   * of its state and position. It cannot rewrite HA's own tile text, which shows
+   * the raw state.
+   */
+  cover_inverted_entities?: string[];
   show_clock_card?: boolean;
   /**
    * Put the house-mode `input_select` on the overview as a dropdown tile

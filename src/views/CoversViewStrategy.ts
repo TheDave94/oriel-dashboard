@@ -69,6 +69,11 @@ class OrielViewCovers extends HTMLElement {
           // closed cards echo the dashboard setting.
           show_partially_open: groupType === 'partially_open' ? true : showPartially,
           ...(floors ? { group_by_floors: groupByFloors } : {}),
+          // Passed to every group card, so grouping and the batch targets agree
+          // with what the user sees on the window (upstream 17).
+          ...(dashboard.cover_inverted_entities?.length
+            ? { inverted_entities: dashboard.cover_inverted_entities }
+            : {}),
         });
       }
     };

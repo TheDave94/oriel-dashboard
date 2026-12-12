@@ -19,6 +19,7 @@ import { packSections } from '../utils/section-packing';
 import type { LovelaceViewConfig, LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import type { OrielConfig } from '../types/strategy';
 import { Registry } from '../Registry';
+import { effectiveCoverState, type CoverInversionConfig } from '../utils/cover-state';
 import { localize } from '../utils/localize';
 import { SECURITY_EXCLUDED_PLATFORMS } from '../utils/entity-filter';
 import { applyAreaContextToSections, showAreaInSummaries } from '../utils/name-utils';
@@ -298,13 +299,18 @@ const GROUP_SPECS: GroupSpec[] = [
 function partition(
   entityIds: string[],
   hass: HomeAssistant,
-  calmState: string
+  calmState: string,
+  inversion?: CoverInversionConfig
 ): { attention: string[]; calm: string[] } {
   const attention: string[] = [];
   const calm: string[] = [];
   for (const entityId of entityIds) {
-    const reading = hass.states[entityId]?.state;
-    if (!reading || UNREADABLE.has(reading)) continue;
+    const raw = hass.states[entityId]?.state;
+    if (!raw || UNREADABLE.has(raw)) continue;
+    // A cover flagged as reading backwards is judged by the reading the user
+    // sees: a garage that reports "closed" while standing open must appear under
+    // "open", not under "closed" (upstream 17).
+    const reading = effectiveCoverState(entityId, raw, inversion) ?? raw;
     (reading === calmState ? calm : attention).push(entityId);
   }
   return { attention, calm };
@@ -325,8 +331,13 @@ function bulkBadge(bulk: BulkAction, targets: string[]): LovelaceCardConfig {
   };
 }
 
-function sectionForGroup(spec: GroupSpec, entityIds: string[], hass: HomeAssistant): LovelaceSectionConfig | null {
-  const { attention, calm } = partition(entityIds, hass, spec.calmState);
+function sectionForGroup(
+  spec: GroupSpec,
+  entityIds: string[],
+  hass: HomeAssistant,
+  inversion?: CoverInversionConfig
+): LovelaceSectionConfig | null {
+  const { attention, calm } = partition(entityIds, hass, spec.calmState, inversion);
   if (attention.length === 0 && calm.length === 0) return null;
 
   const cards: LovelaceCardConfig[] = [];
@@ -375,7 +386,9 @@ class OrielViewSecurity extends HTMLElement {
 
     const sections: LovelaceSectionConfig[] = [];
     for (const spec of GROUP_SPECS) {
-      const section = sectionForGroup(spec, groups[spec.key], hass);
+      const section = sectionForGroup(spec, groups[spec.key], hass, {
+        cover_inverted_entities: dashboard.cover_inverted_entities,
+      });
       if (section) sections.push(section);
     }
 

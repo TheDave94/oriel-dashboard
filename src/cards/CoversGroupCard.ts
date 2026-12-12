@@ -12,6 +12,7 @@ import { localize } from '../utils/localize';
 import { showAreaInSummaries, joinAreaName, getOrderedFloorIds } from '../utils/name-utils';
 import { withBubbleTapAction } from '../utils/bubble-integration';
 import { coverStateContent } from '../utils/tile-actions';
+import { effectiveCoverPosition, effectiveCoverState } from '../utils/cover-state';
 
 interface CardHost extends HTMLElement {
   hass?: HomeAssistant;
@@ -42,6 +43,8 @@ interface CoversPanelConfig {
   group_by_floors?: boolean;
   density?: 'comfortable' | 'compact';
   bubble_drawers?: boolean;
+  /** Covers whose hardware reads backwards (upstream 17). */
+  inverted_entities?: string[];
 }
 
 interface CoverFloorBucket {
@@ -300,11 +303,15 @@ class OrielCoversGroupCard extends LitElement {
 
       const cfgObj = (this.panelCfg.config ?? {}) as Record<string, unknown>;
       const threshold = Number(cfgObj['cover_closed_threshold'] ?? 0);
+      // Inverted covers are judged by the reading the user sees (upstream 17),
+      // so a blind that reports "closed" while standing open lands in the group
+      // that matches the window, not the one that matches the field.
+      const inversion = { cover_inverted_entities: this.panelCfg.inverted_entities };
       if (
         coverMatchesGroup(
           kind,
-          st.state,
-          fieldsOf(st).current_position,
+          effectiveCoverState(id, st.state, inversion),
+          effectiveCoverPosition(id, fieldsOf(st).current_position, inversion),
           partialSeparate,
           Number.isFinite(threshold) ? threshold : 0
         )
