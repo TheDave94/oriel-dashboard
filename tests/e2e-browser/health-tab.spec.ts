@@ -147,7 +147,27 @@ async function evaluateAfterSettle<T>(page: Page, fn: () => T): Promise<T> {
  * inside the editor's shadow DOM. Returns 0 when the section is not
  * present (which is the expected state for clean configs).
  */
+/**
+ * Wait until the mounted editor is back with a shadow root.
+ *
+ * A "Fix" click fires `config-changed`, HA rebuilds the dashboard, and the
+ * editor remounts. Reading during that window used to yield -1 ("editor not
+ * mounted"), which the assertion read as five issues — a harness race reported
+ * as a product failure. Polling turns it back into what it is: waiting.
+ */
+async function waitForEditor(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const host = document.querySelector('#oriel-test-host');
+      const editor = host?.querySelector('oriel-editor') as HTMLElement | null;
+      return !!editor?.shadowRoot;
+    },
+    { timeout: 15_000 },
+  );
+}
+
 async function countHealthIssues(page: Page): Promise<number> {
+  await waitForEditor(page);
   return evaluateAfterSettle(page, () => {
     const host = document.querySelector('#oriel-test-host');
     const editor = host?.querySelector('oriel-editor') as HTMLElement | null;
@@ -180,7 +200,9 @@ async function clickFirstFix(page: Page): Promise<void> {
     if (!fixBtn) throw new Error('No Fix button found');
     fixBtn.click();
   });
-  // Editor's _fireConfigChanged → requestUpdate → render is async
+  // Editor's _fireConfigChanged → requestUpdate → render is async, and HA
+  // remounts the dashboard around it. Wait for the editor, not for a clock.
+  await waitForEditor(page);
   await page.waitForTimeout(300);
 }
 
