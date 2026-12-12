@@ -689,6 +689,11 @@
     "floorplan_config_help": "Passed to the floorplan-card unchanged.",
     "domain_buttons": "Buttons",
     "show_switches_summary": "Show switches summary",
-    "show_switches_summary_desc": "Counts switches and plugs that are on. Off by default: most homes have switch entities that would make the count noise rather than signal."
+    "show_switches_summary_desc": "Counts switches and plugs that are on. Off by default: most homes have switch entities that would make the count noise rather than signal.",
+    "editor.show_light_view": "Keep the lights view without its tile",
+    "editor.show_light_view_desc": "The lights page exists even when the lights summary tile is off — handy on a wall panel reached by deep link.",
+    "editor.show_covers_view": "Keep the covers view without its tile",
+    "editor.show_security_view": "Keep the security view without its tile",
+    "editor.show_climate_view": "Keep the climate view without its tile"
   }
 }

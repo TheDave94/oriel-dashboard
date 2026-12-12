@@ -393,6 +393,19 @@ export interface OrielConfig {
    */
   show_switches_summary?: boolean;
   show_light_summary?: boolean;
+  /**
+   * The lights VIEW, decoupled from its summary tile (upstream 391, 417).
+   * Default follows `show_light_summary`. `true` keeps the view when the tile
+   * is off; setting it `false` while the tile is on is ignored, because the
+   * tile's tap target would otherwise be a dead link.
+   */
+  show_light_view?: boolean;
+  /** The covers view; same rules as `show_light_view`. */
+  show_covers_view?: boolean;
+  /** The security view; same rules as `show_light_view`. */
+  show_security_view?: boolean;
+  /** The climate view; same rules as `show_light_view`. */
+  show_climate_view?: boolean;
   /** Covers summary tile. Default: true. */
   show_covers_summary?: boolean;
   /** Security summary tile. Default: true. */
