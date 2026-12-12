@@ -6,6 +6,23 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.2.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.1.0...v5.2.0) (2026-12-12)
+
+
+### Features
+
+* **badges:** garage doors and generic openings earn room badges ([#300](https://github.com/TheDave94/oriel-dashboard/issues/300)) ([b030280](https://github.com/TheDave94/oriel-dashboard/commit/b030280c546a07c18195a1a2d318747a4fd17551))
+* **rooms:** batch open / stop / close on cover headings ([#298](https://github.com/TheDave94/oriel-dashboard/issues/298)) ([6398f2b](https://github.com/TheDave94/oriel-dashboard/commit/6398f2b206d912a733734bcd734a57ecaa35adc0))
+* **rooms:** button and input_button entities get a place ([#301](https://github.com/TheDave94/oriel-dashboard/issues/301)) ([877a94d](https://github.com/TheDave94/oriel-dashboard/commit/877a94d4e0f4cf7c2773f20ba1017c6d355e0d35))
+* **todos:** opt-in todos_hide_completed ([#299](https://github.com/TheDave94/oriel-dashboard/issues/299)) ([813deb9](https://github.com/TheDave94/oriel-dashboard/commit/813deb9118646232382255199b058f3c9f78c6fa))
+* **views:** a referenced view inherits its source icon ([#297](https://github.com/TheDave94/oriel-dashboard/issues/297)) ([6d86500](https://github.com/TheDave94/oriel-dashboard/commit/6d865002bea44a7b10ff0a1205c214b8a32211ad))
+
+
+### Bug Fixes
+
+* **rooms:** light groups honour light_groups_default_expanded ([#302](https://github.com/TheDave94/oriel-dashboard/issues/302)) ([21bf7bf](https://github.com/TheDave94/oriel-dashboard/commit/21bf7bf5adb4cdf10b3b7688114ad7d96967d9e8))
+* **summary:** idle icon readable in dark themes ([#304](https://github.com/TheDave94/oriel-dashboard/issues/304)) ([d1546bd](https://github.com/TheDave94/oriel-dashboard/commit/d1546bd00990ca46532465d788160072d386026d))
+
 ## [5.1.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.4...v5.1.0) (2026-12-12)
 
 
