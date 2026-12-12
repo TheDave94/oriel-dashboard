@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.3.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.2.0...v5.3.0) (2026-12-12)
+
+
+### Features
+
+* **summaries:** a switches summary tile ([#308](https://github.com/TheDave94/oriel-dashboard/issues/308)) ([ad27c8b](https://github.com/TheDave94/oriel-dashboard/commit/ad27c8b86e4658d6843dc3fd7b2e309d886fa16a))
+
 ## [5.2.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.1.0...v5.2.0) (2026-12-12)
 
 
