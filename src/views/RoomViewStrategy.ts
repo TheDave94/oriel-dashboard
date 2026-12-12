@@ -1092,7 +1092,10 @@ class OrielViewRoom extends HTMLElement {
             heading_label: localize('room.lighting'),
             heading_icon: 'mdi:lightbulb',
             area,
-            default_expanded: true,
+            // The same key the lights view reads. It used to be ignored here
+            // and hardcoded to true, so `light_groups_default_expanded: false`
+            // appeared to do nothing in a room (upstream 544).
+            default_expanded: dashboardConfig.light_groups_default_expanded !== false,
             nested_groups: dashboardConfig.nested_light_groups === true,
             sort_by: dashboardConfig.lights_sort_by === 'name' ? 'name' : 'last_changed',
             ...(lightsDensity ? { density: lightsDensity } : {}),
