@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.9.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.8.0...v5.9.0) (2026-12-12)
+
+
+### Features
+
+* **overview:** house-mode dropdown tile ([#323](https://github.com/TheDave94/oriel-dashboard/issues/323)) ([4a041a9](https://github.com/TheDave94/oriel-dashboard/commit/4a041a9916932d5fadf498951b5c2df3d84c6028))
+
 ## [5.8.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.7.0...v5.8.0) (2026-12-12)
 
 
