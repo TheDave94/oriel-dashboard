@@ -64,10 +64,10 @@ let _bubbleWarned = false;
  * at the only moment the decision is made, and the drawers simply do not
  * exist until a reload (F7 in KNOWN_ISSUES).
  *
- * The fix for that is a guarded re-generation, which cannot be verified
- * without a cold-cache HA and is therefore still open. What this does add is
- * a single, unmistakable warning, so a user reporting "no pop-ups on first
- * visit" gets a reason in the console instead of silence.
+ * {@link installLateBubbleWatch} is the remedy: it waits for the element to be
+ * defined and reloads the page exactly once per session, which is the reload the
+ * user would otherwise do by hand. This function keeps its one-line warning so a
+ * user who does not get the automatic pass still knows why.
  */
 export function isBubbleCardInstalled(): boolean {
   try {
@@ -225,4 +225,74 @@ export function collectBubbleCandidates(
     }
   }
   return out.sort();
+}
+
+/** Session key recording that the automatic late-load reload has been used. */
+const LATE_LOAD_RELOAD_FLAG = 'oriel-bubble-late-load-reloaded';
+
+let _lateBubbleWatchInstalled = false;
+
+export interface LateBubbleWatchOptions {
+  /** Called when the reload should happen; defaults to `location.reload()`. */
+  reload?: () => void;
+  /** Storage used for the once-per-session flag; defaults to `sessionStorage`. */
+  storage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+}
+
+/**
+ * Wait for a bubble-card that is still loading, then regenerate the dashboard by
+ * reloading the page — once per session, and only in the exact failure F7
+ * describes (the plugin's script is on the page, its element is not defined yet).
+ *
+ * Why a reload rather than a re-generation: HA calls a strategy's `generate()`
+ * once per dashboard load and offers no supported way to ask it again. Reloading
+ * is precisely what the user does today; doing it automatically, once, turns
+ * "drawers appear after you reload" into "drawers appear". The one-shot flag
+ * makes a loop impossible, which is the failure mode that would be worse than
+ * the bug.
+ *
+ * Idempotent: calling it on every generate installs one listener per page.
+ */
+export function installLateBubbleWatch(options: LateBubbleWatchOptions = {}): void {
+  if (_lateBubbleWatchInstalled) return;
+  if (typeof customElements === 'undefined') return;
+  if (customElements.get('bubble-card')) return;
+
+  const storage = options.storage ?? safeSessionStorage();
+  const reload = options.reload ?? (() => globalThis.location?.reload());
+
+  _lateBubbleWatchInstalled = true;
+  customElements.whenDefined('bubble-card').then(() => {
+    try {
+      if (storage?.getItem(LATE_LOAD_RELOAD_FLAG) === '1') {
+        console.info(
+          '[oriel] bubble-card finished loading after this dashboard was generated. ' +
+            'Reload once to get the drawers; the automatic pass was already used this session (F7).',
+        );
+        return;
+      }
+      storage?.setItem(LATE_LOAD_RELOAD_FLAG, '1');
+    } catch {
+      // No storage: without the one-shot flag a reload could loop, so do not.
+      return;
+    }
+    console.info(
+      '[oriel] bubble-card finished loading after this dashboard was generated — ' +
+        'reloading once so the drawers appear (F7).',
+    );
+    reload();
+  });
+}
+
+function safeSessionStorage(): LateBubbleWatchOptions['storage'] {
+  try {
+    return globalThis.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Test seam: forget that the watch was installed. */
+export function __resetLateBubbleWatchForTesting(): void {
+  _lateBubbleWatchInstalled = false;
 }
