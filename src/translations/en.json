@@ -682,6 +682,7 @@
     "floorplan_desc": "Shows a floorplan-card as its own view.",
     "energy_presentation_none_hint": "The section keeps its heading and the slot for custom cards.",
     "floorplan_not_installed": "floorplan-card is not installed.",
-    "floorplan_config_help": "Passed to the floorplan-card unchanged."
+    "floorplan_config_help": "Passed to the floorplan-card unchanged.",
+    "domain_buttons": "Buttons"
   }
 }
