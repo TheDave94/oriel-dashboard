@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.6.1](https://github.com/TheDave94/oriel-dashboard/compare/v5.6.0...v5.6.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **todos:** apply hide_completed outside the section builder ([#318](https://github.com/TheDave94/oriel-dashboard/issues/318)) ([3883e3f](https://github.com/TheDave94/oriel-dashboard/commit/3883e3fdad10720957154116912c96a266ab20e0))
+
 ## [5.6.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.5.0...v5.6.0) (2026-12-12)
 
 
