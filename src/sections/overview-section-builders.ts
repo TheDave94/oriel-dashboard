@@ -142,6 +142,8 @@ export function buildOverviewSection(
 
     case 'areas':
       return createAreasSection(
+        registry,
+        dashboardConfig,
         ctx.visibleAreas,
         dashboardConfig.group_by_floors === true,
         hass,

@@ -4,9 +4,10 @@ import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import type { AreaRegistryEntry } from '../types/registries';
 import type { FloorsDisplay } from '../types/strategy';
-import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 import { getOrderedFloorIds, roomViewPath } from '../utils/name-utils';
+import type { OrielConfig } from '../types/strategy';
 
 // Control types that can appear as shortcut features on area cards.
 // Order matters: this defines the canonical display order.
@@ -41,8 +42,8 @@ const OPENING_CLASSES = new Set(['window', 'door', 'opening', 'garage_door']);
 
 // Scan entities in an area to find which control types are present.
 // Returns controls in canonical order regardless of entity iteration order.
-function detectAreaControls(areaId: string, hass: HomeAssistant): ShortcutControl[] {
-  const entities = Registry.getVisibleEntitiesForArea(areaId);
+function detectAreaControls(registry: RegistryReader, config: OrielConfig, areaId: string, hass: HomeAssistant): ShortcutControl[] {
+  const entities = registry.getVisibleEntitiesForArea(areaId);
   if (entities.length === 0) return [];
 
   const present = new Set<ShortcutControl>();
@@ -58,7 +59,7 @@ function detectAreaControls(areaId: string, hass: HomeAssistant): ShortcutContro
       present.add('light');
     } else if (domain === 'fan') {
       present.add('fan');
-    } else if (domain === 'switch' && Registry.config.show_switches_on_areas) {
+    } else if (domain === 'switch' && config.show_switches_on_areas) {
       present.add('switch');
     } else if (domain === 'cover' && deviceClass) {
       const controlKey = `cover-${deviceClass}` as ShortcutControl;
@@ -74,12 +75,14 @@ function detectAreaControls(areaId: string, hass: HomeAssistant): ShortcutContro
 // Find which alert-indicating binary sensor classes exist in an area.
 // Standard alerts and opening alerts are toggled independently.
 function detectAreaAlerts(
+  registry: RegistryReader,
+  config: OrielConfig,
   areaId: string,
   hass: HomeAssistant,
   includeStandard: boolean,
   includeOpenings: boolean,
 ): string[] {
-  const entities = Registry.getVisibleEntitiesForArea(areaId);
+  const entities = registry.getVisibleEntitiesForArea(areaId);
   if (entities.length === 0) return [];
 
   const found = new Set<string>();
@@ -113,8 +116,8 @@ function defaultFloorIcon(level: number | null | undefined): string {
 
 // Build a single area card with pre-filtered controls and sensor classes.
 // Pre-filtering avoids the card scanning entities at render time.
-function makeAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCardConfig {
-  const controls = detectAreaControls(area.area_id, hass);
+function makeAreaCard(registry: RegistryReader, config: OrielConfig, area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCardConfig {
+  const controls = detectAreaControls(registry, config, area.area_id, hass);
 
   const sensorClasses: string[] = [];
   if (area.temperature_entity_id && hass.states[area.temperature_entity_id]) {
@@ -124,17 +127,17 @@ function makeAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCar
     sensorClasses.push('humidity');
   }
 
-  const wantAlerts = Registry.config.show_alerts_on_areas === true;
-  const wantOpenings = Registry.config.show_window_alerts_on_areas === true;
+  const wantAlerts = config.show_alerts_on_areas === true;
+  const wantOpenings = config.show_window_alerts_on_areas === true;
   const alertClasses =
     wantAlerts || wantOpenings
-      ? detectAreaAlerts(area.area_id, hass, wantAlerts, wantOpenings)
+      ? detectAreaAlerts(registry, config, area.area_id, hass, wantAlerts, wantOpenings)
       : undefined;
 
   // 'picture' only when the area actually has one: HA renders nothing
   // useful for a picture card without a picture, so a configured mode must
   // fall back per-area rather than blank the card.
-  const wantPicture = Registry.config.area_card_display === 'picture';
+  const wantPicture = config.area_card_display === 'picture';
   const displayType = wantPicture && area.picture ? 'picture' : 'compact';
 
   const baseCard: LovelaceCardConfig = {
@@ -153,8 +156,8 @@ function makeAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCar
   // Long-press scene menu: when enabled and scenes exist, wrap the card.
   // The wrapper handles tap (navigate) and hold (scene picker) gestures.
   // With the feature off, emit the native card directly.
-  if (Registry.config.area_hold_shows_scenes === true) {
-    const sceneIds = Registry.getVisibleEntitiesForArea(area.area_id)
+  if (config.area_hold_shows_scenes === true) {
+    const sceneIds = registry.getVisibleEntitiesForArea(area.area_id)
       .map((entity) => entity.entity_id)
       .filter((id) => id.startsWith('scene.'));
 
@@ -178,6 +181,8 @@ function makeAreaCard(area: AreaRegistryEntry, hass: HomeAssistant): LovelaceCar
 }
 
 export function createAreasSection(
+  registry: RegistryReader,
+  config: OrielConfig,
   visibleAreas: AreaRegistryEntry[],
   groupByFloors: boolean,
   hass: HomeAssistant,
@@ -198,7 +203,7 @@ export function createAreasSection(
       });
     }
     for (const area of visibleAreas) {
-      cards.push(makeAreaCard(area, hass));
+      cards.push(makeAreaCard(registry, config, area, hass));
     }
     return { type: 'grid', cards };
   }
@@ -236,7 +241,7 @@ export function createAreasSection(
           heading: displayName,
           icon: displayIcon,
         },
-        ...floorAreas.map((area) => makeAreaCard(area, hass)),
+        ...floorAreas.map((area) => makeAreaCard(registry, config, area, hass)),
       ],
     });
   }
@@ -252,7 +257,7 @@ export function createAreasSection(
       });
     }
     for (const area of unfloored) {
-      cards.push(makeAreaCard(area, hass));
+      cards.push(makeAreaCard(registry, config, area, hass));
     }
     sections.push({ type: 'grid', cards });
   }
