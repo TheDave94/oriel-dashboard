@@ -15,6 +15,7 @@ import { packSections } from '../utils/section-packing';
 import type { LovelaceViewConfig, LovelaceSectionConfig } from '../types/lovelace';
 import type { OrielConfig } from '../types/strategy';
 import { Registry } from '../Registry';
+import { betterThermostatManagedIds, withoutManagedClimate } from '../utils/climate-dedup';
 import { localize } from '../utils/localize';
 import { applyAreaContextToSections, showAreaInSummaries } from '../utils/name-utils';
 import {
@@ -126,10 +127,16 @@ class OrielViewClimate extends HTMLElement {
     const bubbleDrawers =
       dashboard.use_bubble_drawers === true && isBubbleCardInstalled();
 
-    const climateIds = [
-      ...Registry.getVisibleEntityIdsForDomain('climate'),
-      ...Registry.getStateOnlyEntityIdsForDomain('climate'),
-    ].filter((id) => hass.states[id] !== undefined);
+    // One thermostat per room: a Better Thermostat entity already drives its
+    // real TRVs, so listing both shows the room twice (upstream 21).
+    const managedClimate = betterThermostatManagedIds(hass, Object.values(hass.entities ?? {}));
+    const climateIds = withoutManagedClimate(
+      [
+        ...Registry.getVisibleEntityIdsForDomain('climate'),
+        ...Registry.getStateOnlyEntityIdsForDomain('climate'),
+      ],
+      managedClimate
+    ).filter((id) => hass.states[id] !== undefined);
 
     const byBucket: Record<ClimateBucket, string[]> = {
       heating: [],
