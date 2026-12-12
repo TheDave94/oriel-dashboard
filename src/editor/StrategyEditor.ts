@@ -1535,6 +1535,21 @@ class OrielEditor extends LitElement {
         this._config = updated;
         this._fireConfigChanged(updated);
       },
+      onShowModeCardChange: (checked) => {
+        const updated: OrielConfig = { ...this._config };
+        if (checked) {
+          updated.show_house_mode_card = true;
+          // The tile needs an entity; the tab only offered the toggle when one
+          // resolved, so persist it the same way per-mode orders do.
+          if (!updated.house_mode_entity && this._hass?.states[DEFAULT_HOUSE_MODE_ENTITY]) {
+            updated.house_mode_entity = DEFAULT_HOUSE_MODE_ENTITY;
+          }
+        } else {
+          delete updated.show_house_mode_card;
+        }
+        this._config = updated;
+        this._fireConfigChanged(updated);
+      },
     });
   }
 

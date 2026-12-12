@@ -408,6 +408,24 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
     });
   }
 
+  // The house-mode dropdown (upstream 414). A header badge shows the current
+  // mode but cannot change it; this is the control. HA's tile card does the
+  // rendering, including the dropdown, so the mode list stays the helper's own.
+  const houseModeEntity = config.house_mode_entity;
+  if (
+    config.show_house_mode_card === true &&
+    typeof houseModeEntity === 'string' &&
+    hass.states[houseModeEntity]
+  ) {
+    cards.push({
+      type: 'tile',
+      entity: houseModeEntity,
+      features: [{ type: 'select-options', style: 'dropdown' }],
+      features_position: 'inline',
+      vertical: false,
+    });
+  }
+
   if (alarmTile) {
     cards.push(alarmTile);
   }

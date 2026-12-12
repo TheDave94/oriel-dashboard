@@ -339,6 +339,12 @@ export interface OrielConfig {
   /** Clock card at the top of the overview. Default: true. */
   show_clock_card?: boolean;
   /**
+   * Put the house-mode `input_select` on the overview as a dropdown tile
+   * (upstream 414) instead of only as a header badge. Off by default; renders
+   * only when `house_mode_entity` names an entity that exists.
+   */
+  show_house_mode_card?: boolean;
+  /**
    * Size of the overview clock (upstream 520/574). `small` is what every
    * dashboard had before this option existed; `medium` and `large` are for
    * wall panels where the clock is the thing you read from across a room.
