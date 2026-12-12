@@ -80,8 +80,7 @@ class OrielViewCamera extends HTMLElement {
     hass: HomeAssistant,
   ): Promise<LovelaceViewConfig> {
     // Ensure Registry is initialized (idempotent — no-op if already done)
-    Registry.initialize(hass, config.config || {});
-    const registry = Registry.reader();
+    const registry = Registry.registryReaderFor(hass, config.config || {});
 
     const strategyConfig = config.config || {};
     const cameraIds = registry.getVisibleEntityIdsForDomain('camera').filter(

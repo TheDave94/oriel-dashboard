@@ -621,8 +621,7 @@ class OrielViewOverview extends HTMLElement {
     timeStart('overview-generate');
     const dashboardConfig: OrielConfig = config.dashboardConfig || {};
 
-    Registry.initialize(hass, dashboardConfig);
-    const registry = Registry.reader();
+    const registry = Registry.registryReaderFor(hass, dashboardConfig);
 
     // Areas the user may navigate to: visible, sorted, and not hidden
     // by a room-visibility rule (a card into a hidden view is a dead end).

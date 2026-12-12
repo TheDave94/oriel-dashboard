@@ -1112,8 +1112,7 @@ class OrielViewRoom extends HTMLElement {
     timeStart(`room-generate-${area.area_id}`);
     const dashboardConfig = config.dashboardConfig || {};
 
-    Registry.initialize(hass, dashboardConfig);
-    const registry = Registry.reader();
+    const registry = Registry.registryReaderFor(hass, dashboardConfig);
     const groupsOptions: Record<string, any> = config.groups_options || {};
 
     const visibleEntities = registry.getVisibleEntitiesForArea(area.area_id);

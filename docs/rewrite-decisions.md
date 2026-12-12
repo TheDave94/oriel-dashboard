@@ -135,6 +135,7 @@ files and re-records the corpus in the same commit.
 | D48 | `OverviewSection` takes a registry reader and the config (audit P2.12, slice 4) | landed | [D48-overview-section-reader.md](deltas/D48-overview-section-reader.md) |
 | D49 | Nine utils take a `RegistryReader`; `src/utils/` has no static reads (audit P2.12, slice 5) | landed | [D49-utils-registry-reader.md](deltas/D49-utils-registry-reader.md) |
 | D50 | Views and cards take a registry reader; no static content reads remain (audit P2.12, slice 6) | landed | [D50-views-and-cards-reader.md](deltas/D50-views-and-cards-reader.md) |
+| D51 | A generate's snapshot is its own: `initialize` returns it, readers bind to it (audit P2.12) | landed | [D51-per-generate-snapshot.md](deltas/D51-per-generate-snapshot.md) |
 
 
 ## 5. What I will not churn, and why

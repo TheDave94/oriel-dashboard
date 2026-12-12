@@ -146,6 +146,12 @@ function assignedAreaId(entry: EntityRegistryEntry, deviceById: Map<string, Devi
 
 /** One immutable view of the registries, built in a single pass. */
 interface RegistrySnapshot {
+  /**
+   * The `hass` this snapshot was built for. A reader filters by *this* object's
+   * states, not by whatever the process most recently saw — which is what makes
+   * a held reader a self-contained view (audit P2.12).
+   */
+  hass: HomeAssistant;
   entitySnapshot: EntityRegistryEntry[];
   deviceSnapshot: DeviceRegistryEntry[];
   areaSnapshot: AreaRegistryEntry[];
@@ -194,6 +200,7 @@ export interface RegistryReader {
 
 /** The never-initialized snapshot: empty, and shared so it can be compared by identity. */
 const EMPTY_SNAPSHOT: RegistrySnapshot = {
+  hass: {} as HomeAssistant,
   entitySnapshot: [],
   deviceSnapshot: [],
   areaSnapshot: [],
@@ -246,7 +253,7 @@ class Registry {
    * built from, or when the areas options changed. An empty config
    * object leaves the stored config (and its stamp) untouched.
    */
-  static initialize(hass: HomeAssistant, config: OrielConfig): void {
+  static initialize(hass: HomeAssistant, config: OrielConfig): Readonly<RegistrySnapshot> {
     setupLocalize(hass);
 
     const incomingConfig: OrielConfig = config ?? {};
@@ -264,7 +271,10 @@ class Registry {
     if (snapshotStillCurrent) {
       Registry.liveHass = hass;
       if (configSupplied) Registry.liveConfig = incomingConfig;
-      return;
+      // A cache hit still owes the caller a snapshot bound to *their* hass: the
+      // indexes are the same, the states are the ones this generate asked about.
+      Registry.current = { ...Registry.current, hass };
+      return Registry.current;
     }
 
     Registry.buildCount += 1;
@@ -281,6 +291,7 @@ class Registry {
     // see a snapshot whose entity list was new and whose area index was not.
     Registry.current = Registry.buildSnapshotIndexes(hass, Registry.liveConfig ?? {});
     Registry.hasSnapshot = true;
+    return Registry.current;
   }
 
   /** How many snapshot builds have run since the last test reset. */
@@ -324,7 +335,7 @@ class Registry {
   static snapshotReader(snapshot: Readonly<RegistrySnapshot>): RegistryReader {
     return {
       getVisibleEntityIdsForDomain: (domain) => {
-        const states = Registry.liveHass?.states;
+        const states = snapshot.hass.states;
         if (!states) return [];
         return (snapshot.visibleIdsByDomain.get(domain) ?? []).filter(
           (entityId) => states[entityId] !== undefined
@@ -349,7 +360,7 @@ class Registry {
         return device?.area_id ?? null;
       },
       getStateOnlyEntityIdsForDomain: (domain) => {
-        const states = Registry.liveHass?.states;
+        const states = snapshot.hass.states;
         if (!states) return [];
         const out: string[] = [];
         for (const entityId of Object.keys(states)) {
@@ -384,8 +395,10 @@ class Registry {
    * that was never built.
    */
   static registryReaderFor(hass: HomeAssistant, config: OrielConfig): RegistryReader {
-    Registry.initialize(hass, config);
-    return Registry.reader();
+    // The snapshot from *this* call, not `current`: another element generating
+    // at the same time can move the pointer, and a reader that followed it would
+    // render one dashboard from another's registries.
+    return Registry.snapshotReader(Registry.initialize(hass, config));
   }
 
   /** A reader bound to whatever snapshot is current right now. */
@@ -608,6 +621,7 @@ class Registry {
     }
 
     return {
+      hass,
       entitySnapshot: entities,
       deviceSnapshot: devices,
       areaSnapshot: Object.values(hass.areas ?? {}),

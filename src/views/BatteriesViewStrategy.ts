@@ -148,8 +148,7 @@ function sectionForTier(
 class OrielViewBatteries extends HTMLElement {
   static async generate(config: BatteriesViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
     const dashboard = config.config || {};
-    Registry.initialize(hass, dashboard);
-    const registry = Registry.reader();
+    const registry = Registry.registryReaderFor(hass, dashboard);
 
     const limits: TierLimits = {
       critical: dashboard.battery_critical_threshold ?? 20,

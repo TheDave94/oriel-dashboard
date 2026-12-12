@@ -35,9 +35,9 @@ class OrielViewLights extends HTMLElement {
     hass: HomeAssistant,
   ): Promise<LovelaceViewConfig> {
     const dashboard: OrielConfig = config.dashboardConfig || config.config || {};
-    // The dashboard strategy already initialized the snapshot; this binds a
-    // reader to it rather than reaching for the class at each call site.
-    const registry = Registry.reader();
+    // Bound to this generate's own hass+config, so a concurrent generate
+    // elsewhere cannot move it.
+    const registry = Registry.registryReaderFor(hass, dashboard);
     const density = resolveDensity(dashboard);
     const bubbleDrawers =
       dashboard.use_bubble_drawers === true && isBubbleCardInstalled();

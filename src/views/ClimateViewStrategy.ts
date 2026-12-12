@@ -124,8 +124,7 @@ class OrielViewClimate extends HTMLElement {
     hass: HomeAssistant,
   ): Promise<LovelaceViewConfig> {
     const dashboard: OrielConfig = config.config || {};
-    Registry.initialize(hass, dashboard);
-    const registry = Registry.reader();
+    const registry = Registry.registryReaderFor(hass, dashboard);
 
     const bubbleDrawers =
       dashboard.use_bubble_drawers === true && isBubbleCardInstalled();
