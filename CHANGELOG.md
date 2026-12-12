@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.10.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.9.0...v5.10.0) (2026-12-12)
+
+
+### Features
+
+* **views:** a text bar on every generated view ([#324](https://github.com/TheDave94/oriel-dashboard/issues/324)) ([3944120](https://github.com/TheDave94/oriel-dashboard/commit/39441205e9806222eacd2737543ad7b5377fcb94))
+
 ## [5.9.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.8.0...v5.9.0) (2026-12-12)
 
 
