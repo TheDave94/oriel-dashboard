@@ -237,6 +237,29 @@ class Oriel extends HTMLElement {
     'labels',
   ] as const;
 
+  /**
+   * Let Home Assistant decide when the dashboard is stale, instead of leaving it
+   * to a heuristic buried in `Registry.initialize()` (audit P2.10).
+   *
+   * The rule is the same one the Registry already applies — a registry
+   * collection changing identity means the generated views no longer match — but
+   * stated where HA reads it. Registry keeps its own check as a fallback for the
+   * paths that do not go through this hook (per-view strategies, tests).
+   */
+  static shouldRegenerate(
+    _config: OrielConfig,
+    oldHass: HomeAssistant | undefined,
+    newHass: HomeAssistant
+  ): boolean {
+    if (!oldHass) return true;
+    return (
+      oldHass.entities !== newHass.entities ||
+      oldHass.devices !== newHass.devices ||
+      oldHass.areas !== newHass.areas ||
+      oldHass.floors !== newHass.floors
+    );
+  }
+
   static async generate(rawConfig: OrielConfig, hass: HomeAssistant): Promise<LovelaceConfig> {
     generateCallCount++;
     t(`generate() called (#${generateCallCount})`);
