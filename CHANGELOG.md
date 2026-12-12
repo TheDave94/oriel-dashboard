@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.11.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.10.0...v5.11.0) (2026-12-12)
+
+
+### Features
+
+* **covers:** name the covers whose hardware reads backwards ([#333](https://github.com/TheDave94/oriel-dashboard/issues/333)) ([c68e2d4](https://github.com/TheDave94/oriel-dashboard/commit/c68e2d40f62527956b5b1e773c2f465495a2a56d))
+
 ## [5.10.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.9.0...v5.10.0) (2026-12-12)
 
 
