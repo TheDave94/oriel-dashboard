@@ -3153,7 +3153,11 @@ class OrielEditor extends LitElement {
   private _updateCustomViewField(index: number, field: string, value: string): void {
     const views: CustomView[] = [...(this._config.custom_views ?? [])];
     if (!views[index]) return;
-    views[index] = { ...views[index], [field]: value };
+    const entry: CustomView = { ...views[index], [field]: value };
+    // Empty means "at the end", which is stored as absence so the YAML stays
+    // sparse like every other default.
+    if (field === 'after_view' && !value) delete entry.after_view;
+    views[index] = entry;
     const updated: OrielConfig = { ...this._config, custom_views: views };
     this._config = updated;
     this._fireConfigChanged(updated);

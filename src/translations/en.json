@@ -697,6 +697,9 @@
     "editor.show_climate_view": "Keep the climate view without its tile",
     "position": "Position in section",
     "position_top": "Top, under the heading",
-    "position_bottom": "Bottom, after the generated cards"
+    "position_bottom": "Bottom, after the generated cards",
+    "after_view": "Place after view",
+    "after_view_placeholder": "path of a generated view, e.g. living_room (empty: at the end)",
+    "after_view_desc": "Empty appends the view at the end, which is where custom views always went."
   }
 }

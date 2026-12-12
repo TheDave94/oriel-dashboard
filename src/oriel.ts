@@ -7,7 +7,7 @@
 // ====================================================================
 
 import type { HomeAssistant } from './types/homeassistant';
-import type { OrielConfig, OrielBackgroundConfig } from './types/strategy';
+import type { OrielConfig, OrielBackgroundConfig, CustomView } from './types/strategy';
 import type { LovelaceConfig, LovelaceViewConfig } from './types/lovelace';
 
 // Webpack writes the chunk base into `__webpack_public_path__`; assigning it
@@ -454,6 +454,14 @@ class Oriel extends HTMLElement {
         void resolveReferencedView(hass, refCache, cv.ref_dashboard, cv.ref_view);
       }
     }
+    // Custom views are collected with their requested anchor and spliced in
+    // afterwards (upstream 377): a view meant to sit beside Room A cannot be
+    // pushed while the generated list is still the only thing there.
+    const placedCustomViews: Array<{ after?: string; view: LovelaceViewConfig }> = [];
+    const place = (cv: CustomView, view: LovelaceViewConfig): void => {
+      placedCustomViews.push({ after: cv.after_view, view });
+    };
+
     for (const cv of customViews) {
       if (!cv.title || !cv.path) continue;
 
@@ -472,7 +480,7 @@ class Oriel extends HTMLElement {
           const sourceIcon = typeof (referenced as { icon?: unknown }).icon === 'string'
             ? ((referenced as { icon?: string }).icon as string)
             : undefined;
-          views.push(densityOverlay({
+          place(cv, densityOverlay({
             ...(rest as LovelaceViewConfig),
             title: cv.title,
             path: ensureUniquePath(cv.path),
@@ -481,7 +489,7 @@ class Oriel extends HTMLElement {
         } else {
           // Graceful fallback — source missing / unreachable / a strategy
           // dashboard. PRINCIPLE 2: degrade visibly, never crash generate().
-          views.push({
+          place(cv, {
             title: cv.title,
             path: ensureUniquePath(cv.path),
             icon: cv.icon || 'mdi:alert-circle-outline',
@@ -499,13 +507,31 @@ class Oriel extends HTMLElement {
       if (cv.parsed_config) {
         // densityOverlay applies here too — ref-mode custom views got it
         // while inline YAML views silently rendered at default density.
-        views.push(densityOverlay({
+        place(cv, densityOverlay({
           ...cv.parsed_config,
           title: cv.title,
           path: ensureUniquePath(cv.path),
           icon: cv.icon || 'mdi:card-text-outline',
         }));
       }
+    }
+
+    // Splice each custom view after the view it names. A missing anchor falls
+    // back to the end, so a stale `after_view` degrades to the old behaviour
+    // instead of hiding the view. `cursor` keeps several views aimed at the
+    // same anchor in their declared order.
+    const cursor = new Map<string, number>();
+    for (const { after, view } of placedCustomViews) {
+      const anchorIndex = after
+        ? views.findIndex((v) => (v as { path?: string }).path === after)
+        : -1;
+      if (anchorIndex < 0) {
+        views.push(view);
+        continue;
+      }
+      const insertAt = Math.max(cursor.get(after as string) ?? anchorIndex, anchorIndex) + 1;
+      views.splice(insertAt, 0, view);
+      cursor.set(after as string, insertAt);
     }
 
     // Floorplan view (v3.2.3, gracefully gated v4.3+) — emit a
