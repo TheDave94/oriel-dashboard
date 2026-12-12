@@ -17,7 +17,12 @@ import { Registry } from '../Registry';
 import { collectPersons, findWeatherEntity } from '../utils/entity-filter';
 import { getVisibleAreas } from '../utils/name-utils';
 import { createPersonBadges } from '../utils/badge-builder';
-import { createOverviewSection, createCustomCardsSection } from '../sections/OverviewSection';
+import {
+  buildOverviewSection,
+  overviewSectionContext,
+  OVERVIEW_SECTION_KEYS,
+  STRATEGY_SECTION_KEYS,
+} from '../sections/overview-section-builders';
 import { createAreasSection } from '../sections/AreasSection';
 import { createWeatherSection, createEnergySection } from '../sections/WeatherEnergySection';
 import { createPlantsSection } from '../sections/PlantsSection';
@@ -616,131 +621,37 @@ class OrielViewOverview extends HTMLElement {
     const customSections = collectCustomSectionEntries(dashboardConfig.custom_sections || []);
     const customSectionKeys = customSections.map((entry) => entry.key);
 
-    // `someSensorId` is declared on OverviewSectionParams but never read
-    // by the builder, so it is passed as null rather than computed.
-    const overviewSection = createOverviewSection({
-      someSensorId: null,
-      showSearchCard,
-      config: dashboardConfig,
-      hass,
+    // One builder, two callers: this view and the section strategy element
+    // (audit P2.9). Nothing about the sections themselves lives here any more.
+    const sectionCtx = overviewSectionContext(hass, dashboardConfig, {
+      visibleAreas,
       topCards: renderCustomCards(customCardsBySection.get('overview_top') || []),
       summariesCards: renderCustomCards(customCardsBySection.get('summaries') || []),
+      customCardsForSection: customCardsBySection.get('custom_cards') || [],
     });
-    const customCardsSection = createCustomCardsSection(
-      customCardsBySection.get('custom_cards') || [],
-      dashboardConfig.custom_cards_heading,
-      dashboardConfig.custom_cards_icon,
-      hiddenHeadings.has('custom_cards')
-    );
-    const areasSections = createAreasSection(
-      visibleAreas,
-      groupByFloors,
-      hass,
-      hiddenHeadings.has('areas'),
-      hiddenHeadings.has('areas_other'),
-      dashboardConfig.floors_display
-    );
+    const sectionMap = new Map<string, LovelaceSectionConfig | LovelaceSectionConfig[] | null>();
+    for (const key of OVERVIEW_SECTION_KEYS) {
+      const built = buildOverviewSection(key, sectionCtx);
+      sectionMap.set(key, built);
+    }
 
-    const sectionMap = new Map<string, LovelaceSectionConfig | LovelaceSectionConfig[] | null>([
-      ['overview', overviewSection],
-      ['custom_cards', customCardsSection],
-      ['areas', areasSections],
-      [
-        'weather',
-        createWeatherSection(
-          weatherEntity ?? null,
-          showWeather,
-          dashboardConfig.show_weather_forecast_card !== false,
-          dashboardConfig.weather_sensors || [],
-          dashboardConfig.weather_presentation,
-          hiddenHeadings.has('weather'),
-          hass,
-          {
-            show: dashboardConfig.show_pollen === true,
-            source: dashboardConfig.pollen_source ?? 'analytics',
-            types: dashboardConfig.pollen_types,
-            presentation: dashboardConfig.pollen_presentation ?? 'consensus_tiles',
-            showBadges: dashboardConfig.show_pollen_badges === true,
-            showInactive: dashboardConfig.pollen_show_inactive === true,
-          },
-          {
-            show: dashboardConfig.show_air_quality === true,
-            pollutants: dashboardConfig.air_quality_pollutants,
-            showGood: dashboardConfig.air_quality_show_good === true,
-          }
-        ),
-      ],
-      [
-        'energy',
-        createEnergySection(
-          showEnergy,
-          dashboardConfig.energy_link_dashboard !== false,
-          dashboardConfig.show_energy_distribution_card !== false,
-          hiddenHeadings.has('energy'),
-          dashboardConfig.energy_presentation
-        ),
-      ],
-      [
-        'plants',
-        createPlantsSection(
-          hass,
-          dashboardConfig.show_plants_section === true,
-          hiddenHeadings.has('plants'),
-          dashboardConfig.plants_presentation
-        ),
-      ],
-      [
-        'agenda',
-        createAgendaSection(
-          hass,
-          dashboardConfig.show_agenda_section === true,
-          dashboardConfig.agenda_calendar_entities,
-          hiddenHeadings.has('agenda')
-        ),
-      ],
-      [
-        'todos',
-        withTodoCardOptions(
-          createTodosSection(
-            hass,
-            dashboardConfig.show_todos_section === true,
-            dashboardConfig.todos_entities,
-            hiddenHeadings.has('todos')
-          ),
-          dashboardConfig
-        ),
-      ],
-      [
-        'persons',
-        createPersonsSection(hass, dashboardConfig.show_persons_section === true, hiddenHeadings.has('persons')),
-      ],
-      [
-        'vacuums',
-        createVacuumsSection(
-          hass,
-          dashboardConfig.show_vacuums_section === true,
-          hiddenHeadings.has('vacuums'),
-          dashboardConfig.vacuums_presentation
-        ),
-      ],
-      [
-        'maintenance',
-        createMaintenanceSection(
-          hass,
-          dashboardConfig.show_maintenance_section === true,
-          hiddenHeadings.has('maintenance'),
-          dashboardConfig
-        ),
-      ],
-      [
-        'presence',
-        createPresenceZonesSection(
-          dashboardConfig.presence_zones,
-          dashboardConfig.presence_zones_name,
-          dashboardConfig.presence_zones_icon
-        ),
-      ],
-    ]);
+    // Opt-in: hand the single-section blocks to HA as section strategies
+    // (audit P2.9). The section is built first and only replaced when it would
+    // render, so "switched off" and "no entities" still drop out here rather
+    // than becoming an empty slot HA keeps forever.
+    if (dashboardConfig.overview_section_strategies === true) {
+      for (const key of STRATEGY_SECTION_KEYS) {
+        const built = sectionMap.get(key);
+        if (!built || Array.isArray(built)) continue;
+        sectionMap.set(key, {
+          strategy: { type: 'custom:oriel-overview', section: key, dashboardConfig },
+        } as unknown as LovelaceSectionConfig);
+      }
+    }
+
+    const customCardsSection =
+      (sectionMap.get('custom_cards') as LovelaceSectionConfig | null) ?? null;
+
     for (const { key, section } of customSections) {
       sectionMap.set(key, section);
     }

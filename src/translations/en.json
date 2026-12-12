@@ -709,6 +709,7 @@
     "header_banner_desc": "A single line shown at the top of every dashboard view. Unlike a trigger it does not watch an entity — it shows while its text is set and its condition (if any) holds.",
     "header_banner_text": "Text, e.g. Guests this weekend",
     "header_banner_vis_entity": "Show only while entity (optional)",
-    "header_banner_vis_state": "…is in this state (empty = on)"
+    "header_banner_vis_state": "…is in this state (empty = on)",
+    "section_strategy_section": "Section"
   }
 }

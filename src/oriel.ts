@@ -265,6 +265,9 @@ class Oriel extends HTMLElement {
     t(`generate() called (#${generateCallCount})`);
 
     await ensureModules();
+    // Registers `ll-strategy-section-oriel-overview` and the section-strategy
+    // entry HA's "Automatic section" dialog reads (audit P2.9).
+    await import('./strategies/overview-section-strategy');
     t('modules ready');
 
     // Namespace usage-tracker storage by HA user id (review §S-6).

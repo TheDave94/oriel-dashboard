@@ -352,6 +352,14 @@ export interface OrielConfig {
    */
   show_house_mode_card?: boolean;
   /**
+   * Emit each overview block as a *section strategy* instead of an inline
+   * section (audit P2.9). HA then owns that section: it builds it when needed
+   * and re-runs it on its own registry dependencies, instead of the whole view
+   * being rebuilt. Off by default — it changes the generated shape, so it is a
+   * deliberate opt-in rather than a silent swap.
+   */
+  overview_section_strategies?: boolean;
+  /**
    * Size of the overview clock (upstream 520/574). `small` is what every
    * dashboard had before this option existed; `medium` and `large` are for
    * wall panels where the clock is the thing you read from across a room.

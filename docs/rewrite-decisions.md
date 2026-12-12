@@ -125,6 +125,7 @@ files and re-records the corpus in the same commit.
 | D38 | New opt-in `cover_inverted_entities`: covers whose hardware reads backwards (upstream 17) | landed | [D38-cover-state-inversion.md](deltas/D38-cover-state-inversion.md) |
 | D39 | One thermostat per room: Better Thermostat's real TRVs are left out of climate surfaces (upstream 21) | landed | [D39-better-thermostat-dedup.md](deltas/D39-better-thermostat-dedup.md) |
 | D40 | New opt-in `bubble_reload_on_late_load`: one automatic reload when bubble-card arrives late (F7) | landed | [D40-bubble-late-load.md](deltas/D40-bubble-late-load.md) |
+| D41 | New opt-in `overview_section_strategies`: overview blocks emitted as section strategies (audit P2.9) | landed | [D41-overview-section-strategies.md](deltas/D41-overview-section-strategies.md) |
 
 
 ## 5. What I will not churn, and why
