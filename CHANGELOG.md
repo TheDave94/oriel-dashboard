@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.5.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.4.0...v5.5.0) (2026-12-12)
+
+
+### Features
+
+* **views:** summary views can outlive their summary tile ([#312](https://github.com/TheDave94/oriel-dashboard/issues/312)) ([a14860d](https://github.com/TheDave94/oriel-dashboard/commit/a14860d58a90ff0785e77eb2ff9802f53df9525b))
+
 ## [5.4.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.3.0...v5.4.0) (2026-12-12)
 
 
