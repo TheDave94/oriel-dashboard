@@ -1531,11 +1531,6 @@ export interface FloorGroup {
 // (types/lovelace); these describe the same payload at the strategy
 // API level.
 
-export interface StrategyDashboardConfig {
-  title?: string;
-  views: StrategyViewConfig[];
-}
-
 export interface StrategyViewConfig {
   title?: string;
   path?: string;

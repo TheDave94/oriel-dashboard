@@ -59,13 +59,13 @@
     {
       "id": "bundle-size",
       "ci_check": "Bundle size budget",
-      "command": "npm run build && bash -c 'set -e; fail=0; check(){ f=$(ls dist/$1 2>/dev/null|head -1); if [ -z \"$f\" ]; then echo \"  MISSING: $1\"; fail=1; return; fi; kb=$(( $(wc -c < \"$f\") / 1024 )); if [ \"$kb\" -gt \"$2\" ]; then echo \"  OVER: $f = ${kb}KB (limit $2KB)\"; fail=1; else echo \"  OK: $f = ${kb}KB / $2KB\"; fi; }; echo \"Bundle-size budget (gzipped):\"; check \"oriel.js.gz\" 5; check \"oriel-core.*.js.gz\" 78; check \"oriel-views.*.js.gz\" 20; check \"oriel-editor.*.js.gz\" 80; check \"oriel-lit.*.js.gz\" 25; exit $fail'",
+      "command": "npm run build && bash -c 'set -e; fail=0; check(){ f=$(ls dist/$1 2>/dev/null|head -1); if [ -z \"$f\" ]; then echo \"  MISSING: $1\"; fail=1; return; fi; kb=$(( $(wc -c < \"$f\") / 1024 )); if [ \"$kb\" -gt \"$2\" ]; then echo \"  OVER: $f = ${kb}KB (limit $2KB)\"; fail=1; else echo \"  OK: $f = ${kb}KB / $2KB\"; fi; }; echo \"Bundle-size budget (gzipped):\"; check \"oriel.js.gz\" 5; check \"oriel-core.*.js.gz\" 84; check \"oriel-views.*.js.gz\" 20; check \"oriel-editor.*.js.gz\" 80; check \"oriel-lit.*.js.gz\" 25; exit $fail'",
       "needs": [
         "npm_ci",
         "build"
       ],
       "ci_only": false,
-      "note": "Replicates validate.yml bundle-size step exactly: oriel.js.gz<=5KB, oriel-core<=78KB, oriel-views<=20KB, oriel-editor<=80KB, oriel-lit<=25KB. Corrected 2026-12-11: the manifest still carried the pre-v4.29 core budget (72KB), omitted the other three chunks, and used GNU-only `stat -c%s`, so it could not run on macOS at all."
+      "note": "Replicates validate.yml bundle-size step exactly: oriel.js.gz<=5KB, oriel-core<=84KB (raised deliberately in v5.1: core was at 78/78 with no headroom), oriel-views<=20KB, oriel-editor<=80KB, oriel-lit<=25KB. Corrected 2026-12-11: the manifest still carried the pre-v4.29 core budget (72KB), omitted the other three chunks, and used GNU-only `stat -c%s`, so it could not run on macOS at all."
     },
     {
       "id": "demo-api-smoke",

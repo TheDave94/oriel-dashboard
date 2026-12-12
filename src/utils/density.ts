@@ -27,7 +27,3 @@ export function resolveDensity(config: OrielConfig | undefined): DensityValue | 
  * A fragment to spread into a card config: `{ density }` when a
  * density was resolved, otherwise an empty object.
  */
-export function densityProp(config: OrielConfig | undefined): { density?: DensityValue } {
-  const density = resolveDensity(config);
-  return density === undefined ? {} : { density };
-}

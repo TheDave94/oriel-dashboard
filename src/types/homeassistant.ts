@@ -128,17 +128,6 @@ export interface FrontendLocaleData {
 export type ServiceCallData = Record<string, unknown>;
 
 /** Payload of a service call — mirrors HA's `callService` arguments. */
-export interface ServiceCallRequest {
-  /** Domain owning the service (e.g. `'light'`). */
-  domain: string;
-  /** Service name within the domain (e.g. `'turn_on'`). */
-  service: string;
-  /** Service-specific arguments, absent for argument-less services. */
-  serviceData?: ServiceCallData;
-  /** Entities/devices/areas the call targets, when scoped. */
-  target?: HassServiceTarget;
-}
-
 /**
  * Execution context HA stamps on a service call: the id of the call
  * itself, optionally the parent call that triggered it, and the user
