@@ -7,7 +7,7 @@
 
 import type { HomeAssistant, HassEntity } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
-import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 
 /** Normalise a person state's `source` attribute into tracker ids. */
@@ -32,10 +32,10 @@ function readsAsCharge(hass: HomeAssistant, candidateId: string): boolean {
  * device's sensors in registry order — the first percentage battery
  * reading wins, exactly as a manual nested scan would find it.
  */
-function chargeSensorFor(hass: HomeAssistant, personId: string): string | undefined {
+function chargeSensorFor(registry: RegistryReader, hass: HomeAssistant, personId: string): string | undefined {
   const siblingsOfTrackers = trackerIdsOf(hass.states[personId]).flatMap((trackerId) => {
-    const ownerDevice = Registry.getEntity(trackerId)?.device_id;
-    return ownerDevice ? Registry.getEntityIdsForDevice(ownerDevice) : [];
+    const ownerDevice = registry.getEntity(trackerId)?.device_id;
+    return ownerDevice ? registry.getEntityIdsForDevice(ownerDevice) : [];
   });
   return siblingsOfTrackers.find(
     (candidateId) => candidateId.startsWith('sensor.') && readsAsCharge(hass, candidateId)
@@ -80,6 +80,7 @@ function peopleHeading(): LovelaceCardConfig {
 }
 
 export function createPersonsSection(
+  registry: RegistryReader,
   hass: HomeAssistant,
   enabled: boolean,
   hideHeading: boolean = false
@@ -89,7 +90,7 @@ export function createPersonsSection(
   // The registry list is already state-filtered against its own last
   // snapshot; intersect with the hass handed in here as well, so a
   // stale registry can never emit tiles for absent people.
-  const present = Registry.getVisibleEntityIdsForDomain('person').filter(
+  const present = registry.getVisibleEntityIdsForDomain('person').filter(
     (personId) => hass.states[personId] !== undefined
   );
   if (present.length === 0) return null;
@@ -97,7 +98,7 @@ export function createPersonsSection(
   const cards: LovelaceCardConfig[] = hideHeading ? [] : [peopleHeading()];
   for (const personId of present) {
     cards.push(personTile(personId));
-    const sensorId = chargeSensorFor(hass, personId);
+    const sensorId = chargeSensorFor(registry, hass, personId);
     if (sensorId) {
       const level = Number.parseFloat(hass.states[sensorId]?.state ?? '');
       cards.push(chargeTile(sensorId, level));

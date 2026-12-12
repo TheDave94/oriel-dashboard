@@ -162,6 +162,21 @@ interface RegistrySnapshot {
   configHiddenIds: Set<string>;
 }
 
+/**
+ * What a builder may ask the registry. Small on purpose: a builder that needs
+ * more should be given more here, deliberately, rather than reaching for the
+ * class.
+ */
+export interface RegistryReader {
+  getVisibleEntityIdsForDomain(domain: string): string[];
+  getVisibleEntitiesForArea(areaId: string): EntityRegistryEntry[];
+  getEntity(entityId: string): EntityRegistryEntry | undefined;
+  getEntityIdsForDevice(deviceId: string): string[];
+  /** Update entities, including the category-carrying ones firmware ships as. */
+  getUpdateEntityIds(): string[];
+  isEntityExcluded(entityId: string): boolean;
+}
+
 /** The never-initialized snapshot: empty, and shared so it can be compared by identity. */
 const EMPTY_SNAPSHOT: RegistrySnapshot = {
   entitySnapshot: [],
@@ -280,6 +295,50 @@ class Registry {
   /** The dashboard config most recently supplied to `initialize`. */
   static get config(): OrielConfig {
     return Registry.liveConfig as OrielConfig;
+  }
+
+  /**
+   * A reader bound to a snapshot — the object a builder should take instead of
+   * importing this class (audit P2.12).
+   *
+   * Every method is a lookup on the snapshot it was created from, so a caller
+   * that holds one keeps a coherent view even after a later generate swaps the
+   * current snapshot underneath. That is what makes two dashboards on one page
+   * possible; the static getters remain for the code that has not been migrated.
+   */
+  static snapshotReader(snapshot: Readonly<RegistrySnapshot>): RegistryReader {
+    return {
+      getVisibleEntityIdsForDomain: (domain) => {
+        const states = Registry.liveHass?.states;
+        if (!states) return [];
+        return (snapshot.visibleIdsByDomain.get(domain) ?? []).filter(
+          (entityId) => states[entityId] !== undefined
+        );
+      },
+      getVisibleEntitiesForArea: (areaId) => snapshot.visibleEntriesByAreaId.get(areaId) ?? [],
+      getEntity: (entityId) => snapshot.entryById.get(entityId),
+      getEntityIdsForDevice: (deviceId) => snapshot.idsByDeviceId.get(deviceId) ?? [],
+      getUpdateEntityIds: () => Registry.getUpdateEntityIds(),
+      isEntityExcluded: (entityId) =>
+        snapshot.labelExcludedIds.has(entityId) || snapshot.configHiddenIds.has(entityId),
+    };
+  }
+
+  /**
+   * Initialize from a `hass` + config and hand back a reader for it.
+   *
+   * The one call a strategy needs: it guarantees the snapshot exists before the
+   * reader is taken, so a builder can never be handed a reader for a snapshot
+   * that was never built.
+   */
+  static registryReaderFor(hass: HomeAssistant, config: OrielConfig): RegistryReader {
+    Registry.initialize(hass, config);
+    return Registry.reader();
+  }
+
+  /** A reader bound to whatever snapshot is current right now. */
+  static reader(): RegistryReader {
+    return Registry.snapshotReader(Registry.current);
   }
 
   /**

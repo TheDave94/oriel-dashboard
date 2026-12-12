@@ -130,6 +130,7 @@ files and re-records the corpus in the same commit.
 | D43 | `show_voice_fab` uses the view's native `footer` instead of a grid row (audit P1.6) | landed | [D43-voice-fab-native-footer.md](deltas/D43-voice-fab-native-footer.md) |
 | D44 | New opt-in `section_theme` / `section_background`, keyed by section (audit P1.5) | landed | [D44-section-theme-background.md](deltas/D44-section-theme-background.md) |
 | D45 | The registry snapshot is one object, swapped atomically (audit P2.12, slice 1) | landed | [D45-registry-snapshot.md](deltas/D45-registry-snapshot.md) |
+| D46 | Six section builders take a `RegistryReader` instead of the static Registry (audit P2.12, slice 2) | landed | [D46-registry-threading.md](deltas/D46-registry-threading.md) |
 
 
 ## 5. What I will not churn, and why

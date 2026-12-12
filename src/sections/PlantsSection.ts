@@ -1,6 +1,6 @@
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
-import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 import { findKnownCard, isCardInstalled, type KnownCard } from '../utils/section-card-registry';
 
@@ -11,8 +11,8 @@ import { orielWarn } from '../utils/log';
 // plant gets one card built by that card's registry entry.
 
 /** Plant ids the registry reports visible and that also have a live state here. */
-function listedPlantIds(hass: HomeAssistant): string[] {
-  return Registry.getVisibleEntityIdsForDomain('plant').filter((entityId) => hass.states[entityId] !== undefined);
+function listedPlantIds(registry: RegistryReader, hass: HomeAssistant): string[] {
+  return registry.getVisibleEntityIdsForDomain('plant').filter((entityId) => hass.states[entityId] !== undefined);
 }
 
 /** The section title card, unless the caller asked for it to be omitted. */
@@ -63,6 +63,7 @@ function defaultTiles(plantIds: string[]): LovelaceCardConfig[] {
 }
 
 export function createPlantsSection(
+  registry: RegistryReader,
   hass: HomeAssistant,
   enabled: boolean,
   hideHeading: boolean = false,
@@ -70,7 +71,7 @@ export function createPlantsSection(
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const plantIds = listedPlantIds(hass);
+  const plantIds = listedPlantIds(registry, hass);
   if (plantIds.length === 0) return null;
 
   return {

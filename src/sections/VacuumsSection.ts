@@ -1,6 +1,6 @@
 import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
-import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 import { findKnownCard, isCardInstalled, type KnownCard } from '../utils/section-card-registry';
 
@@ -12,8 +12,8 @@ import { orielWarn } from '../utils/log';
 // from that card's registry entry per entity.
 
 /** Ids of one robot domain that are registry-visible and have a live state here. */
-function listedRobotIds(hass: HomeAssistant, domain: string): string[] {
-  return Registry.getVisibleEntityIdsForDomain(domain).filter((entityId) => hass.states[entityId] !== undefined);
+function listedRobotIds(registry: RegistryReader, hass: HomeAssistant, domain: string): string[] {
+  return registry.getVisibleEntityIdsForDomain(domain).filter((entityId) => hass.states[entityId] !== undefined);
 }
 
 /** The section title card, unless the caller asked for it to be omitted. */
@@ -64,6 +64,7 @@ function defaultTiles(robotIds: string[]): LovelaceCardConfig[] {
 }
 
 export function createVacuumsSection(
+  registry: RegistryReader,
   hass: HomeAssistant,
   enabled: boolean,
   hideHeading: boolean = false,
@@ -71,7 +72,7 @@ export function createVacuumsSection(
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
-  const robotIds = [...listedRobotIds(hass, 'vacuum'), ...listedRobotIds(hass, 'lawn_mower')];
+  const robotIds = [...listedRobotIds(registry, hass, 'vacuum'), ...listedRobotIds(registry, hass, 'lawn_mower')];
   if (robotIds.length === 0) return null;
 
   return {
