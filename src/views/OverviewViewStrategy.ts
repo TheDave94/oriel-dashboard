@@ -96,6 +96,15 @@ function buildCustomSection(section: CustomSection): LovelaceSectionConfig | nul
 
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const sectionShape = parsed as Record<string, unknown>;
+    // A native section strategy builds its own cards — there is no `cards` list
+    // to validate, and rewriting its keys would break it (upstream 543). It is
+    // passed through exactly as written; if the frontend does not know the
+    // strategy type, that is the user's configuration to see failing, not ours
+    // to silently drop.
+    const strategy = sectionShape.strategy;
+    if (strategy && typeof strategy === 'object' && !Array.isArray(strategy)) {
+      return { ...sectionShape } as unknown as LovelaceSectionConfig;
+    }
     if (!Array.isArray(sectionShape.cards)) return null;
     const usableCards = (sectionShape.cards as unknown[]).filter(carriesCardType);
     if (usableCards.length === 0) return null;
@@ -107,6 +116,12 @@ function buildCustomSection(section: CustomSection): LovelaceSectionConfig | nul
   }
 
   if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  // A single strategy object that an older editor version wrapped in a list —
+  // accepted here too, so a saved config keeps working after the upgrade.
+  const only = parsed.length === 1 ? (parsed[0] as Record<string, unknown> | null) : null;
+  if (only && typeof only === 'object' && only.strategy && typeof only.strategy === 'object') {
+    return { ...only } as unknown as LovelaceSectionConfig;
+  }
   const usableCards = parsed.filter(carriesCardType);
   if (usableCards.length === 0) return null;
 
