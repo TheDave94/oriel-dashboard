@@ -53,13 +53,39 @@ describe('registry snapshot', () => {
     expect(before.entryById.has('light.office')).toBe(true);
   });
 
-  it('stays the same object when nothing registry-shaped changed', () => {
+  it('reuses the indexes when nothing registry-shaped changed', () => {
     const first = hass();
     Registry.initialize(first, {});
     const before = Registry.snapshot;
-    // Same registries, new states object: no rebuild, same snapshot.
-    Registry.initialize({ ...first, states: { ...first.states } } as any, {});
-    expect(Registry.snapshot).toBe(before);
+    // Same registries, new states object: no rebuild — the *indexes* are the
+    // same objects, which is what "no rebuild" means. The snapshot wrapper is
+    // new because it carries the hass this call was about.
+    const later = { ...first, states: { ...first.states } } as any;
+    const after = Registry.initialize(later, {});
+    expect(after.entryById).toBe(before.entryById);
+    expect(after.hass).toBe(later);
+    expect(before.hass).toBe(first);
+  });
+
+  it('gives each caller a reader bound to its own generation', () => {
+    // Two generates in flight in one page — the reason this refactor exists.
+    const a = makeHass({
+      areas: [{ area_id: 'office', name: 'Office' }],
+      entities: [{ entity_id: 'light.office', area_id: 'office', state: 'on' }] as any,
+    });
+    const b = makeHass({
+      areas: [{ area_id: 'kitchen', name: 'Kitchen' }],
+      entities: [{ entity_id: 'light.kitchen', area_id: 'kitchen', state: 'on' }] as any,
+    });
+
+    const readerA = Registry.snapshotReader(Registry.initialize(a, {}));
+    const readerB = Registry.snapshotReader(Registry.initialize(b, {}));
+
+    // A's reader keeps answering about A, whatever ran after it.
+    expect(readerA.getVisibleEntityIdsForDomain('light')).toEqual(['light.office']);
+    expect(readerB.getVisibleEntityIdsForDomain('light')).toEqual(['light.kitchen']);
+    expect(readerA.getVisibleEntitiesForArea('office').map((e) => e.entity_id)).toEqual(['light.office']);
+    expect(readerA.getVisibleEntitiesForArea('kitchen')).toEqual([]);
   });
 
   it('carries the indexes a builder needs, in one place', () => {

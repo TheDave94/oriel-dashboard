@@ -267,8 +267,7 @@ function fullyUnavailableDevices(registry: RegistryReader, hass: HomeAssistant):
 class OrielViewMaintenance extends HTMLElement {
   static async generate(config: MaintenanceViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
     const dashboard = config.config || {};
-    Registry.initialize(hass, dashboard);
-    const registry = Registry.reader();
+    const registry = Registry.registryReaderFor(hass, dashboard);
 
     const pending = pendingUpdateIds(registry, hass);
     const critical = criticalBatteryIds(registry, hass, dashboard);

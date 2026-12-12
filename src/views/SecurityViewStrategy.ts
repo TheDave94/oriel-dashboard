@@ -382,8 +382,7 @@ function extrasSection(hass: HomeAssistant, dashboard: OrielConfig): LovelaceSec
 class OrielViewSecurity extends HTMLElement {
   static async generate(config: SecurityViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
     const dashboard = config.config || {};
-    Registry.initialize(hass, dashboard);
-    const registry = Registry.reader();
+    const registry = Registry.registryReaderFor(hass, dashboard);
 
     const groups = collectGroups(registry, hass);
 
