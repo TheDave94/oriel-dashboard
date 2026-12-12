@@ -26,6 +26,7 @@ function clockCard(config: OrielConfig): any {
   const section = createOverviewSection({
     hass: h,
     config,
+    registry: Registry.reader(),
   } as unknown as OverviewSectionParams);
   const cards = ((section as any)?.cards ?? []) as any[];
   return cards.find((c) => c.type === 'clock');

@@ -319,8 +319,15 @@ class Registry {
       getEntity: (entityId) => snapshot.entryById.get(entityId),
       getEntityIdsForDevice: (deviceId) => snapshot.idsByDeviceId.get(deviceId) ?? [],
       getUpdateEntityIds: () => Registry.getUpdateEntityIds(),
-      isEntityExcluded: (entityId) =>
-        snapshot.labelExcludedIds.has(entityId) || snapshot.configHiddenIds.has(entityId),
+      // Same rule as the static getter, read from the snapshot instead of the
+      // current one: labelled, config-hidden, registry-hidden, or categorised.
+      isEntityExcluded: (entityId) => {
+        if (snapshot.labelExcludedIds.has(entityId)) return true;
+        if (snapshot.configHiddenIds.has(entityId)) return true;
+        const entry = snapshot.entryById.get(entityId);
+        if (!entry) return false;
+        return entry.hidden === true || hasCategory(entry);
+      },
     };
   }
 
