@@ -551,13 +551,53 @@ function withBubbleWhenEnabled<T extends Record<string, unknown>>(tile: T, entit
 }
 
 /** The standard section heading card used across the room view. */
-function roomHeadingCard(heading: string, icon: string): LovelaceCardConfig {
-  return { type: 'heading', heading, heading_style: 'title', icon };
+function roomHeadingCard(
+  heading: string,
+  icon: string,
+  badges?: LovelaceCardConfig[]
+): LovelaceCardConfig {
+  return badges?.length
+    ? { type: 'heading', heading, heading_style: 'title', icon, badges }
+    : { type: 'heading', heading, heading_style: 'title', icon };
+}
+
+/**
+ * Batch open / stop / close for a cover section's heading (upstream 413, 420).
+ *
+ * The covers *view* has had these on its group headings all along; a room that
+ * shows its blinds as plain tiles had no way to move them together, which is
+ * the situation those two reports describe.
+ *
+ * Returned only for two or more covers: acting on a single blind is what the
+ * tile already does, so a batch button there is noise.
+ */
+function coverBatchBadges(entityIds: string[]): LovelaceCardConfig[] {
+  if (entityIds.length < 2) return [];
+  const action = (service: string, icon: string, text: string): LovelaceCardConfig => ({
+    type: 'button',
+    icon,
+    text,
+    tap_action: {
+      action: 'perform-action',
+      perform_action: service,
+      target: { entity_id: entityIds },
+    },
+  });
+  return [
+    action('cover.open_cover', 'mdi:arrow-up', localize('covers.open_all')),
+    action('cover.stop_cover', 'mdi:stop', localize('covers.stop_all')),
+    action('cover.close_cover', 'mdi:arrow-down', localize('covers.close_all')),
+  ];
 }
 
 /** A grid section of tiles under a heading card. */
-function titledTileSection(heading: string, icon: string, tiles: LovelaceCardConfig[]): LovelaceSectionConfig {
-  return { type: 'grid', cards: [roomHeadingCard(heading, icon), ...tiles] };
+function titledTileSection(
+  heading: string,
+  icon: string,
+  tiles: LovelaceCardConfig[],
+  badges?: LovelaceCardConfig[]
+): LovelaceSectionConfig {
+  return { type: 'grid', cards: [roomHeadingCard(heading, icon, badges), ...tiles] };
 }
 
 /**
@@ -570,10 +610,11 @@ function registerGroupSection(
   entityIds: string[],
   heading: string,
   icon: string,
-  makeTile: (entityId: string) => LovelaceCardConfig
+  makeTile: (entityId: string) => LovelaceCardConfig,
+  badges?: LovelaceCardConfig[]
 ): void {
   if (entityIds.length === 0) return;
-  sectionsByKey.set(key, titledTileSection(heading, icon, entityIds.map(makeTile)));
+  sectionsByKey.set(key, titledTileSection(heading, icon, entityIds.map(makeTile), badges));
 }
 
 function lockTile(entityId: string, ctx: TileContext): LovelaceCardConfig {
@@ -1119,7 +1160,8 @@ class OrielViewRoom extends HTMLElement {
       roomEntities.covers,
       localize('room.covers'),
       'mdi:window-shutter',
-      (entityId) => coverTile(entityId, tileCtx)
+      (entityId) => coverTile(entityId, tileCtx),
+      coverBatchBadges(roomEntities.covers)
     );
     registerGroupSection(
       groupSections,
@@ -1127,7 +1169,8 @@ class OrielViewRoom extends HTMLElement {
       roomEntities.covers_curtain,
       localize('room.curtains'),
       'mdi:curtains',
-      (entityId) => coverTile(entityId, tileCtx)
+      (entityId) => coverTile(entityId, tileCtx),
+      coverBatchBadges(roomEntities.covers_curtain)
     );
     registerGroupSection(
       groupSections,
@@ -1135,7 +1178,8 @@ class OrielViewRoom extends HTMLElement {
       roomEntities.covers_window,
       localize('room.windows'),
       'mdi:window-open-variant',
-      (entityId) => coverTile(entityId, tileCtx)
+      (entityId) => coverTile(entityId, tileCtx),
+      coverBatchBadges(roomEntities.covers_window)
     );
     registerGroupSection(
       groupSections,

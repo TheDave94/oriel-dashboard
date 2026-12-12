@@ -96,7 +96,8 @@
     "windows_closed": "Closed windows",
     "windows_partial": "Partly open windows",
     "windows_open_all": "Open all",
-    "windows_close_all": "Close all"
+    "windows_close_all": "Close all",
+    "stop_all": "Stop"
   },
   "security": {
     "locks_unlocked": "Locks (unlocked)",
