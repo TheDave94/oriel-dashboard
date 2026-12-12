@@ -601,9 +601,14 @@ class Oriel extends HTMLElement {
     // YAML, referenced views) keeps it — the global setting is the
     // default, not an override (matches upstream simon42 #374).
     const viewBackground = composeViewBackground(config.background);
+    // Header banner (upstream 463) lands before styling so the banner is themed
+    // like the rest of the view it sits in.
+    const { withHeaderBanner } = await import('./utils/header-banner');
+    const banneredViews = withHeaderBanner(views, config, hass);
+
     const styledViews =
       config.theme || viewBackground !== undefined
-        ? views.map((v) => {
+        ? banneredViews.map((v) => {
             const out: LovelaceViewConfig & { theme?: string; background?: unknown } = { ...v };
             if (config.theme && !out.theme) out.theme = config.theme;
             if (viewBackground !== undefined && out.background === undefined) {
@@ -611,7 +616,7 @@ class Oriel extends HTMLElement {
             }
             return out;
           })
-        : views;
+        : banneredViews;
 
     return {
       title: localize('dashboard.title'),

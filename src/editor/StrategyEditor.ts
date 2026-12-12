@@ -1512,6 +1512,32 @@ class OrielEditor extends LitElement {
         this._config = updated;
         this._fireConfigChanged(updated);
       },
+      onBannerChange: (patch) => {
+        const updated: OrielConfig = { ...this._config };
+        const banner = { ...(updated.header_banner ?? {}) };
+        if (patch.text !== undefined) {
+          if (patch.text.trim()) banner.text = patch.text;
+          else delete banner.text;
+        }
+        const rule = { ...(banner.visibility ?? {}) } as Record<string, unknown>;
+        if (patch.visibilityEntity !== undefined) {
+          if (patch.visibilityEntity.trim()) rule.entity = patch.visibilityEntity.trim();
+          else delete rule.entity;
+        }
+        if (patch.visibilityState !== undefined) {
+          if (patch.visibilityState.trim()) rule.state = patch.visibilityState.trim();
+          else delete rule.state;
+        }
+        if (Object.keys(rule).length === 0) delete banner.visibility;
+        else banner.visibility = rule as OrielConfig['header_banner'] extends undefined
+          ? never
+          : NonNullable<OrielConfig['header_banner']>['visibility'];
+        // An empty banner is stored as absence, like every other default.
+        if (banner.text || banner.visibility || banner.icon) updated.header_banner = banner;
+        else delete updated.header_banner;
+        this._config = updated;
+        this._fireConfigChanged(updated);
+      },
     });
   }
 

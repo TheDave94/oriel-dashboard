@@ -704,6 +704,11 @@
     "weather_sensor_vis_entity": "Nur anzeigen solange Entität (optional)",
     "weather_sensor_vis_state": "…diesen Zustand hat (leer = an)",
     "show_house_mode_card": "Modus-Auswahl auf der Übersicht anzeigen",
-    "show_house_mode_card_desc": "Eine Kachel mit HA-eigener Auswahlliste, damit der Modus direkt im Dashboard gewechselt werden kann. Das Badge in der Kopfzeile zeigt den Modus weiterhin an."
+    "show_house_mode_card_desc": "Eine Kachel mit HA-eigener Auswahlliste, damit der Modus direkt im Dashboard gewechselt werden kann. Das Badge in der Kopfzeile zeigt den Modus weiterhin an.",
+    "header_banner_title": "Kopfleiste auf jeder Ansicht",
+    "header_banner_desc": "Eine einzelne Zeile oben auf jeder Dashboard-Ansicht. Anders als ein Auslöser beobachtet sie keine Entität: Sie erscheint, solange Text gesetzt ist und die Bedingung (falls vorhanden) zutrifft.",
+    "header_banner_text": "Text, z. B. Gäste am Wochenende",
+    "header_banner_vis_entity": "Nur anzeigen solange Entität (optional)",
+    "header_banner_vis_state": "…diesen Zustand hat (leer = an)"
   }
 }

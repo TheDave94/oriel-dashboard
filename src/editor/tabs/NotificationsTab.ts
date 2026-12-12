@@ -25,6 +25,12 @@ export interface NotificationsTabContext {
   hass: HomeAssistant;
   config: OrielConfig;
   onChange: (triggers: Trigger[]) => void;
+  /** The always-on header bar (upstream 463); each call is a partial patch. */
+  onBannerChange: (patch: {
+    text?: string;
+    visibilityEntity?: string;
+    visibilityState?: string;
+  }) => void;
 }
 
 export function renderNotificationsTab(ctx: NotificationsTabContext): TemplateResult {
@@ -41,7 +47,42 @@ export function renderNotificationsTab(ctx: NotificationsTabContext): TemplateRe
     ctx.onChange(next);
   };
 
+  const banner = ctx.config.header_banner ?? {};
+
   return html`
+    <div class="section">
+      <div class="section-title">${localize('editor.header_banner_title')}</div>
+      <div class="description" style="margin-left: 0; margin-bottom: 8px;">
+        ${localize('editor.header_banner_desc')}
+      </div>
+      <div class="custom-item-row">
+        <input
+          type="text"
+          style="flex: 2;"
+          placeholder=${localize('editor.header_banner_text')}
+          .value=${banner.text || ''}
+          @change=${(e: Event) =>
+            ctx.onBannerChange({ text: (e.target as HTMLInputElement).value })}
+        />
+        <input
+          type="text"
+          style="flex: 2;"
+          placeholder=${localize('editor.header_banner_vis_entity')}
+          .value=${banner.visibility?.entity || ''}
+          @change=${(e: Event) =>
+            ctx.onBannerChange({ visibilityEntity: (e.target as HTMLInputElement).value })}
+        />
+        <input
+          type="text"
+          style="flex: 1;"
+          placeholder=${localize('editor.header_banner_vis_state')}
+          .value=${banner.visibility?.state || ''}
+          @change=${(e: Event) =>
+            ctx.onBannerChange({ visibilityState: (e.target as HTMLInputElement).value })}
+        />
+      </div>
+    </div>
+
     <div class="section">
       <div class="section-title">
         ${localize('editor.notification_triggers_title') || 'Notification banners'}

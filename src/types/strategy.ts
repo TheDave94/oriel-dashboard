@@ -988,6 +988,16 @@ export interface OrielConfig {
    * triggers: smoke/gas/water-leak sensors, doorbells, alarms, motion
    * in monitored zones.
    */
+  /**
+   * A text bar at the top of every generated view (upstream 463). Unlike
+   * `notification_triggers` it is not entity-driven: it shows whenever its
+   * `text` is set and its optional visibility rule holds.
+   */
+  header_banner?: {
+    text?: string;
+    icon?: string;
+    visibility?: import('../utils/visibility').VisibilityRule;
+  };
   notification_triggers?: Array<{
     entity: string;
     active_state?: string;
