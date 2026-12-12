@@ -46,6 +46,10 @@ type BatteriesBucket = 'critical' | 'good';
 interface SummariesData {
   summaries_columns: ColumnCount;
   show_light_summary: boolean;
+  show_light_view: boolean;
+  show_covers_view: boolean;
+  show_security_view: boolean;
+  show_climate_view: boolean;
   group_lights_by_floors: boolean;
   nested_light_groups: boolean;
   lights_sort_by: LightsSortBy;
@@ -78,6 +82,10 @@ function readData(c: OrielConfig): SummariesData {
   return {
     summaries_columns: cols === 3 ? 3 : cols === 4 ? 4 : 2,
     show_light_summary: c.show_light_summary !== false,
+    show_light_view: c.show_light_view === true,
+    show_covers_view: c.show_covers_view === true,
+    show_security_view: c.show_security_view === true,
+    show_climate_view: c.show_climate_view === true,
     group_lights_by_floors: c.group_lights_by_floors === true,
     nested_light_groups: c.nested_light_groups === true,
     lights_sort_by: c.lights_sort_by === 'name' ? 'name' : 'last_changed',
@@ -148,6 +156,10 @@ const SCHEMA = [
   { name: 'show_cameras_in_security', selector: { boolean: {} } },
   { name: 'show_climate_summary', selector: { boolean: {} } },
   { name: 'show_switches_summary', selector: { boolean: {} } },
+  { name: 'show_light_view', selector: { boolean: {} } },
+  { name: 'show_covers_view', selector: { boolean: {} } },
+  { name: 'show_security_view', selector: { boolean: {} } },
+  { name: 'show_climate_view', selector: { boolean: {} } },
   { name: 'show_battery_summary', selector: { boolean: {} } },
   { name: 'show_battery_view', selector: { boolean: {} } },
   { name: 'hide_mobile_app_batteries', selector: { boolean: {} } },
@@ -215,6 +227,10 @@ function buildPatch(v: Partial<SummariesData>): Partial<OrielConfig> {
   p.group_covers_by_floors = v.group_covers_by_floors === true ? true : undefined;
   p.show_climate_summary = v.show_climate_summary === true ? true : undefined;
   p.show_switches_summary = v.show_switches_summary === true ? true : undefined;
+  p.show_light_view = v.show_light_view === true ? true : undefined;
+  p.show_covers_view = v.show_covers_view === true ? true : undefined;
+  p.show_security_view = v.show_security_view === true ? true : undefined;
+  p.show_climate_view = v.show_climate_view === true ? true : undefined;
   p.hide_mobile_app_batteries = v.hide_mobile_app_batteries === true ? true : undefined;
   p.show_area_in_summaries = v.show_area_in_summaries === true ? true : undefined;
   // Migrate the legacy battery-only flag away once the general toggle is saved (#131).

@@ -689,6 +689,11 @@
     "visibility_not_acl": "UI default, not access control.",
     "domain_buttons": "Tasten",
     "show_switches_summary": "Schalter-Zusammenfassung anzeigen",
-    "show_switches_summary_desc": "Zählt Schalter und Steckdosen, die an sind. Standardmäßig aus: In den meisten Häusern gäbe es dafür zu viele Schalter, als dass die Zahl etwas aussagt."
+    "show_switches_summary_desc": "Zählt Schalter und Steckdosen, die an sind. Standardmäßig aus: In den meisten Häusern gäbe es dafür zu viele Schalter, als dass die Zahl etwas aussagt.",
+    "editor.show_light_view": "Licht-Ansicht ohne Kachel behalten",
+    "editor.show_light_view_desc": "Die Licht-Seite bleibt, auch wenn die Licht-Kachel aus ist — praktisch auf einem Wandpanel, das per Direktlink geöffnet wird.",
+    "editor.show_covers_view": "Rollladen-Ansicht ohne Kachel behalten",
+    "editor.show_security_view": "Sicherheits-Ansicht ohne Kachel behalten",
+    "editor.show_climate_view": "Klima-Ansicht ohne Kachel behalten"
   }
 }

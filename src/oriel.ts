@@ -315,9 +315,15 @@ class Oriel extends HTMLElement {
 
     const showSummaryViews = config.show_summary_views === true;
     const showRoomViews = config.show_room_views === true;
-    const showLights = config.show_light_summary !== false;
-    const showCovers = config.show_covers_summary !== false;
-    const showSecurity = config.show_security_summary !== false;
+    // Each summary VIEW can outlive its tile (upstream 391, 417): `show_x_view:
+    // true` keeps the page when the tile is off. The reverse is not honoured —
+    // a tile whose view is missing would navigate nowhere.
+    const showLightsTile = config.show_light_summary !== false;
+    const showCoversTile = config.show_covers_summary !== false;
+    const showSecurityTile = config.show_security_summary !== false;
+    const showLights = (config.show_light_view ?? showLightsTile) || showLightsTile;
+    const showCovers = (config.show_covers_view ?? showCoversTile) || showCoversTile;
+    const showSecurity = (config.show_security_view ?? showSecurityTile) || showSecurityTile;
     const showBatterySummaryTile = config.show_battery_summary !== false;
     // #320 (upstream simon42): the batteries VIEW is decoupled from the
     // summary tile. Default follows the tile as before; an explicit
@@ -326,7 +332,8 @@ class Oriel extends HTMLElement {
     // always exists).
     const showBatteries =
       (config.show_battery_view ?? showBatterySummaryTile) !== false || showBatterySummaryTile;
-    const showClimate = config.show_climate_summary === true;
+    const showClimateTile = config.show_climate_summary === true;
+    const showClimate = (config.show_climate_view ?? showClimateTile) || showClimateTile;
     const showCamera = config.show_camera_view === true;
     const showHumidity = config.show_humidity_summary === true;
     const showMaintenance = config.show_maintenance_view === true;
