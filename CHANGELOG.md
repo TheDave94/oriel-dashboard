@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.0.2](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.1...v5.0.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **i18n:** write the 57 editor strings that were never translated, and audit ([#288](https://github.com/TheDave94/oriel-dashboard/issues/288)) ([8622134](https://github.com/TheDave94/oriel-dashboard/commit/8622134b73c750bdffd97322544f3f436d8ec97e))
+
 ## [5.0.1](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.0...v5.0.1) (2026-12-11)
 
 
