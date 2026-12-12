@@ -664,7 +664,8 @@ class OrielViewOverview extends HTMLElement {
           hass,
           dashboardConfig.show_todos_section === true,
           dashboardConfig.todos_entities,
-          hiddenHeadings.has('todos')
+          hiddenHeadings.has('todos'),
+          dashboardConfig.todos_hide_completed === true
         ),
       ],
       [

@@ -36,7 +36,8 @@ export function createTodosSection(
   hass: HomeAssistant,
   enabled: boolean,
   todoEntities: string[] | undefined,
-  hideHeading: boolean = false
+  hideHeading: boolean = false,
+  hideCompleted: boolean = false
 ): LovelaceSectionConfig | null {
   if (!enabled) return null;
 
@@ -51,6 +52,9 @@ export function createTodosSection(
         (entityId): LovelaceCardConfig => ({
           type: 'todo-list',
           entity: entityId,
+          // HA's own card option (upstream 443); omitted rather than set to
+          // false so the card keeps its native default.
+          ...(hideCompleted ? { hide_completed: true } : {}),
         })
       ),
     ],
