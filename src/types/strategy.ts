@@ -605,8 +605,8 @@ export interface OrielConfig {
   nested_light_groups?: boolean;
   /**
    * With nested_light_groups on: whether group tiles start expanded
-   * (members visible) or collapsed (chevron-to-reveal) in the lights
-   * view. Default true — matching the room view's behaviour.
+   * (members visible) or collapsed (chevron-to-reveal). Applies to the
+   * lights view and to room views, which read the same key. Default true.
    */
   light_groups_default_expanded?: boolean;
   /** Sort order of the lights view. Default: 'last_changed'. */
