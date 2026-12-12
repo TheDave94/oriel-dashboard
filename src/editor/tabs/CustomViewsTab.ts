@@ -11,7 +11,11 @@ export interface CustomViewsTabContext {
   onAdd: () => void;
   onRemove: (index: number) => void;
   onMove: (index: number, direction: 'up' | 'down') => void;
-  onUpdateField: (index: number, field: 'title' | 'path' | 'icon', value: string) => void;
+  onUpdateField: (
+    index: number,
+    field: 'title' | 'path' | 'icon' | 'after_view',
+    value: string,
+  ) => void;
   onUpdateYaml: (index: number, yamlString: string) => void;
   onUpdateRefField: (index: number, field: 'ref_dashboard' | 'ref_view', value: string) => void;
 }
@@ -80,6 +84,17 @@ function renderViewItem(
             style="flex: 1;"
             @change=${(e: Event) =>
               ctx.onUpdateField(index, 'icon', (e.target as HTMLInputElement).value)}
+          />
+        </div>
+        <div class="custom-card-target">
+          <label>${localize('editor.after_view')}:</label>
+          <input
+            type="text"
+            .value=${view.after_view || ''}
+            placeholder=${localize('editor.after_view_placeholder')}
+            style="flex: 1;"
+            @change=${(e: Event) =>
+              ctx.onUpdateField(index, 'after_view', (e.target as HTMLInputElement).value)}
           />
         </div>
         <textarea

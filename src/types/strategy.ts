@@ -1366,6 +1366,12 @@ export interface CustomView {
   path?: string;
   /** MDI icon for the view tab. */
   icon?: string;
+  /**
+   * Path of a generated view to place this one directly after (upstream 377).
+   * Unset, or naming a view that does not exist, appends it at the end — which
+   * is where every custom view went before this option existed.
+   */
+  after_view?: string;
   yaml?: string;
   /** Parsed Lovelace view config (generated from yaml). */
   parsed_config?: Record<string, any> | null;

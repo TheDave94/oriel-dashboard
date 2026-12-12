@@ -697,6 +697,9 @@
     "editor.show_climate_view": "Klima-Ansicht ohne Kachel behalten",
     "position": "Position im Abschnitt",
     "position_top": "Oben, unter der Überschrift",
-    "position_bottom": "Unten, nach den erzeugten Karten"
+    "position_bottom": "Unten, nach den erzeugten Karten",
+    "after_view": "Nach Ansicht platzieren",
+    "after_view_placeholder": "Pfad einer erzeugten Ansicht, z. B. wohnzimmer (leer: am Ende)",
+    "after_view_desc": "Leer hängt die Ansicht ans Ende an — dort, wo eigene Ansichten immer standen."
   }
 }
