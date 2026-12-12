@@ -48,14 +48,18 @@ shipped list is the table above.
 **Medium:** all six landed — 543 (D32), 377 (D33), 394 (D34), 414 (D35), 463 (D36),
 354 (D37).
 
-**Bugs rather than requests:**
+**Bugs rather than requests:** all three are closed.
 
-| # | Row | Status |
+| # | Row | Closed by |
 |---|---|---|
-| 546 | climate tiles do not regroup live | **closed by D16/D17.** |
-| 17 | cover state shown inverted for some hardware | **blocked on evidence.** Needs one reporter's `device_class` and raw `state`/`current_position` for a cover that reads backwards. Oriel reads HA's own state; without knowing which attribute is inverted, an "invert" option would guess, and a wrong guess silently breaks everyone whose covers are fine. |
-| 21 | Better Thermostat entities treated as normal thermostats | **blocked on evidence.** BT exposes an ordinary `climate` entity with no documented marker, so "detect BT" has no reliable predicate. What would settle it: whether the duplicate the reporter saw was BT + its underlying TRV (a de-duplication question, solvable) or something else. |
-| F7 | bubble-card not registered at `generate()` time | **half-shipped.** The diagnostic landed (D-report: one console line naming F7). The guarded re-generation is the fix, and it cannot be verified without a cold-cache HA; shipping a rebuild loop unverified is worse than the reload. |
+| 546 | climate tiles do not regroup live | D16/D17 — the reactive climate group card |
+| 17 | cover state shown inverted for some hardware | **D38** — `cover_inverted_entities`, per entity, applied to grouping, the covers tile and the security view |
+| 21 | Better Thermostat entities treated as normal thermostats | **D39** — BT's real TRVs are left out of the climate surfaces, detected from the registry `platform` plus BT's own attributes |
+| F7 | bubble-card not registered at `generate()` time | **D40** — opt-in one-shot reload (`bubble_reload_on_late_load`); the diagnostic stays on by default |
+
+Two of these are opt-in on purpose, and the reason is the same in both: guessing
+inverts every cover whose hardware is fine, and a surprise reload interrupts a page
+somebody is using. The default does the safe thing; the key is one line.
 
 ## What this pass changes
 
