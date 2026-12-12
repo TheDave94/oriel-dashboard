@@ -452,6 +452,14 @@ function buildRoomBadges(inputs: RoomBadgeInputs): LovelaceBadgeConfig[] {
       ...stalePresentation(candidate.entity),
     });
   }
+
+  // User badges aimed at this room (upstream 538). Appended last, so a curated
+  // badge is never pushed out of the header by auto-detected ones.
+  for (const custom of dashboardConfig.custom_badges ?? []) {
+    if (custom.target_area !== area.area_id) continue;
+    if (!custom.parsed_config) continue;
+    badges.push(custom.parsed_config as LovelaceBadgeConfig);
+  }
   return badges;
 }
 

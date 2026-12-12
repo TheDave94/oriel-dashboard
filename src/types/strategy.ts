@@ -1364,6 +1364,11 @@ export interface CustomView {
 }
 
 export interface CustomBadge {
+  /**
+   * Render inside that area's room view header instead of the dashboard
+   * header (upstream 538). Unset: the dashboard header, as before.
+   */
+  target_area?: string;
   yaml?: string;
   /** Parsed Lovelace badge config (generated from yaml). */
   parsed_config?: Record<string, any> | null;
