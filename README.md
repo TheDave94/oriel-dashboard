@@ -117,6 +117,8 @@ Any Home Assistant action works (`more-info`, `toggle`, `navigate`, `perform-act
 
 **Per-area control.** Hide entire areas, reorder them, or override what shows inside one specific room without touching the rest. Entity-level hiding is also available per (area, domain) pair.
 
+**Hiding entities from the counts as well as the views.** Home Assistant's area registry has no "hidden" flag, so there is nothing for Oriel to read when an area is "switched off" in another integration. The mechanism that works everywhere is to exclude the entities themselves — either in the per-area hidden list above, or by labelling them `no_dboard` in Home Assistant (Settings → Entities → label). Both remove the entity from the views **and** from the summary tile counts, which is what "38 covers instead of 18" was: the count reading a wider list than the view. `no_security` does the same for the security view and its tile only.
+
 **Visibility rules.** Show or hide sections based on user role, time of day, your `house_mode` entity, viewport class (phone / tablet / wall), or composable `any[]`/`all[]` predicates.
 
 **Per-user dashboards.** Different layouts per Home Assistant user or label.
