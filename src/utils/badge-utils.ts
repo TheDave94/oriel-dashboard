@@ -31,6 +31,10 @@ export const BADGE_COLOR_MAP: Record<string, string> = {
   moisture: 'blue',
   window: 'teal',
   door: 'teal',
+  // Generic openings and garage doors are the same family as window/door
+  // contacts, so they get the same colour (upstream 438, 486, 506).
+  opening: 'teal',
+  garage_door: 'teal',
   smoke: 'red',
   gas: 'red',
   wind_speed: 'blue',
@@ -67,6 +71,12 @@ const BINARY_SENSOR_BADGE_CLASSES: ReadonlySet<string> = new Set([
   'presence',
   'window',
   'door',
+  // A garage door and a plain `opening` contact are contacts like any other:
+  // they tell you whether the room is shut. They drove the area cards and the
+  // security view already but could never appear as room badges
+  // (upstream 438, 486, 506).
+  'garage_door',
+  'opening',
   'smoke',
   'gas',
 ]);
@@ -149,7 +159,12 @@ export function isBadgeCandidate(
  * several of them, and an unlabelled teal badge says nothing.
  */
 export function isDefaultShowName(deviceClass: string | undefined): boolean {
-  return deviceClass === 'window' || deviceClass === 'door';
+  return (
+    deviceClass === 'window' ||
+    deviceClass === 'door' ||
+    deviceClass === 'garage_door' ||
+    deviceClass === 'opening'
+  );
 }
 
 /**
