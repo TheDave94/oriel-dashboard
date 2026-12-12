@@ -185,9 +185,18 @@ declare global {
 // OrielEditor — the strategy configuration editor element
 // --------------------------------------------------------------------
 
+/** localStorage key holding the collapsed editor sections (upstream 354). */
+const COLLAPSED_SECTIONS_KEY = 'oriel-editor-collapsed-sections';
+
 class OrielEditor extends LitElement {
   // Reactive state
   @state() accessor _config: OrielConfig = {};
+  /**
+   * Section titles the user has folded away. Remembered across sessions: a
+   * settings page with fourteen sections should not unfold itself every time it
+   * is opened, which is what the report asked for.
+   */
+  private _collapsedSections: Set<string> | null = null;
   @state() accessor _expandedAreas = new Set<string>();
   @state() accessor _expandedGroups = new Map<string, Set<string>>();
   @state() accessor _setupCollapsedOverride: boolean | undefined = undefined;
@@ -404,6 +413,26 @@ class OrielEditor extends LitElement {
       border-bottom: 1px solid var(--divider-color, #e8e8e8);
       color: var(--primary-text-color);
       letter-spacing: 0.01em;
+    }
+    /* Foldable sections (upstream 354). The chevron is added after render so
+       every tab gets folding without each tab having to render one. */
+    .section-title.collapsible {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+    .section-title.collapsible .collapse-chevron {
+      font-size: 12px;
+      color: var(--secondary-text-color);
+      transition: transform 0.15s ease;
+    }
+    .section.collapsed > *:not(.section-title) {
+      display: none;
+    }
+    .section.collapsed .collapse-chevron {
+      transform: rotate(-90deg);
     }
     .section-divider {
       margin: 28px 0 12px;
@@ -1307,6 +1336,69 @@ class OrielEditor extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this._livePreviewRunner?.cancel();
+  }
+
+  override updated(): void {
+    this._decorateCollapsibleSections();
+  }
+
+  /** Collapsed section titles, read once from storage. */
+  private _collapsed(): Set<string> {
+    if (this._collapsedSections) return this._collapsedSections;
+    try {
+      const raw = globalThis.localStorage?.getItem(COLLAPSED_SECTIONS_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      this._collapsedSections = new Set(Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : []);
+    } catch {
+      this._collapsedSections = new Set();
+    }
+    return this._collapsedSections;
+  }
+
+  private _storeCollapsed(): void {
+    try {
+      globalThis.localStorage?.setItem(
+        COLLAPSED_SECTIONS_KEY,
+        JSON.stringify([...(this._collapsedSections ?? [])]),
+      );
+    } catch {
+      /* storage unavailable — folding still works for this session */
+    }
+  }
+
+  /**
+   * Turn every top-level settings block into a foldable one.
+   *
+   * The key is the section's visible title, which is what the user recognises;
+   * an untitled block falls back to its position so two of them stay distinct.
+   * Sections that already carry a button as their title are left alone — those
+   * are the custom-content rows, which have their own controls.
+   */
+  private _decorateCollapsibleSections(): void {
+    const root = this.renderRoot as ShadowRoot | null;
+    if (!root) return;
+    const collapsed = this._collapsed();
+    const sections = root.querySelectorAll<HTMLElement>('.card-config > .section');
+    sections.forEach((section, index) => {
+      const title = section.querySelector<HTMLElement>(':scope > .section-title');
+      if (!title || title.classList.contains('collapsible')) return;
+      const label = (title.textContent ?? '').trim() || `section-${index}`;
+      title.classList.add('collapsible');
+      title.dataset.sectionKey = label;
+      const chevron = document.createElement('span');
+      chevron.className = 'collapse-chevron';
+      chevron.textContent = '▾';
+      title.prepend(chevron);
+      if (collapsed.has(label)) section.classList.add('collapsed');
+      title.addEventListener('click', (event) => {
+        // A title that holds a control is a header bar, not a fold handle.
+        if ((event.target as HTMLElement).closest('button, input, select, a')) return;
+        section.classList.toggle('collapsed');
+        if (section.classList.contains('collapsed')) collapsed.add(label);
+        else collapsed.delete(label);
+        this._storeCollapsed();
+      });
+    });
   }
 
   private _openPreview = (): void => {
