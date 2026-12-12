@@ -144,6 +144,46 @@ function assignedAreaId(entry: EntityRegistryEntry, deviceById: Map<string, Devi
   return areaOfDevice(entry.device_id, deviceById);
 }
 
+/** One immutable view of the registries, built in a single pass. */
+interface RegistrySnapshot {
+  entitySnapshot: EntityRegistryEntry[];
+  deviceSnapshot: DeviceRegistryEntry[];
+  areaSnapshot: AreaRegistryEntry[];
+  floorSnapshot: FloorRegistryEntry[];
+  entryById: Map<string, EntityRegistryEntry>;
+  deviceById: Map<string, DeviceRegistryEntry>;
+  idsByDeviceId: Map<string, string[]>;
+  entriesByAreaId: Map<string, EntityRegistryEntry[]>;
+  visibleEntriesByAreaId: Map<string, EntityRegistryEntry[]>;
+  categorizedEntriesByAreaId: Map<string, EntityRegistryEntry[]>;
+  idsByDomain: Map<string, string[]>;
+  visibleIdsByDomain: Map<string, string[]>;
+  labelExcludedIds: Set<string>;
+  configHiddenIds: Set<string>;
+}
+
+/** The never-initialized snapshot: empty, and shared so it can be compared by identity. */
+const EMPTY_SNAPSHOT: RegistrySnapshot = {
+  entitySnapshot: [],
+  deviceSnapshot: [],
+  areaSnapshot: [],
+  floorSnapshot: [],
+  entryById: new Map(),
+  deviceById: new Map(),
+  idsByDeviceId: new Map(),
+  entriesByAreaId: new Map(),
+  visibleEntriesByAreaId: new Map(),
+  categorizedEntriesByAreaId: new Map(),
+  idsByDomain: new Map(),
+  visibleIdsByDomain: new Map(),
+  labelExcludedIds: new Set(),
+  configHiddenIds: new Set(),
+};
+
+function emptySnapshot(): RegistrySnapshot {
+  return EMPTY_SNAPSHOT;
+}
+
 class Registry {
   // The `hass` and dashboard config of the most recent (non-empty)
   // `initialize` call. `hass` is refreshed even on a snapshot-reuse
@@ -163,21 +203,11 @@ class Registry {
   private static sourceFloors: unknown = null;
   private static areasOptionsStamp: string | null = null;
 
-  // Snapshot contents, replaced wholesale on every build.
-  private static entitySnapshot: EntityRegistryEntry[] = [];
-  private static deviceSnapshot: DeviceRegistryEntry[] = [];
-  private static areaSnapshot: AreaRegistryEntry[] = [];
-  private static floorSnapshot: FloorRegistryEntry[] = [];
-  private static entryById = new Map<string, EntityRegistryEntry>();
-  private static deviceById = new Map<string, DeviceRegistryEntry>();
-  private static idsByDeviceId = new Map<string, string[]>();
-  private static entriesByAreaId = new Map<string, EntityRegistryEntry[]>();
-  private static visibleEntriesByAreaId = new Map<string, EntityRegistryEntry[]>();
-  private static categorizedEntriesByAreaId = new Map<string, EntityRegistryEntry[]>();
-  private static idsByDomain = new Map<string, string[]>();
-  private static visibleIdsByDomain = new Map<string, string[]>();
-  private static labelExcludedIds = new Set<string>();
-  private static configHiddenIds = new Set<string>();
+  // Snapshot contents. One object, replaced wholesale: a build assembles it
+  // locally and assigns it in a single step, so no reader can ever see half a
+  // rebuild — and the whole snapshot can be handed to a caller that needs it
+  // without going back through the class.
+  private static current: RegistrySnapshot = emptySnapshot();
 
   /**
    * Point the snapshot at a `hass` object and a dashboard config.
@@ -217,7 +247,9 @@ class Registry {
     Registry.sourceAreas = hass.areas;
     Registry.sourceFloors = hass.floors;
     Registry.areasOptionsStamp = stamp;
-    Registry.buildSnapshotIndexes(hass, Registry.liveConfig ?? {});
+    // Build into a local and swap once: a reader between two assignments used to
+    // see a snapshot whose entity list was new and whose area index was not.
+    Registry.current = Registry.buildSnapshotIndexes(hass, Registry.liveConfig ?? {});
     Registry.hasSnapshot = true;
   }
 
@@ -237,20 +269,7 @@ class Registry {
     Registry.sourceAreas = null;
     Registry.sourceFloors = null;
     Registry.areasOptionsStamp = null;
-    Registry.entitySnapshot = [];
-    Registry.deviceSnapshot = [];
-    Registry.areaSnapshot = [];
-    Registry.floorSnapshot = [];
-    Registry.entryById = new Map();
-    Registry.deviceById = new Map();
-    Registry.idsByDeviceId = new Map();
-    Registry.entriesByAreaId = new Map();
-    Registry.visibleEntriesByAreaId = new Map();
-    Registry.categorizedEntriesByAreaId = new Map();
-    Registry.idsByDomain = new Map();
-    Registry.visibleIdsByDomain = new Map();
-    Registry.labelExcludedIds = new Set();
-    Registry.configHiddenIds = new Set();
+    Registry.current = emptySnapshot();
   }
 
   /** The `hass` object most recently passed to `initialize`. */
@@ -261,6 +280,14 @@ class Registry {
   /** The dashboard config most recently supplied to `initialize`. */
   static get config(): OrielConfig {
     return Registry.liveConfig as OrielConfig;
+  }
+
+  /**
+   * The current snapshot, for a caller that wants to hold the registries it
+   * generated from instead of asking the class again later.
+   */
+  static get snapshot(): Readonly<RegistrySnapshot> {
+    return Registry.current;
   }
 
   /** Whether a snapshot has been built. */
@@ -274,39 +301,39 @@ class Registry {
    * inheritance). Public because view builders group by it.
    */
   static getAreaIdForEntity(entityId: string): string | null {
-    const entry = Registry.entryById.get(entityId);
+    const entry = Registry.current.entryById.get(entityId);
     if (!entry) return null;
-    return assignedAreaId(entry, Registry.deviceById);
+    return assignedAreaId(entry, Registry.current.deviceById);
   }
 
   /** All areas, in registry order. */
   static get areas(): AreaRegistryEntry[] {
-    return Registry.areaSnapshot;
+    return Registry.current.areaSnapshot;
   }
 
   /** All floors, in registry order. */
   static get floors(): FloorRegistryEntry[] {
-    return Registry.floorSnapshot;
+    return Registry.current.floorSnapshot;
   }
 
   /** The registry entry for an entity id, when one is registered. */
   static getEntity(entityId: string): EntityRegistryEntry | undefined {
-    return Registry.entryById.get(entityId);
+    return Registry.current.entryById.get(entityId);
   }
 
   /** The registry entry for a device id, when one is registered. */
   static getDevice(deviceId: string): DeviceRegistryEntry | undefined {
-    return Registry.deviceById.get(deviceId);
+    return Registry.current.deviceById.get(deviceId);
   }
 
   /** Every registered entity assigned to an area, exclusions included. */
   static getEntitiesForArea(areaId: string): EntityRegistryEntry[] {
-    return Registry.entriesByAreaId.get(areaId) ?? [];
+    return Registry.current.entriesByAreaId.get(areaId) ?? [];
   }
 
   /** Entities assigned to an area that pass every exclusion. */
   static getVisibleEntitiesForArea(areaId: string): EntityRegistryEntry[] {
-    return Registry.visibleEntriesByAreaId.get(areaId) ?? [];
+    return Registry.current.visibleEntriesByAreaId.get(areaId) ?? [];
   }
 
   /**
@@ -315,17 +342,17 @@ class Registry {
    * exclusions — the categorised counterpart of the visible list.
    */
   static getConfigDiagEntitiesForArea(areaId: string): EntityRegistryEntry[] {
-    return Registry.categorizedEntriesByAreaId.get(areaId) ?? [];
+    return Registry.current.categorizedEntriesByAreaId.get(areaId) ?? [];
   }
 
   /** Ids of every registered entity on a device, exclusions included. */
   static getEntityIdsForDevice(deviceId: string): string[] {
-    return Registry.idsByDeviceId.get(deviceId) ?? [];
+    return Registry.current.idsByDeviceId.get(deviceId) ?? [];
   }
 
   /** Ids of every registered entity in a domain, exclusions included. */
   static getEntityIdsForDomain(domain: string): string[] {
-    return Registry.idsByDomain.get(domain) ?? [];
+    return Registry.current.idsByDomain.get(domain) ?? [];
   }
 
   /**
@@ -336,7 +363,7 @@ class Registry {
   static getVisibleEntityIdsForDomain(domain: string): string[] {
     const states = Registry.liveHass?.states;
     if (!states) return [];
-    const listed = Registry.visibleIdsByDomain.get(domain) ?? [];
+    const listed = Registry.current.visibleIdsByDomain.get(domain) ?? [];
     return listed.filter((entityId) => states[entityId] !== undefined);
   }
 
@@ -351,8 +378,8 @@ class Registry {
     const stateOnlyIds: string[] = [];
     for (const entityId of Object.keys(states)) {
       if (domainOf(entityId) !== domain) continue;
-      if (Registry.entryById.has(entityId)) continue;
-      if (Registry.configHiddenIds.has(entityId)) continue;
+      if (Registry.current.entryById.has(entityId)) continue;
+      if (Registry.current.configHiddenIds.has(entityId)) continue;
       if (states[entityId]?.attributes?.entity_category) continue;
       stateOnlyIds.push(entityId);
     }
@@ -366,10 +393,10 @@ class Registry {
    */
   static getUpdateEntityIds(): string[] {
     const updateIds: string[] = [];
-    for (const entityId of Registry.idsByDomain.get('update') ?? []) {
-      if (Registry.labelExcludedIds.has(entityId)) continue;
-      if (Registry.configHiddenIds.has(entityId)) continue;
-      if (Registry.entryById.get(entityId)?.hidden === true) continue;
+    for (const entityId of Registry.current.idsByDomain.get('update') ?? []) {
+      if (Registry.current.labelExcludedIds.has(entityId)) continue;
+      if (Registry.current.configHiddenIds.has(entityId)) continue;
+      if (Registry.current.entryById.get(entityId)?.hidden === true) continue;
       updateIds.push(entityId);
     }
     return updateIds;
@@ -377,7 +404,7 @@ class Registry {
 
   /** Whether an id carries the dashboard-exclusion label. */
   static isExcludedByLabel(entityId: string): boolean {
-    return Registry.labelExcludedIds.has(entityId);
+    return Registry.current.labelExcludedIds.has(entityId);
   }
 
   /**
@@ -388,12 +415,12 @@ class Registry {
    * out of the security view" (upstream 522/523). Everything else keeps it.
    */
   static isExcludedFromSecurity(entityId: string): boolean {
-    return Registry.entryById.get(entityId)?.labels?.includes(SECURITY_EXCLUDED_LABEL) === true;
+    return Registry.current.entryById.get(entityId)?.labels?.includes(SECURITY_EXCLUDED_LABEL) === true;
   }
 
   /** Whether an id is hidden through the strategy config. */
   static isHiddenByConfig(entityId: string): boolean {
-    return Registry.configHiddenIds.has(entityId);
+    return Registry.current.configHiddenIds.has(entityId);
   }
 
   /**
@@ -403,9 +430,9 @@ class Registry {
    * match the two id-based sets.
    */
   static isEntityExcluded(entityId: string): boolean {
-    if (Registry.labelExcludedIds.has(entityId)) return true;
-    if (Registry.configHiddenIds.has(entityId)) return true;
-    const entry = Registry.entryById.get(entityId);
+    if (Registry.current.labelExcludedIds.has(entityId)) return true;
+    if (Registry.current.configHiddenIds.has(entityId)) return true;
+    const entry = Registry.current.entryById.get(entityId);
     if (!entry) return false;
     return entry.hidden === true || hasCategory(entry);
   }
@@ -427,7 +454,7 @@ class Registry {
    * device and domain groupings, the exclusion sets, and the three
    * area groupings (all, visible, categorized).
    */
-  private static buildSnapshotIndexes(hass: HomeAssistant, config: OrielConfig): void {
+  private static buildSnapshotIndexes(hass: HomeAssistant, config: OrielConfig): RegistrySnapshot {
     const devices = Object.values(hass.devices ?? {});
     const deviceById = new Map<string, DeviceRegistryEntry>();
     for (const device of devices) deviceById.set(device.id, device);
@@ -469,20 +496,22 @@ class Registry {
       }
     }
 
-    Registry.entitySnapshot = entities;
-    Registry.deviceSnapshot = devices;
-    Registry.areaSnapshot = Object.values(hass.areas ?? {});
-    Registry.floorSnapshot = Object.values(hass.floors ?? {});
-    Registry.entryById = entryById;
-    Registry.deviceById = deviceById;
-    Registry.idsByDeviceId = idsByDeviceId;
-    Registry.entriesByAreaId = entriesByAreaId;
-    Registry.visibleEntriesByAreaId = visibleEntriesByAreaId;
-    Registry.categorizedEntriesByAreaId = categorizedEntriesByAreaId;
-    Registry.idsByDomain = idsByDomain;
-    Registry.visibleIdsByDomain = visibleIdsByDomain;
-    Registry.labelExcludedIds = labelExcludedIds;
-    Registry.configHiddenIds = configHiddenIds;
+    return {
+      entitySnapshot: entities,
+      deviceSnapshot: devices,
+      areaSnapshot: Object.values(hass.areas ?? {}),
+      floorSnapshot: Object.values(hass.floors ?? {}),
+      entryById,
+      deviceById,
+      idsByDeviceId,
+      entriesByAreaId,
+      visibleEntriesByAreaId,
+      categorizedEntriesByAreaId,
+      idsByDomain,
+      visibleIdsByDomain,
+      labelExcludedIds,
+      configHiddenIds,
+    };
   }
 }
 
