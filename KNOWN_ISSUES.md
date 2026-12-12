@@ -16,11 +16,14 @@ actionable half.
 
 ## Open
 
-### F7 — bubble emission races bubble-card registration  · severity: low-medium · CONFIRMED — cold-cache/first-visit only · self-healing on reload · fix deliberately DEFERRED
+### F7 — bubble emission races bubble-card registration  · severity: low-medium · ✅ FIX SHIPPED (opt-in) — see below
 
-- **Status:** CONFIRMED — affects **cold-cache / first-visit only**, is
-  **self-healing on any reload**, and the fix is **deliberately DEFERRED**
-  (rationale below).
+- **Status:** **fix shipped in v5.12.1 as an opt-in** — `bubble_reload_on_late_load:
+  true` waits for `customElements.whenDefined('bubble-card')` and reloads once per
+  session (delta D40). The diagnostic stays on by default, so a first visit still
+  explains itself in the console without acting on its own. The original
+  deferral reasoning is kept below as the record of why the default is the
+  cautious one.
 - **Where:** `src/views/OverviewViewStrategy.ts` bubble-drawer emission (the
   `isBubbleCardInstalled()` gate evaluated at strategy `generate()` time), the
   per-view strategies (lights/covers/climate/room — each evaluates the same gate
@@ -137,9 +140,11 @@ actionable half.
   demo) with no way to scope (e.g. favorites-only). Heavy DOM on entity-rich
   homes. Not a bug — by design — but worth a scoping option or a doc note about
   the cost.
-- **Shape / done when:** either a config knob to limit which entities get drawers,
-  or a `ROADMAP`/doc note recording the trade-off. David's call on whether it's
-  worth shipping.
+- **Resolved 2026-12-12** by the second option: the trade-off is now recorded in
+  the README ("Bubble Card drawers, and their cost"), which is what this entry
+  said would close it. A scoping knob stays unshipped because the useful scope
+  (favorites? by area? by domain?) is a product decision, and a knob nobody asked
+  for is worse than a documented cost.
 
 ---
 
