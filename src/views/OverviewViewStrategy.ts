@@ -659,8 +659,16 @@ class OrielViewOverview extends HTMLElement {
       const condition = nativeVisibilityCondition(dashboardConfig, key);
       if (condition && built) {
         nativeVisibility.set(key, [condition]);
+      }
+      // Section-level theme/background (audit P1.5): HA owns both, so the value
+      // is passed through untouched rather than interpreted here.
+      const theme = dashboardConfig.section_theme?.[key];
+      const background = dashboardConfig.section_background?.[key];
+      if (built) {
         for (const section of Array.isArray(built) ? built : [built]) {
-          (section as { visibility?: unknown[] }).visibility = [condition];
+          if (condition) (section as { visibility?: unknown[] }).visibility = [condition];
+          if (theme) (section as { theme?: string }).theme = theme;
+          if (background) (section as { background?: unknown }).background = background;
         }
       }
       sectionMap.set(key, built);
