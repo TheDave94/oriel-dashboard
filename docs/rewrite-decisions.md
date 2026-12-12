@@ -122,6 +122,9 @@ files and re-records the corpus in the same commit.
 | D35 | New opt-in `show_house_mode_card`: the house-mode dropdown tile (upstream 414) | landed | [D35-house-mode-card.md](deltas/D35-house-mode-card.md) |
 | D36 | New opt-in `header_banner`: a text bar on every generated view (upstream 463) | landed | [D36-header-banner.md](deltas/D36-header-banner.md) |
 | D37 | Editor settings blocks fold, and the folded set is remembered (upstream 354) | landed | [D37-editor-collapsible-sections.md](deltas/D37-editor-collapsible-sections.md) |
+| D38 | New opt-in `cover_inverted_entities`: covers whose hardware reads backwards (upstream 17) | landed | [D38-cover-state-inversion.md](deltas/D38-cover-state-inversion.md) |
+| D39 | One thermostat per room: Better Thermostat's real TRVs are left out of climate surfaces (upstream 21) | landed | [D39-better-thermostat-dedup.md](deltas/D39-better-thermostat-dedup.md) |
+| D40 | New opt-in `bubble_reload_on_late_load`: one automatic reload when bubble-card arrives late (F7) | landed | [D40-bubble-late-load.md](deltas/D40-bubble-late-load.md) |
 
 
 ## 5. What I will not churn, and why

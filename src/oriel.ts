@@ -294,6 +294,15 @@ class Oriel extends HTMLElement {
     }
     t('imports done');
 
+    // F7: bubble-card can still be loading when this runs. If the dashboard
+    // asked for drawers, wait for the element and reload once so the generated
+    // view matches a plugin that is actually there. No request, no watch.
+    if (config.use_bubble_drawers === true && config.bubble_reload_on_late_load === true) {
+      void import('./utils/bubble-integration').then(({ installLateBubbleWatch }) => {
+        installLateBubbleWatch();
+      });
+    }
+
     const getStrategy = (tag: string): any => customElements.get(tag);
 
     Registry.initialize(hass, config);

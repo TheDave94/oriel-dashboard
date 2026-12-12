@@ -963,6 +963,13 @@ export interface OrielConfig {
    */
   use_bubble_drawers?: boolean;
   /**
+   * F7: when bubble-card finishes loading after the dashboard was generated,
+   * reload the page once so the drawers appear without the user doing it.
+   * Off by default — a surprise reload is a worse default than a missing drawer
+   * on a first visit, and it would also interrupt anyone mid-interaction.
+   */
+  bubble_reload_on_late_load?: boolean;
+  /**
    * Dashboard-level decluttering-card templates, forwarded verbatim to
    * HA so custom:decluttering-card instances in custom_cards /
    * custom_views can reference them by name. The strategy does not
