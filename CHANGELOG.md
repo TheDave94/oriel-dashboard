@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.12.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.11.0...v5.12.0) (2026-12-12)
+
+
+### Features
+
+* **climate:** one thermostat per room with Better Thermostat ([#334](https://github.com/TheDave94/oriel-dashboard/issues/334)) ([c3ca42f](https://github.com/TheDave94/oriel-dashboard/commit/c3ca42fd5a9fe823cf21e5256f2826f5d5f0ab35))
+
 ## [5.11.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.10.0...v5.11.0) (2026-12-12)
 
 
