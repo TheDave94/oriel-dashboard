@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.8.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.7.0...v5.8.0) (2026-12-12)
+
+
+### Features
+
+* **weather:** a sensor row can carry a visibility rule ([#322](https://github.com/TheDave94/oriel-dashboard/issues/322)) ([7e2b8a1](https://github.com/TheDave94/oriel-dashboard/commit/7e2b8a177fd7bd6d78c5f40b00502d1396c6e2b2))
+
 ## [5.7.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.6.1...v5.7.0) (2026-12-12)
 
 
