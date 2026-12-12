@@ -351,6 +351,18 @@ function inheritVisibilityFromCard(parsed: unknown): unknown[] | undefined {
   return undefined;
 }
 
+/**
+ * The configured clock size, falling back to `small`.
+ *
+ * HA's clock card accepts small/medium/large; anything else in the config is
+ * a typo, and a typo must not blank the card, so it falls back rather than
+ * passing the value through.
+ */
+function clockSizeOf(config: OrielConfig): 'small' | 'medium' | 'large' {
+  const size = config.clock_size;
+  return size === 'medium' || size === 'large' ? size : 'small';
+}
+
 export function createOverviewSection(data: OverviewSectionParams): LovelaceSectionConfig | null {
   const { showSearchCard, config, hass, topCards, summariesCards } = data;
   const hidden = new Set(config.hidden_section_headings || []);
@@ -386,7 +398,7 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
   if (showClock) {
     cards.push({
       type: 'clock',
-      clock_size: 'small',
+      clock_size: clockSizeOf(config),
       show_seconds: false,
       ...(alarmTile ? {} : { grid_options: { columns: 'full' as const } }),
     });

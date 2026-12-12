@@ -338,6 +338,12 @@ export interface OrielConfig {
 
   /** Clock card at the top of the overview. Default: true. */
   show_clock_card?: boolean;
+  /**
+   * Size of the overview clock (upstream 520/574). `small` is what every
+   * dashboard had before this option existed; `medium` and `large` are for
+   * wall panels where the clock is the thing you read from across a room.
+   */
+  clock_size?: 'small' | 'medium' | 'large';
   /** Search affordance on the overview. Default: false. */
   show_search_card?: boolean;
   /**
