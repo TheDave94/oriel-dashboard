@@ -23,6 +23,7 @@ import { createWeatherSection, createEnergySection } from '../sections/WeatherEn
 import { createPlantsSection } from '../sections/PlantsSection';
 import { createAgendaSection } from '../sections/AgendaSection';
 import { createTodosSection } from '../sections/TodosSection';
+import { hideCompletedTodoItems } from '../utils/todo-card-options';
 import { createPersonsSection } from '../sections/PersonsSection';
 import { createVacuumsSection } from '../sections/VacuumsSection';
 import { createMaintenanceSection } from '../sections/MaintenanceSection';
@@ -150,6 +151,20 @@ function renderCustomCards(cards: CustomCard[]): LovelaceCardConfig[] {
     rendered.push(card.parsed_config as LovelaceCardConfig);
   }
   return rendered;
+}
+
+/**
+ * Apply the dashboard-level to-do card options to a finished section. Keeping
+ * this outside the section builder is deliberate: the builder emits HA's card
+ * unchanged and knows nothing about which of its options the dashboard turns on
+ * (upstream 443).
+ */
+function withTodoCardOptions(
+  section: LovelaceSectionConfig | null,
+  config: OrielConfig
+): LovelaceSectionConfig | null {
+  if (!section) return null;
+  return config.todos_hide_completed === true ? hideCompletedTodoItems(section) : section;
 }
 
 /** Bucket custom cards by the section key they target, preserving order. */
@@ -670,12 +685,14 @@ class OrielViewOverview extends HTMLElement {
       ],
       [
         'todos',
-        createTodosSection(
-          hass,
-          dashboardConfig.show_todos_section === true,
-          dashboardConfig.todos_entities,
-          hiddenHeadings.has('todos'),
-          dashboardConfig.todos_hide_completed === true
+        withTodoCardOptions(
+          createTodosSection(
+            hass,
+            dashboardConfig.show_todos_section === true,
+            dashboardConfig.todos_entities,
+            hiddenHeadings.has('todos')
+          ),
+          dashboardConfig
         ),
       ],
       [
