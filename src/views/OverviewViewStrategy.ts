@@ -14,6 +14,7 @@ import type {
   LovelaceCardConfig,
 } from '../types/lovelace';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { collectPersons, findWeatherEntity } from '../utils/entity-filter';
 import { getVisibleAreas } from '../utils/name-utils';
 import { createPersonBadges } from '../utils/badge-builder';
@@ -245,9 +246,13 @@ function collectCustomSectionEntries(declared: CustomSection[]): CustomSectionEn
 }
 
 /** Explicitly configured weather entity if it exists here, else discovery. */
-function weatherEntityForOverview(dashboardConfig: OrielConfig, hass: HomeAssistant): string | null | undefined {
+function weatherEntityForOverview(
+  registry: RegistryReader,
+  dashboardConfig: OrielConfig,
+  hass: HomeAssistant
+): string | null | undefined {
   const configured = dashboardConfig.weather_entity;
-  return configured && hass.states[configured] ? configured : findWeatherEntity(hass);
+  return configured && hass.states[configured] ? configured : findWeatherEntity(registry, hass);
 }
 
 /**
@@ -467,7 +472,11 @@ async function pluginOverviewContributions(
  * caller) and plugin badges (appended last by the caller), returned
  * in the order they appear in the header.
  */
-function buildConfiguredHeaderBadges(dashboardConfig: OrielConfig, hass: HomeAssistant): LovelaceBadgeConfig[] {
+function buildConfiguredHeaderBadges(
+  registry: RegistryReader,
+  dashboardConfig: OrielConfig,
+  hass: HomeAssistant
+): LovelaceBadgeConfig[] {
   const customBadges = (dashboardConfig.custom_badges || [])
     .filter((badge) => badge.parsed_config)
     .map((badge) => badge.parsed_config as LovelaceBadgeConfig);
@@ -508,7 +517,7 @@ function buildConfiguredHeaderBadges(dashboardConfig: OrielConfig, hass: HomeAss
   }
 
   if (dashboardConfig.show_staleness_alert_badge === true) {
-    const { count, sampleId } = collectStaleSensors(hass, staleThresholdMs(dashboardConfig));
+    const { count, sampleId } = collectStaleSensors(registry, hass, staleThresholdMs(dashboardConfig));
     if (count > 0 && sampleId) {
       alertBadges.push({
         type: 'entity',
@@ -612,6 +621,7 @@ class OrielViewOverview extends HTMLElement {
     const dashboardConfig: OrielConfig = config.dashboardConfig || {};
 
     Registry.initialize(hass, dashboardConfig);
+    const registry = Registry.reader();
 
     // Areas the user may navigate to: visible, sorted, and not hidden
     // by a room-visibility rule (a card into a hidden view is a dead end).
@@ -623,8 +633,8 @@ class OrielViewOverview extends HTMLElement {
       dashboardConfig.use_default_area_sort
     ).filter((area) => roomVisible(area.area_id));
 
-    const persons = collectPersons(hass, dashboardConfig);
-    const weatherEntity = weatherEntityForOverview(dashboardConfig, hass);
+    const persons = collectPersons(registry, hass, dashboardConfig);
+    const weatherEntity = weatherEntityForOverview(registry, dashboardConfig, hass);
 
     const showPersonBadges = dashboardConfig.show_person_badges !== false;
     const personBadgeLayout = dashboardConfig.person_badge_layout || 'with_state';
@@ -763,7 +773,7 @@ class OrielViewOverview extends HTMLElement {
     timeEnd('overview-generate');
     debugLog(`Overview: ${overviewSections.length} sections, ${totalCards} cards, ${personBadges.length} badges`);
 
-    const configuredBadges = buildConfiguredHeaderBadges(dashboardConfig, hass);
+    const configuredBadges = buildConfiguredHeaderBadges(registry, dashboardConfig, hass);
 
     applyTileActions(overviewSections, dashboardConfig);
 

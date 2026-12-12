@@ -61,9 +61,10 @@ class OrielViewHumidity extends HTMLElement {
   ): Promise<LovelaceViewConfig> {
     // Ensure Registry is initialized (idempotent — no-op if already done)
     Registry.initialize(hass, config.config || {});
+    const registry = Registry.reader();
 
     const strategyConfig = config.config || {};
-    const humidityEntities = getHumidityEntities(hass);
+    const humidityEntities = getHumidityEntities(registry, hass);
     const lowThreshold = strategyConfig.humidity_low_threshold ?? 30;
     const highThreshold = strategyConfig.humidity_high_threshold ?? 60;
 

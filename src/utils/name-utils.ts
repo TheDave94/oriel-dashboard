@@ -8,6 +8,7 @@ import type { HomeAssistant } from '../types/homeassistant';
 import type { LovelaceSectionConfig } from '../types/lovelace';
 import type { AreaRegistryEntry, EntityRegistryEntry } from '../types/registries';
 import type { AreasDisplay, FloorsDisplay, OrielConfig } from '../types/strategy';
+import type { RegistryReader } from '../Registry';
 
 // -- Internal helpers ---------------------------------------------------
 
@@ -303,13 +304,17 @@ export function sortByLastChanged(a: string, b: string, hass: HomeAssistant): nu
  * `null` — there is no fall-through to the device in that case,
  * the entity's own assignment is authoritative.
  */
-export function getAreaNameForEntity(entityId: string, hass: HomeAssistant): string | null {
-  const entity = Registry.getEntity(entityId);
+export function getAreaNameForEntity(
+  registry: RegistryReader,
+  entityId: string,
+  hass: HomeAssistant
+): string | null {
+  const entity = registry.getEntity(entityId);
   if (entity?.area_id) {
     return hass.areas?.[entity.area_id]?.name ?? null;
   }
   if (!entity?.device_id) return null;
-  const deviceAreaId = Registry.getDevice(entity.device_id)?.area_id;
+  const deviceAreaId = registry.getDevice(entity.device_id)?.area_id;
   if (!deviceAreaId) return null;
   return hass.areas?.[deviceAreaId]?.name ?? null;
 }
@@ -326,8 +331,12 @@ export function joinAreaName(areaName: string | null | undefined, displayName: s
  * default name in place. Unlike the room-tile helpers this never
  * invents a name from the object id.
  */
-export function areaQualifiedTileName(entityId: string, hass: HomeAssistant): string | null {
-  const areaName = getAreaNameForEntity(entityId, hass);
+export function areaQualifiedTileName(
+  registry: RegistryReader,
+  entityId: string,
+  hass: HomeAssistant
+): string | null {
+  const areaName = getAreaNameForEntity(registry, entityId, hass);
   if (!areaName) return null;
   const friendlyName = hass.states[entityId]?.attributes?.friendly_name as string | undefined;
   return friendlyName ? joinAreaName(areaName, friendlyName) : areaName;
@@ -353,6 +362,7 @@ export function showAreaInSummaries(config: OrielConfig): boolean {
  * flat summary views (batteries, security, climate, maintenance).
  */
 export function applyAreaContextToSections(
+  registry: RegistryReader,
   sections: LovelaceSectionConfig[],
   hass: HomeAssistant
 ): LovelaceSectionConfig[] {
@@ -363,7 +373,7 @@ export function applyAreaContextToSections(
       if (card?.type !== 'tile' || typeof card.entity !== 'string' || card.name !== undefined) {
         continue;
       }
-      const qualifiedName = areaQualifiedTileName(card.entity, hass);
+      const qualifiedName = areaQualifiedTileName(registry, card.entity, hass);
       if (qualifiedName) card.name = qualifiedName;
     }
   }

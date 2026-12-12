@@ -149,6 +149,7 @@ class OrielViewBatteries extends HTMLElement {
   static async generate(config: BatteriesViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
     const dashboard = config.config || {};
     Registry.initialize(hass, dashboard);
+    const registry = Registry.reader();
 
     const limits: TierLimits = {
       critical: dashboard.battery_critical_threshold ?? 20,
@@ -157,7 +158,7 @@ class OrielViewBatteries extends HTMLElement {
     const fallback: 'critical' | 'good' = dashboard.unavailable_batteries_bucket === 'critical' ? 'critical' : 'good';
 
     const grouped: Record<TierName, string[]> = { critical: [], low: [], good: [] };
-    for (const entityId of getBatteryEntities(hass, dashboard)) {
+    for (const entityId of getBatteryEntities(registry, hass, dashboard)) {
       const state = hass.states[entityId];
       if (!state) continue;
       const tier = tierFor(entityId, state.state, state.attributes?.unit_of_measurement, limits, fallback);
@@ -173,7 +174,7 @@ class OrielViewBatteries extends HTMLElement {
       if (section) sections.push(section);
     }
 
-    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(sections, hass) : sections;
+    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(Registry.reader(), sections, hass) : sections;
     return {
       type: 'sections',
       ...densePlacement(dashboard),

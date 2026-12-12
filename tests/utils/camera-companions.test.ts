@@ -101,7 +101,7 @@ describe('extractCameraCompanions', () => {
   it('returns both light + battery when present (spec case 1)', () => {
     const hass = makeCameraHass({ include: ['light', 'battery'] });
     Registry.initialize(hass, {});
-    const out = extractCameraCompanions('camera.front', hass);
+    const out = extractCameraCompanions(Registry.reader(), 'camera.front', hass);
     expect(out.light).toBe('light.front_spotlight');
     expect(out.battery).toBe('sensor.front_battery');
     expect(out.motion).toBeUndefined();
@@ -113,7 +113,7 @@ describe('extractCameraCompanions', () => {
   it('returns empty when no companions exist (spec case 2 — falls back to picture-entity)', () => {
     const hass = makeCameraHass({ include: [] });
     Registry.initialize(hass, {});
-    const out = extractCameraCompanions('camera.front', hass);
+    const out = extractCameraCompanions(Registry.reader(), 'camera.front', hass);
     expect(out).toEqual({});
     expect(hasAnyCompanion(out)).toBe(false);
   });
@@ -121,7 +121,7 @@ describe('extractCameraCompanions', () => {
   it("filter knob narrows the result (room_camera_companions: ['battery']) — spec case 3", () => {
     const hass = makeCameraHass({ include: ['light', 'motion', 'battery'] });
     Registry.initialize(hass, {});
-    const out = extractCameraCompanions('camera.front', hass, ['battery']);
+    const out = extractCameraCompanions(Registry.reader(), 'camera.front', hass, ['battery']);
     expect(out.battery).toBe('sensor.front_battery');
     expect(out.light).toBeUndefined();
     expect(out.motion).toBeUndefined();
@@ -132,7 +132,7 @@ describe('extractCameraCompanions', () => {
       include: ['light', 'motion', 'siren', 'battery', 'doorbell'],
     });
     Registry.initialize(hass, {});
-    const out = extractCameraCompanions('camera.front', hass);
+    const out = extractCameraCompanions(Registry.reader(), 'camera.front', hass);
     expect(out).toEqual({
       light: 'light.front_spotlight',
       motion: 'binary_sensor.front_motion',
@@ -145,7 +145,7 @@ describe('extractCameraCompanions', () => {
   it('returns empty for an entity that is not a camera', () => {
     const hass = makeCameraHass({ include: ['light'] });
     Registry.initialize(hass, {});
-    const out = extractCameraCompanions('light.front_spotlight', hass);
+    const out = extractCameraCompanions(Registry.reader(), 'light.front_spotlight', hass);
     expect(out).toEqual({});
   });
 
@@ -157,7 +157,7 @@ describe('extractCameraCompanions', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const out = extractCameraCompanions('camera.streaming_only', hass);
+    const out = extractCameraCompanions(Registry.reader(), 'camera.streaming_only', hass);
     expect(out).toEqual({});
   });
 
@@ -178,7 +178,7 @@ describe('extractCameraCompanions', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const out = extractCameraCompanions('camera.front', hass);
+    const out = extractCameraCompanions(Registry.reader(), 'camera.front', hass);
     expect(out.light).toBeUndefined();
   });
 });

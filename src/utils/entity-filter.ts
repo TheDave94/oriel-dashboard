@@ -15,6 +15,7 @@ import { Registry } from '../Registry';
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import type { EntityRegistryEntry } from '../types/registries';
 import type { OrielConfig, PersonData } from '../types/strategy';
+import type { RegistryReader } from '../Registry';
 
 /**
  * Display name for a person entity: its `friendly_name` when that
@@ -37,9 +38,9 @@ function personDisplayName(entityId: string, friendlyName: unknown): string {
  * is `home`. The config argument is accepted for call-site symmetry
  * with the other collectors; filtering is the Registry's job.
  */
-export function collectPersons(hass: HomeAssistant, _config: OrielConfig): PersonData[] {
+export function collectPersons(registry: RegistryReader, hass: HomeAssistant, _config: OrielConfig): PersonData[] {
   const persons: PersonData[] = [];
-  for (const entityId of Registry.getVisibleEntityIdsForDomain('person')) {
+  for (const entityId of registry.getVisibleEntityIdsForDomain('person')) {
     const state = hass.states[entityId];
     if (!state) continue;
     persons.push({
@@ -56,8 +57,8 @@ export function collectPersons(hass: HomeAssistant, _config: OrielConfig): Perso
  * First visible weather entity that has a state in the given `hass`,
  * or `undefined` when there is none.
  */
-export function findWeatherEntity(hass: HomeAssistant): string | undefined {
-  for (const entityId of Registry.getVisibleEntityIdsForDomain('weather')) {
+export function findWeatherEntity(registry: RegistryReader, hass: HomeAssistant): string | undefined {
+  for (const entityId of registry.getVisibleEntityIdsForDomain('weather')) {
     if (hass.states[entityId]) return entityId;
   }
   return undefined;
@@ -76,9 +77,9 @@ export const SECURITY_EXCLUDED_PLATFORMS = new Set(['tankerkoenig']);
  * entities the registry marks `hidden`. Diagnostic-category
  * entities deliberately survive — see the file header.
  */
-function passesRegistryExclusions(entityId: string, entry: EntityRegistryEntry | undefined): boolean {
-  if (Registry.isExcludedByLabel(entityId)) return false;
-  if (Registry.isHiddenByConfig(entityId)) return false;
+function passesRegistryExclusions(registry: RegistryReader, entityId: string, entry: EntityRegistryEntry | undefined): boolean {
+  if (registry.isExcludedByLabel(entityId)) return false;
+  if (registry.isHiddenByConfig(entityId)) return false;
   if (entry?.hidden) return false;
   return true;
 }
@@ -156,14 +157,14 @@ function isIgnoredBattery(
   return typeof deviceId === 'string' && devices.includes(deviceId);
 }
 
-export function getBatteryEntities(hass: HomeAssistant, config: OrielConfig): string[] {
-  const candidates = [...Registry.getEntityIdsForDomain('sensor'), ...Registry.getEntityIdsForDomain('binary_sensor')];
+export function getBatteryEntities(registry: RegistryReader, hass: HomeAssistant, config: OrielConfig): string[] {
+  const candidates = [...registry.getEntityIdsForDomain('sensor'), ...registry.getEntityIdsForDomain('binary_sensor')];
   const batteryIds: string[] = [];
   for (const entityId of candidates) {
     const state = hass.states[entityId];
     if (!state) continue;
-    const entry = Registry.getEntity(entityId);
-    if (!passesRegistryExclusions(entityId, entry)) continue;
+    const entry = registry.getEntity(entityId);
+    if (!passesRegistryExclusions(registry, entityId, entry)) continue;
     if (droppedByPlatformOptOut(entry, config)) continue;
     if (isIgnoredBattery(entityId, entry, config)) continue;
     if (reportsBatteryLevel(entityId, state)) batteryIds.push(entityId);
@@ -176,12 +177,12 @@ export function getBatteryEntities(hass: HomeAssistant, config: OrielConfig): st
  * `humidity` and a percent unit, after the same registry
  * exclusions as the battery scan (diagnostic sensors included).
  */
-export function getHumidityEntities(hass: HomeAssistant): string[] {
+export function getHumidityEntities(registry: RegistryReader, hass: HomeAssistant): string[] {
   const humidityIds: string[] = [];
-  for (const entityId of Registry.getEntityIdsForDomain('sensor')) {
+  for (const entityId of registry.getEntityIdsForDomain('sensor')) {
     const state = hass.states[entityId];
     if (!state) continue;
-    if (!passesRegistryExclusions(entityId, Registry.getEntity(entityId))) continue;
+    if (!passesRegistryExclusions(registry, entityId, registry.getEntity(entityId))) continue;
     if (state.attributes?.device_class === 'humidity' && state.attributes?.unit_of_measurement === '%') {
       humidityIds.push(entityId);
     }

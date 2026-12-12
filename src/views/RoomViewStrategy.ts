@@ -517,7 +517,7 @@ function buildCameraSections(inputs: CameraSectionInputs): LovelaceSectionConfig
     if (cameraId === heroExclude) continue;
     if (!hass.states[cameraId]) continue;
 
-    const companions = extractCameraCompanions(cameraId, hass, companionsEnabled);
+    const companions = extractCameraCompanions(Registry.reader(), cameraId, hass, companionsEnabled);
     if (!hasAnyCompanion(companions)) {
       cameraCards.push({
         type: 'custom:oriel-camera-card',

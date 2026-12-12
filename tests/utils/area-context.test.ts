@@ -61,7 +61,7 @@ describe('getAreaNameForEntity — 3-way resolution', () => {
       entities: [{ entity_id: 'sensor.x', area_id: 'a1' }],
     });
     Registry.initialize(hass, {});
-    expect(getAreaNameForEntity('sensor.x', hass)).toBe('Kitchen');
+    expect(getAreaNameForEntity(Registry.reader(), 'sensor.x', hass)).toBe('Kitchen');
   });
 
   it('falls back to the device area when the entity has none', () => {
@@ -71,7 +71,7 @@ describe('getAreaNameForEntity — 3-way resolution', () => {
       entities: [{ entity_id: 'sensor.x', device_id: 'd1' }],
     });
     Registry.initialize(hass, {});
-    expect(getAreaNameForEntity('sensor.x', hass)).toBe('Kitchen');
+    expect(getAreaNameForEntity(Registry.reader(), 'sensor.x', hass)).toBe('Kitchen');
   });
 
   it('prefers the entity area over the device area', () => {
@@ -84,7 +84,7 @@ describe('getAreaNameForEntity — 3-way resolution', () => {
       entities: [{ entity_id: 'sensor.x', area_id: 'a1', device_id: 'd1' }],
     });
     Registry.initialize(hass, {});
-    expect(getAreaNameForEntity('sensor.x', hass)).toBe('Kitchen');
+    expect(getAreaNameForEntity(Registry.reader(), 'sensor.x', hass)).toBe('Kitchen');
   });
 
   it('returns null when neither entity nor device has an area', () => {
@@ -93,7 +93,7 @@ describe('getAreaNameForEntity — 3-way resolution', () => {
       entities: [{ entity_id: 'sensor.x', device_id: 'd1' }],
     });
     Registry.initialize(hass, {});
-    expect(getAreaNameForEntity('sensor.x', hass)).toBeNull();
+    expect(getAreaNameForEntity(Registry.reader(), 'sensor.x', hass)).toBeNull();
   });
 });
 
@@ -106,7 +106,7 @@ describe('areaQualifiedTileName', () => {
       entities: [{ entity_id: 'sensor.x', area_id: 'a1', attributes: { friendly_name: 'Window Battery' } }],
     });
     Registry.initialize(hass, {});
-    expect(areaQualifiedTileName('sensor.x', hass)).toBe('Kitchen • Window Battery');
+    expect(areaQualifiedTileName(Registry.reader(), 'sensor.x', hass)).toBe('Kitchen • Window Battery');
   });
 
   it('returns the area name alone when there is no friendly name', () => {
@@ -115,7 +115,7 @@ describe('areaQualifiedTileName', () => {
       entities: [{ entity_id: 'sensor.x', area_id: 'a1' }],
     });
     Registry.initialize(hass, {});
-    expect(areaQualifiedTileName('sensor.x', hass)).toBe('Kitchen');
+    expect(areaQualifiedTileName(Registry.reader(), 'sensor.x', hass)).toBe('Kitchen');
   });
 
   it('returns null when the entity has no area', () => {
@@ -123,7 +123,7 @@ describe('areaQualifiedTileName', () => {
       entities: [{ entity_id: 'sensor.x', attributes: { friendly_name: 'Orphan' } }],
     });
     Registry.initialize(hass, {});
-    expect(areaQualifiedTileName('sensor.x', hass)).toBeNull();
+    expect(areaQualifiedTileName(Registry.reader(), 'sensor.x', hass)).toBeNull();
   });
 });
 
@@ -170,7 +170,7 @@ describe('applyAreaContextToSections', () => {
       },
     ];
 
-    applyAreaContextToSections(sections, hass);
+    applyAreaContextToSections(Registry.reader(), sections, hass);
     const [heading, inArea, noArea, named] = sections[0].cards;
 
     expect(heading.heading).toBe('Group'); // untouched
@@ -184,7 +184,7 @@ describe('applyAreaContextToSections', () => {
     const hass = makeHass();
     Registry.initialize(hass, {});
     const sections: any[] = [];
-    expect(applyAreaContextToSections(sections, hass)).toBe(sections);
+    expect(applyAreaContextToSections(Registry.reader(), sections, hass)).toBe(sections);
   });
 });
 

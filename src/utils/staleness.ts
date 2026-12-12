@@ -21,6 +21,7 @@
 import type { HomeAssistant, HassEntity } from '../types/homeassistant';
 import type { OrielConfig } from '../types/strategy';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 
 /** Fallback freshness window, in minutes, when `stale_after` is unusable. */
 export const DEFAULT_STALE_AFTER_MINUTES = 60;
@@ -72,6 +73,7 @@ export function isStateStale(state: HassEntity | undefined, thresholdMs: number,
  * sensor found, as an anchor for that badge.
  */
 export function collectStaleSensors(
+  registry: RegistryReader,
   hass: HomeAssistant,
   thresholdMs: number,
   now: number = Date.now()
@@ -82,9 +84,9 @@ export function collectStaleSensors(
     if (!entityId.startsWith('sensor.')) continue;
     const state = hass.states[entityId] as HassEntity;
     if (!isMeasurementSensor(state) || !isStateStale(state, thresholdMs, now)) continue;
-    if (Registry.isExcludedByLabel(entityId)) continue;
-    if (Registry.isHiddenByConfig(entityId)) continue;
-    if (Registry.getEntity(entityId)?.hidden) continue;
+    if (registry.isExcludedByLabel(entityId)) continue;
+    if (registry.isHiddenByConfig(entityId)) continue;
+    if (registry.getEntity(entityId)?.hidden) continue;
     if (sampleId === undefined) sampleId = entityId;
     count++;
   }

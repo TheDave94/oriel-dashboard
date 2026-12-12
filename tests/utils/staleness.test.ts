@@ -122,7 +122,7 @@ describe('collectStaleSensors', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const { count, sampleId } = collectStaleSensors(hass, ONE_HOUR_MS, NOW);
+    const { count, sampleId } = collectStaleSensors(Registry.reader(), hass, ONE_HOUR_MS, NOW);
     expect(count).toBe(2);
     expect(sampleId).toMatch(/^sensor\./);
   });
@@ -136,7 +136,7 @@ describe('collectStaleSensors', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const { count, sampleId } = collectStaleSensors(hass, ONE_HOUR_MS, NOW);
+    const { count, sampleId } = collectStaleSensors(Registry.reader(), hass, ONE_HOUR_MS, NOW);
     expect(count).toBe(1);
     expect(sampleId).toBe('sensor.temp');
   });
@@ -150,7 +150,7 @@ describe('collectStaleSensors', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const { count, sampleId } = collectStaleSensors(hass, ONE_HOUR_MS, NOW);
+    const { count, sampleId } = collectStaleSensors(Registry.reader(), hass, ONE_HOUR_MS, NOW);
     expect(count).toBe(1);
     expect(sampleId).toBe('sensor.real_temp');
   });
@@ -164,7 +164,7 @@ describe('collectStaleSensors', () => {
       ],
     });
     Registry.initialize(hass, {});
-    const { count, sampleId } = collectStaleSensors(hass, ONE_HOUR_MS, NOW);
+    const { count, sampleId } = collectStaleSensors(Registry.reader(), hass, ONE_HOUR_MS, NOW);
     expect(count).toBe(1);
     expect(sampleId).toBe('sensor.visible');
   });
@@ -172,7 +172,7 @@ describe('collectStaleSensors', () => {
   it('returns zero with no sample when nothing is stale', () => {
     const hass = makeHass({ entities: [meas('sensor.fresh', 60_000)] });
     Registry.initialize(hass, {});
-    const { count, sampleId } = collectStaleSensors(hass, ONE_HOUR_MS, NOW);
+    const { count, sampleId } = collectStaleSensors(Registry.reader(), hass, ONE_HOUR_MS, NOW);
     expect(count).toBe(0);
     expect(sampleId).toBeUndefined();
   });

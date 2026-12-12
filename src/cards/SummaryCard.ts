@@ -453,7 +453,7 @@ class OrielSummaryCard extends LitElement {
       }
 
       case 'batteries':
-        result = getBatteryEntities(hass, this._config);
+        result = getBatteryEntities(Registry.reader(), hass, this._config);
         break;
 
       case 'climate':

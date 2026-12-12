@@ -19,6 +19,7 @@ import { packSections } from '../utils/section-packing';
 import type { LovelaceViewConfig, LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import type { OrielConfig } from '../types/strategy';
 import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 import { getBatteryEntities } from '../utils/entity-filter';
 import { applyAreaContextToSections, showAreaInSummaries } from '../utils/name-utils';
@@ -212,11 +213,11 @@ function pastCritical(
 }
 
 /** Batteries below the critical limit, emptiest first. */
-function criticalBatteryIds(hass: HomeAssistant, config: OrielConfig): string[] {
+function criticalBatteryIds(registry: RegistryReader, hass: HomeAssistant, config: OrielConfig): string[] {
   const floor = config.battery_critical_threshold ?? 20;
   const unreadableCounts = config.unavailable_batteries_bucket === 'critical';
 
-  const found = getBatteryEntities(hass, config).filter((entityId) => {
+  const found = getBatteryEntities(registry, hass, config).filter((entityId) => {
     const state = hass.states[entityId];
     if (!state) return false;
     return pastCritical(entityId, state.state, state.attributes?.unit_of_measurement, floor, unreadableCounts);
@@ -267,9 +268,10 @@ class OrielViewMaintenance extends HTMLElement {
   static async generate(config: MaintenanceViewStrategyParams, hass: HomeAssistant): Promise<LovelaceViewConfig> {
     const dashboard = config.config || {};
     Registry.initialize(hass, dashboard);
+    const registry = Registry.reader();
 
     const pending = pendingUpdateIds(hass);
-    const critical = criticalBatteryIds(hass, dashboard);
+    const critical = criticalBatteryIds(registry, hass, dashboard);
     const unavailable = fullyUnavailableDevices(hass);
 
     const candidates: (LovelaceSectionConfig | null)[] = [
@@ -285,7 +287,7 @@ class OrielViewMaintenance extends HTMLElement {
     ];
     const sections = candidates.filter((section): section is LovelaceSectionConfig => section !== null);
 
-    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(sections, hass) : sections;
+    const placed = showAreaInSummaries(dashboard) ? applyAreaContextToSections(Registry.reader(), sections, hass) : sections;
     return {
       type: 'sections',
       ...densePlacement(dashboard),
