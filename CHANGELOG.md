@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.0.4](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.3...v5.0.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **bubble:** say why the drawers are missing, instead of nothing ([#293](https://github.com/TheDave94/oriel-dashboard/issues/293)) ([657a479](https://github.com/TheDave94/oriel-dashboard/commit/657a479567a718488f86251821b845b80aae6e7f))
+
 ## [5.0.3](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.2...v5.0.3) (2026-12-12)
 
 
