@@ -103,6 +103,14 @@ files and re-records the corpus in the same commit.
 | D16 | New opt-in `climate_reactive_grouping`: the climate view re-buckets thermostats on state change instead of only at load | landed | [D16-climate-reactive-grouping.md](deltas/D16-climate-reactive-grouping.md) |
 | D17 | `climate_reactive_grouping` now defaults to on: the climate view re-buckets on state change, opt out with `false` | landed | [D17-climate-reactive-default.md](deltas/D17-climate-reactive-default.md) |
 | D18 | New opt-in `clock_size: small \| medium \| large` for the overview clock | landed | [D18-clock-size.md](deltas/D18-clock-size.md) |
+| D19 | A referenced custom view inherits its source view's icon (upstream 516/579) | landed | [D19-reference-view-icon.md](deltas/D19-reference-view-icon.md) |
+| D20 | Batch open / stop / close on room cover section headings (upstream 413/420) | landed | [D20-room-cover-batch-buttons.md](deltas/D20-room-cover-batch-buttons.md) |
+| D21 | New opt-in `todos_hide_completed`: forward HA's `hide_completed` to the to-do cards (upstream 443) | landed | [D21-todos-hide-completed.md](deltas/D21-todos-hide-completed.md) |
+| D22 | `garage_door` and `opening` binary sensors earn room badges (upstream 438/486/506) | landed | [D22-opening-and-garage-door-badges.md](deltas/D22-opening-and-garage-door-badges.md) |
+| D23 | `button` / `input_button` entities render in room views and the editor's group picker (upstream 535) | landed | [D23-room-button-entities.md](deltas/D23-room-button-entities.md) |
+| D24 | Room light groups honour `light_groups_default_expanded` like the lights view does (upstream 544) | landed | [D24-room-light-groups-expanded.md](deltas/D24-room-light-groups-expanded.md) |
+| D25 | Hidden-area counts: entity-level exclusion is the mechanism, documented and pinned by test (upstream 428) | landed | [D25-hidden-areas-and-counts.md](deltas/D25-hidden-areas-and-counts.md) |
+| D26 | Idle summary icon uses `--secondary-text-color`, not `--disabled-color` (upstream 472) | landed | [D26-summary-idle-icon-contrast.md](deltas/D26-summary-idle-icon-contrast.md) |
 
 
 ## 5. What I will not churn, and why
