@@ -2,6 +2,7 @@
 
 import type { LovelaceCardConfig, LovelaceSectionConfig } from '../types/lovelace';
 import type { HomeAssistant } from '../types/homeassistant';
+import { evaluateVisibility } from '../utils/visibility';
 import type {
   PollenPresentation,
   PollenSource,
@@ -62,6 +63,13 @@ function makeSensorRow(
 
   for (const sensor of sensors) {
     if (typeof sensor.entity !== 'string' || !ENTITY_PATTERN.test(sensor.entity)) {
+      continue;
+    }
+    // Conditional rows (upstream 394): a sensor that only matters in some
+    // circumstances is hidden rather than shown with a meaningless value. No
+    // hass means no evaluation possible, so the row stays — visibility is a
+    // refinement, never a reason to drop data.
+    if (hass && !evaluateVisibility(sensor.visibility, hass)) {
       continue;
     }
     if (hass && !hass.states[sensor.entity]) {

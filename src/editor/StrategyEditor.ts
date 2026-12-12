@@ -2417,7 +2417,11 @@ class OrielEditor extends LitElement {
     this._fireConfigChanged(updated);
   }
 
-  private _updateWeatherSensor(index: number, field: keyof WeatherSensorConfig, rawValue: string): void {
+  private _updateWeatherSensor(
+    index: number,
+    field: keyof WeatherSensorConfig | 'vis_entity' | 'vis_state',
+    rawValue: string,
+  ): void {
     const current = this._config.weather_sensors ?? [];
     if (index < 0 || index >= current.length) return;
     const entry = { ...current[index] } as WeatherSensorConfig;
@@ -2432,6 +2436,15 @@ class OrielEditor extends LitElement {
     } else if (field === 'icon' || field === 'unit') {
       if (trimmed === '') delete entry[field];
       else entry[field] = trimmed;
+    } else if (field === 'vis_entity' || field === 'vis_state') {
+      // A row-level visibility rule (upstream 394), kept deliberately small in
+      // the GUI: entity + state. The composable rule is still available in YAML.
+      const rule = { ...(entry.visibility ?? {}) } as Record<string, unknown>;
+      const key = field === 'vis_entity' ? 'entity' : 'state';
+      if (trimmed === '') delete rule[key];
+      else rule[key] = trimmed;
+      if (Object.keys(rule).length === 0) delete entry.visibility;
+      else entry.visibility = rule as WeatherSensorConfig['visibility'];
     } else if (field === 'entity') {
       return;
     }
