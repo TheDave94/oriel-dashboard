@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.6.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.5.0...v5.6.0) (2026-12-12)
+
+
+### Features
+
+* **custom-cards:** choose top or bottom inside the target section ([#310](https://github.com/TheDave94/oriel-dashboard/issues/310)) ([b5324d3](https://github.com/TheDave94/oriel-dashboard/commit/b5324d3960fcdc899ad5f22fb42600e645bcce8e))
+
 ## [5.5.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.4.0...v5.5.0) (2026-12-12)
 
 
