@@ -772,6 +772,12 @@ export interface OrielConfig {
   show_todos_section?: boolean;
   /** Todo lists for the section; empty/omitted: all visible todo.* entities. */
   todos_entities?: string[];
+  /**
+   * Hide completed items in the to-do cards (upstream 443). Passed straight to
+   * HA's own `todo-list` card as `hide_completed`; default keeps every item
+   * visible, which is what the section did before this option existed.
+   */
+  todos_hide_completed?: boolean;
   /** Persons section; auto-hides without person entities. Default: false. */
   show_persons_section?: boolean;
 
