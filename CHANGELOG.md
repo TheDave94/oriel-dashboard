@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.12.1](https://github.com/TheDave94/oriel-dashboard/compare/v5.12.0...v5.12.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **bubble:** opt-in one-shot reload when bubble-card arrives late ([#335](https://github.com/TheDave94/oriel-dashboard/issues/335)) ([1e37a55](https://github.com/TheDave94/oriel-dashboard/commit/1e37a55931151339d580f0d904ea37f96df0b51c))
+
 ## [5.12.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.11.0...v5.12.0) (2026-12-12)
 
 
