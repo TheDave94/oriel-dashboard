@@ -125,6 +125,8 @@ Any Home Assistant action works (`more-info`, `toggle`, `navigate`, `perform-act
 
 **HACS plugin enhancements.** Oriel auto-detects optional components — PollenWatch, Bubble Card, ApexCharts, decluttering-card, floorplan-card, and search-card — and lights up richer variants, each with a clean fallback that works without it. See the full table under [Optional components](#optional-components).
 
+**Bubble Card drawers, and their cost.** With `use_bubble_drawers: true` every actionable entity (light, cover, climate, fan, media player) gets a pop-up — on a home with a hundred of them that is a hundred hidden cards. That is the design: a drawer per thing you can control. There is no scoping option yet, and the trade-off is recorded here rather than shipped as a half-measure. If a cold page load leaves the drawers missing, the console says so; `bubble_reload_on_late_load: true` makes Oriel reload once automatically instead of asking you to.
+
 **Plugin extension API.** Third-party plugins can register sections and badges via `window.oriel.registerSection(...)`.
 
 **Theming.** The cards expose `--oriel-*` CSS custom properties — the full token list is in [MIGRATION.md](MIGRATION.md#surface-that-changed--power-user-reference).
