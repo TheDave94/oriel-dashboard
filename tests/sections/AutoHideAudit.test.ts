@@ -61,13 +61,13 @@ describe('auto-hide contract', () => {
     it('returns null when no areas are visible (flat mode)', () => {
       // Previously this returned a section with just a heading card and no
       // area tiles — a "lonely title" in the UI. Now properly auto-hides.
-      expect(createAreasSection([], false)).toBeNull();
+      expect(createAreasSection(Registry.reader(), {} as any, [], false)).toBeNull();
     });
 
     it('returns null when no areas are visible (group_by_floors mode)', () => {
       const hass = makeHass({});
       Registry.initialize(hass, {});
-      expect(createAreasSection([], true, hass)).toBeNull();
+      expect(createAreasSection(Registry.reader(), {} as any, [], true, hass)).toBeNull();
     });
   });
 

@@ -32,7 +32,7 @@ const areaCards = (cfg: OrielConfig): any[] => {
   const h = hass();
   Registry.initialize(h, cfg);
   const areas = Object.values(h.areas) as any[];
-  const section = createAreasSection(areas, false, h, false, false) as any;
+  const section = createAreasSection(Registry.reader(), cfg, areas, false, h, false, false) as any;
   const cards = (section?.cards ?? []) as any[];
   return cards.filter((c) => c.type === 'area');
 };

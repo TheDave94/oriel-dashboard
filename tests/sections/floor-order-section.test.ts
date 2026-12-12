@@ -44,13 +44,13 @@ function setup() {
 describe('createAreasSection — floor order (#129)', () => {
   it('uses HA registry order by default', () => {
     const { hass, areas } = setup();
-    const sections = createAreasSection(areas as any, true, hass, false, false, undefined);
+    const sections = createAreasSection(Registry.reader(), {} as any, areas as any, true, hass, false, false, undefined);
     expect(floorHeadings(sections)).toEqual(['Ground', 'First', 'Attic']);
   });
 
   it('honors floors_display.order', () => {
     const { hass, areas } = setup();
-    const sections = createAreasSection(areas as any, true, hass, false, false, {
+    const sections = createAreasSection(Registry.reader(), {} as any, areas as any, true, hass, false, false, {
       order: ['attic', 'ground', 'first'],
     });
     expect(floorHeadings(sections)).toEqual(['Attic', 'Ground', 'First']);
