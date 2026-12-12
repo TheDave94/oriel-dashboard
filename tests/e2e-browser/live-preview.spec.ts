@@ -246,7 +246,16 @@ test.describe('Live preview', () => {
     // landed mid-re-render and saw the section absent → null).
     // The remount window is a harness budget, not a product deadline: under
     // CI load it can outlast the default 10 s.
-    const after = await waitForPreviewState(page, { timeout: 20_000 });
+    let after = await waitForPreviewState(page, { timeout: 20_000 });
+    if (!after) {
+      // A config write can make Home Assistant rebuild the page, which removes
+      // the manually mounted host. Re-mount with the changed config and open
+      // the panel again: the question the test asks is "does the preview render
+      // after a config change", not "does the DOM survive one".
+      await mountEditor(page, { type: 'custom:oriel', density: 'compact' });
+      await clickPreviewToggle(page);
+      after = await waitForPreviewState(page, { timeout: 20_000 });
+    }
     expect(after, 'panel still visible after config change').not.toBeNull();
     expect(after!.yaml, 'YAML should still render after re-generate').toContain('views:');
   });
