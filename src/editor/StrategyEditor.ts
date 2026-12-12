@@ -133,6 +133,7 @@ function getAreaDomainGroups(): DomainGroup[] {
     { key: 'cameras', label: localize('editor.domain_cameras'), icon: 'mdi:cctv' },
     { key: 'automations', label: localize('editor.domain_automations'), icon: 'mdi:robot' },
     { key: 'scripts', label: localize('editor.domain_scripts'), icon: 'mdi:script-text' },
+    { key: 'buttons', label: localize('editor.domain_buttons'), icon: 'mdi:gesture-tap-button' },
   ];
 }
 
@@ -3836,6 +3837,7 @@ async function getAreaGroupedEntities(areaId: string, hass: HomeAssistant): Prom
     valve: [],
     water_heater: [],
     siren: [],
+    buttons: [],
     switches: [],
     locks: [],
     automations: [],
@@ -3894,6 +3896,8 @@ async function getAreaGroupedEntities(areaId: string, hass: HomeAssistant): Prom
       grouped.automations.push(entity.entity_id);
     } else if (domain === 'script') {
       grouped.scripts.push(entity.entity_id);
+    } else if (domain === 'button' || domain === 'input_button') {
+      grouped.buttons.push(entity.entity_id);
     }
   }
 

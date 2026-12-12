@@ -53,6 +53,7 @@ function emptyRoomBuckets(): RoomEntities {
     valve: [],
     water_heater: [],
     siren: [],
+    buttons: [],
     switches: [],
     locks: [],
     automations: [],
@@ -261,6 +262,10 @@ function categorizeAreaEntities(
         break;
       case 'siren':
         rooms.siren.push(entityId);
+        break;
+      case 'button':
+      case 'input_button':
+        rooms.buttons.push(entityId);
         break;
       case 'switch':
         rooms.switches.push(entityId);
@@ -784,6 +789,22 @@ function sirenTile(entityId: string, ctx: TileContext): LovelaceCardConfig {
   };
 }
 
+/**
+ * A `button`/`input_button` tile (upstream 535).
+ *
+ * No feature is attached: the whole tile is the press, which is exactly how a
+ * button entity behaves. `state_content` is omitted too — a button has no
+ * meaningful state beyond when it was last actioned.
+ */
+function buttonTile(entityId: string, ctx: TileContext): LovelaceCardConfig {
+  return {
+    type: 'tile',
+    entity: entityId,
+    name: tileName(entityId, ctx.area, ctx.hass, ctx.dashboardConfig),
+    vertical: false,
+  };
+}
+
 function automationTile(entityId: string, ctx: TileContext): LovelaceCardConfig {
   return {
     type: 'tile',
@@ -826,6 +847,7 @@ function buildMiscCards(
   for (const entityId of rooms.valve) miscCards.push(valveTile(entityId, ctx));
   for (const entityId of rooms.water_heater) miscCards.push(waterHeaterTile(entityId, ctx));
   for (const entityId of rooms.siren) miscCards.push(sirenTile(entityId, ctx));
+  for (const entityId of rooms.buttons) miscCards.push(buttonTile(entityId, ctx));
 
   miscCards.sort((a, b) => {
     const stateA = ctx.hass.states[a.entity];

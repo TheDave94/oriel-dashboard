@@ -1450,6 +1450,12 @@ export interface RoomEntities {
   water_heater: string[];
   /** Siren domain — actionable alarm/output devices. */
   siren: string[];
+  /**
+   * `button` and `input_button` entities (upstream 535). A button has no
+   * state to tile as a control, but it is still something you press — a
+   * scene-like action living in the room it belongs to.
+   */
+  buttons: string[];
   switches: string[];
   locks: string[];
   automations: string[];

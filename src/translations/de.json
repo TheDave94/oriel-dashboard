@@ -683,6 +683,7 @@
     "plants_presentation_default": "Standard (eine Kachel je Pflanze)",
     "vacuums_presentation_default": "Standard (eine Kachel je Sauger)",
     "section_presentation_hacs_group": "Installierte HACS-Karten",
-    "visibility_not_acl": "UI default, not access control."
+    "visibility_not_acl": "UI default, not access control.",
+    "domain_buttons": "Tasten"
   }
 }
