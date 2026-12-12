@@ -77,6 +77,20 @@ function renderCardItem(
               )}
           </select>
         </div>
+        <div class="custom-card-target">
+          <label>${localize('editor.position')}:</label>
+          <select
+            @change=${(e: Event) =>
+              ctx.onUpdateField(index, 'position', (e.target as HTMLSelectElement).value)}
+          >
+            <option value="bottom" ?selected=${card.position !== 'top'}>
+              ${localize('editor.position_bottom')}
+            </option>
+            <option value="top" ?selected=${card.position === 'top'}>
+              ${localize('editor.position_top')}
+            </option>
+          </select>
+        </div>
         <textarea
           rows="6"
           placeholder=${localize('editor.yaml_placeholder')}

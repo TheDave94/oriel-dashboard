@@ -3232,7 +3232,11 @@ class OrielEditor extends LitElement {
   private _updateCustomCardField(index: number, field: string, value: string): void {
     const cards: CustomCard[] = [...(this._config.custom_cards ?? [])];
     if (!cards[index]) return;
-    cards[index] = { ...cards[index], [field]: value };
+    const entry: CustomCard = { ...cards[index], [field]: value };
+    // `bottom` is the default, so it is stored as absence rather than as a
+    // string that means nothing — keeps the YAML sparse like every other key.
+    if (field === 'position' && value !== 'top') delete entry.position;
+    cards[index] = entry;
     const updated: OrielConfig = { ...this._config, custom_cards: cards };
     this._config = updated;
     this._fireConfigChanged(updated);
