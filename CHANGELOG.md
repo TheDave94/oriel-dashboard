@@ -6,6 +6,13 @@ Full release notes with diffs and asset bundles: [GitHub releases](https://githu
 
 ---
 
+## [5.1.0](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.4...v5.1.0) (2026-12-12)
+
+
+### Features
+
+* **overview:** configurable clock size ([#295](https://github.com/TheDave94/oriel-dashboard/issues/295)) ([f890660](https://github.com/TheDave94/oriel-dashboard/commit/f890660a73976b1d87034dbee0cda29e34abb996))
+
 ## [5.0.4](https://github.com/TheDave94/oriel-dashboard/compare/v5.0.3...v5.0.4) (2026-12-12)
 
 
