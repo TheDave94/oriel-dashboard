@@ -385,6 +385,13 @@ export interface OrielConfig {
   // true; the tiles deep-link to their summary views.
 
   /** Lights summary tile. Default: true. */
+  /**
+   * Switch/plug summary tile (upstream 459): counts switches and outlets that
+   * are on. Off by default — most homes have indistinguishable switch entities
+   * (dehumidifier, pumps, guest-room plugs) that would make the count noise
+   * rather than signal.
+   */
+  show_switches_summary?: boolean;
   show_light_summary?: boolean;
   /** Covers summary tile. Default: true. */
   show_covers_summary?: boolean;
@@ -1504,7 +1511,7 @@ export interface PersonData {
 }
 
 /** The five summary tile kinds (and summary views). */
-export type SummaryType = 'lights' | 'covers' | 'security' | 'batteries' | 'climate';
+export type SummaryType = 'lights' | 'covers' | 'security' | 'batteries' | 'climate' | 'switches';
 
 // ====================================================================
 // Resolved render structures

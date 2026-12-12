@@ -72,7 +72,10 @@
     "climate_active_one": "thermostat active",
     "climate_active_many": "thermostats active",
     "climate_off": "No thermostats running",
-    "security_unverifiable": "Cannot verify"
+    "security_unverifiable": "Cannot verify",
+    "switches_on_one": "switch on",
+    "switches_on_many": "switches on",
+    "switches_off": "All switches off"
   },
   "lights": {
     "on": "Lights on",
@@ -684,6 +687,8 @@
     "energy_presentation_none_hint": "The section keeps its heading and the slot for custom cards.",
     "floorplan_not_installed": "floorplan-card is not installed.",
     "floorplan_config_help": "Passed to the floorplan-card unchanged.",
-    "domain_buttons": "Buttons"
+    "domain_buttons": "Buttons",
+    "show_switches_summary": "Show switches summary",
+    "show_switches_summary_desc": "Counts switches and plugs that are on. Off by default: most homes have switch entities that would make the count noise rather than signal."
   }
 }
