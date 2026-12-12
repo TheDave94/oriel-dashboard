@@ -54,9 +54,39 @@ export function isBubbleActionable(entityId: string): boolean {
   return BUBBLE_ACTIONABLE_DOMAINS.includes(domain);
 }
 
+let _bubbleWarned = false;
+
+/**
+ * Whether bubble-card has registered itself yet.
+ *
+ * A strategy's `generate()` runs once, and HA does not re-run it when an
+ * async HACS resource finishes loading — so on a cold cache this can be false
+ * at the only moment the decision is made, and the drawers simply do not
+ * exist until a reload (F7 in KNOWN_ISSUES).
+ *
+ * The fix for that is a guarded re-generation, which cannot be verified
+ * without a cold-cache HA and is therefore still open. What this does add is
+ * a single, unmistakable warning, so a user reporting "no pop-ups on first
+ * visit" gets a reason in the console instead of silence.
+ */
 export function isBubbleCardInstalled(): boolean {
   try {
-    return typeof customElements !== 'undefined' && !!customElements.get('bubble-card');
+    const installed = typeof customElements !== 'undefined' && !!customElements.get('bubble-card');
+    if (!installed && !_bubbleWarned && typeof document !== 'undefined') {
+      _bubbleWarned = true;
+      // Only warn when the resource exists but has not registered yet; a
+      // genuinely-absent plugin is a normal configuration, not a problem.
+      const scripts = Array.from(document.querySelectorAll('script[src]'));
+      const listed = scripts.some((el) => /bubble-card/i.test((el as HTMLScriptElement).src));
+      if (listed) {
+        console.warn(
+          '[oriel] bubble-card is loaded by the page but has not registered yet. ' +
+            'This dashboard was generated before it did, so Bubble Card drawers will ' +
+            'not appear until you reload once (F7).',
+        );
+      }
+    }
+    return installed;
   } catch {
     return false;
   }
