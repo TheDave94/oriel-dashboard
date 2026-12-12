@@ -273,6 +273,18 @@ export interface OrielConfig {
    */
   section_visibility?: Record<string, { entity: string; state: string }>;
   /**
+   * Per-section theme, keyed by SectionKey (audit P1.5). HA applies the theme to
+   * that section only, so a room view can be themed by area type without
+   * themes-within-themes. Value is a theme name, exactly as HA takes it.
+   */
+  section_theme?: Record<string, string>;
+  /**
+   * Per-section background, keyed by SectionKey (audit P1.5). Value is whatever
+   * HA accepts for `background` — a colour/gradient string or an image object.
+   * Used to make an alert or security block stand out without a custom card.
+   */
+  section_background?: Record<string, string | Record<string, unknown>>;
+  /**
    * Per-room visibility gate, keyed by area_id: the room view and its
    * nav tab render only while the entity is in the given state. The
    * overview's area cards are NOT affected.
