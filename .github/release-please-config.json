@@ -1,0 +1,11 @@
+{
+  "$comment": "Create the release as a DRAFT so the build can attach every asset before users can install it. GitHub does not deliver `release` events for drafts, so the release-please workflow dispatches release-build.yml explicitly; release-build uploads to uploads.github.com (assets do not exist on api.github.com) and only then publishes the draft.",
+  "release-type": "node",
+  "draft": true,
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "draft": true
+    }
+  }
+}
