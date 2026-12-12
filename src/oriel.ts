@@ -454,15 +454,22 @@ class Oriel extends HTMLElement {
       if (cv.ref_dashboard && cv.ref_view) {
         const referenced = await resolveReferencedView(hass, refCache, cv.ref_dashboard, cv.ref_view);
         if (referenced) {
-          // We own the identity fields; strip the source's so they don't
-          // override the user's title/path/icon.
-          const { path: _p, title: _t, icon: _i, ...rest } = referenced;
-          void _p; void _t; void _i;
+          // We own the identity fields; strip the source's title and path so
+          // they cannot override the user's. The ICON is different: a
+          // referenced dashboard usually has a meaningful icon, and copying
+          // it is what the user expects when they point Oriel at "my Map
+          // view" (upstream 516/579). Precedence is explicit config first,
+          // then the source's, then a generic marker.
+          const { path: _p, title: _t, ...rest } = referenced;
+          void _p; void _t;
+          const sourceIcon = typeof (referenced as { icon?: unknown }).icon === 'string'
+            ? ((referenced as { icon?: string }).icon as string)
+            : undefined;
           views.push(densityOverlay({
             ...(rest as LovelaceViewConfig),
             title: cv.title,
             path: ensureUniquePath(cv.path),
-            icon: cv.icon || 'mdi:card-text-outline',
+            icon: cv.icon || sourceIcon || 'mdi:card-text-outline',
           }));
         } else {
           // Graceful fallback — source missing / unreachable / a strategy
