@@ -143,27 +143,32 @@ async function evaluateAfterSettle<T>(page: Page, fn: () => T): Promise<T> {
 }
 
 /**
- * Read out the number of Health-tab issue rows currently rendered
- * inside the editor's shadow DOM. Returns 0 when the section is not
- * present (which is the expected state for clean configs).
+ * Read once: the issue count, or -1 when the editor is not mounted.
+ *
+ * `-1` is not a result — it means the read landed while HA was rebuilding the
+ * dashboard around the editor after a config change. Callers retry rather than
+ * assert, because a harness race reported as five issues is a lie about the
+ * product.
  */
-async function countHealthIssues(page: Page): Promise<number> {
+async function countHealthIssuesOnce(page: Page): Promise<number> {
   return evaluateAfterSettle(page, () => {
     const host = document.querySelector('#oriel-test-host');
     const editor = host?.querySelector('oriel-editor') as HTMLElement | null;
     if (!editor?.shadowRoot) return -1;
-    // The HealthTab renders rows inside a `.section` containing the
-    // `editor.health.title` localized text. We look up the title's
-    // surrounding section, then count direct children whose first
-    // child icon belongs to the severity meta set.
-    // Locate the section structurally, never by its (localised, editable)
-    // heading text: the heading was re-authored in the i18n pass and an
-    // English/German substring match silently stopped matching.
     const section = editor.shadowRoot.querySelector('.health-section');
     if (!section) return 0;
-    // Count issue rows: each carries the severity border.
     return section.querySelectorAll('div[style*="border-left"]').length;
   });
+}
+
+/** Issue count, retrying across a remount window; -1 only if it never settles. */
+async function countHealthIssues(page: Page, attempts = 20): Promise<number> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const count = await countHealthIssuesOnce(page);
+    if (count !== -1) return count;
+    await page.waitForTimeout(250);
+  }
+  return -1;
 }
 
 /**
@@ -180,7 +185,8 @@ async function clickFirstFix(page: Page): Promise<void> {
     if (!fixBtn) throw new Error('No Fix button found');
     fixBtn.click();
   });
-  // Editor's _fireConfigChanged → requestUpdate → render is async
+  // _fireConfigChanged → requestUpdate → re-render is async, and HA remounts
+  // the dashboard around it. countHealthIssues polls across that window. A short settle keeps the first read off the pre-click tree.
   await page.waitForTimeout(300);
 }
 
