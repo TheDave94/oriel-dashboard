@@ -30,7 +30,7 @@ import type {
   PresenceZoneEntry,
   SummaryType,
 } from '../types/strategy';
-import { Registry } from '../Registry';
+import type { RegistryReader } from '../Registry';
 import { localize } from '../utils/localize';
 import {
   isBubbleActionable,
@@ -43,6 +43,8 @@ export interface OverviewSectionParams {
   showSearchCard: boolean;
   config: OrielConfig;
   hass: HomeAssistant;
+  /** What this builder may ask the registry (audit P2.12). */
+  registry: RegistryReader;
   topCards?: LovelaceCardConfig[];
   summariesCards?: LovelaceCardConfig[];
 }
@@ -217,6 +219,7 @@ function resolveFavoriteEntries(config: OrielConfig): FavoriteEntityEntry[] {
  * entity has no pop-up, so rewiring it would leave a dead tap).
  */
 function buildFavoriteTile(
+  registry: RegistryReader,
   entry: FavoriteEntityEntry,
   config: OrielConfig,
   hass: HomeAssistant,
@@ -252,7 +255,7 @@ function buildFavoriteTile(
   if (
     bubbleEnabled &&
     isBubbleActionable(entityId) &&
-    !Registry.isEntityExcluded(entityId)
+    !registry.isEntityExcluded(entityId)
   ) {
     return withBubbleTapAction(tile, entityId);
   }
@@ -268,6 +271,7 @@ function buildFavoriteTile(
  * feature row.
  */
 function buildRoomModePinCard(
+  registry: RegistryReader,
   areaId: string,
   areaOpts: AreaOptions,
   config: OrielConfig,
@@ -275,7 +279,7 @@ function buildRoomModePinCard(
 ): LovelaceCardConfig | null {
   let roomModeEntity = areaOpts.room_mode_entity;
   if (!roomModeEntity) {
-    const candidates = Registry.getVisibleEntitiesForArea(areaId)
+    const candidates = registry.getVisibleEntitiesForArea(areaId)
       .map((e) => e.entity_id)
       .filter((id) => {
         const objectId = id.split('.')[1];
@@ -314,6 +318,7 @@ function buildRoomModePinCard(
  * the card needs at least two to add value over plain tiles.
  */
 function buildZonePresencePinCard(
+  registry: RegistryReader,
   areaId: string,
   areaOpts: AreaOptions,
   hass: HomeAssistant,
@@ -328,7 +333,7 @@ function buildZonePresencePinCard(
     });
     minimum = 1;
   } else {
-    zoneEntities = Registry.getVisibleEntitiesForArea(areaId)
+    zoneEntities = registry.getVisibleEntitiesForArea(areaId)
       .map((e) => e.entity_id)
       .filter((id) => {
         if (!id.startsWith('binary_sensor.')) return false;
@@ -372,7 +377,7 @@ function clockSizeOf(config: OrielConfig): 'small' | 'medium' | 'large' {
 }
 
 export function createOverviewSection(data: OverviewSectionParams): LovelaceSectionConfig | null {
-  const { showSearchCard, config, hass, topCards, summariesCards } = data;
+  const { showSearchCard, config, hass, registry, topCards, summariesCards } = data;
   const hidden = new Set(config.hidden_section_headings || []);
   const cards: LovelaceCardConfig[] = [];
 
@@ -495,18 +500,18 @@ export function createOverviewSection(data: OverviewSectionParams): LovelaceSect
   const bubbleEnabled = config.use_bubble_drawers === true && isBubbleCardInstalled();
   const favoriteCards: LovelaceCardConfig[] = [];
   for (const entry of resolveFavoriteEntries(config)) {
-    const tile = buildFavoriteTile(entry, config, hass, bubbleEnabled);
+    const tile = buildFavoriteTile(registry, entry, config, hass, bubbleEnabled);
     if (tile) favoriteCards.push(tile);
   }
 
   for (const [areaId, rawOpts] of Object.entries(config.areas_options ?? {})) {
     const areaOpts = (rawOpts ?? {}) as AreaOptions;
     if (areaOpts.pin_room_mode_to_favorites) {
-      const pin = buildRoomModePinCard(areaId, areaOpts, config, hass);
+      const pin = buildRoomModePinCard(registry, areaId, areaOpts, config, hass);
       if (pin) favoriteCards.push(pin);
     }
     if (areaOpts.pin_zone_presence_to_favorites) {
-      const pin = buildZonePresencePinCard(areaId, areaOpts, hass);
+      const pin = buildZonePresencePinCard(registry, areaId, areaOpts, hass);
       if (pin) favoriteCards.push(pin);
     }
   }

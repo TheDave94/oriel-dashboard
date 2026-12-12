@@ -84,6 +84,7 @@ describe('auto-hide contract', () => {
         showSearchCard: false,
         config: {},
         hass,
+        registry: Registry.reader(),
       });
       expect(section).not.toBeNull();
     });

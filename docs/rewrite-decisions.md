@@ -132,6 +132,7 @@ files and re-records the corpus in the same commit.
 | D45 | The registry snapshot is one object, swapped atomically (audit P2.12, slice 1) | landed | [D45-registry-snapshot.md](deltas/D45-registry-snapshot.md) |
 | D46 | Six section builders take a `RegistryReader` instead of the static Registry (audit P2.12, slice 2) | landed | [D46-registry-threading.md](deltas/D46-registry-threading.md) |
 | D47 | `AreasSection` takes a registry reader and the config (audit P2.12, slice 3) | landed | [D47-areas-section-reader.md](deltas/D47-areas-section-reader.md) |
+| D48 | `OverviewSection` takes a registry reader and the config (audit P2.12, slice 4) | landed | [D48-overview-section-reader.md](deltas/D48-overview-section-reader.md) |
 
 
 ## 5. What I will not churn, and why

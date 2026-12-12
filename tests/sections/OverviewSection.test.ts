@@ -132,6 +132,7 @@ describe('createOverviewSection', () => {
       showSearchCard: false,
       config: {},
       hass,
+      registry: Registry.reader(),
     });
     
     expect(section?.type).toBe('grid');
@@ -147,6 +148,7 @@ describe('createOverviewSection', () => {
       showSearchCard: false,
       config: { show_clock_card: false },
       hass,
+      registry: Registry.reader(),
     });
     
     const hasClock = section?.cards.some(c => c.type === 'clock');
@@ -168,6 +170,7 @@ describe('createOverviewSection', () => {
       showSearchCard: false,
       config: {},
       hass,
+      registry: Registry.reader(),
     });
     
     const hasClock = section?.cards.some(c => c.type === 'clock');
@@ -237,6 +240,7 @@ describe('createOverviewSection — favorites bubble rewiring', () => {
         show_clock_card: false,
       },
       hass,
+      registry: Registry.reader(),
     });
     
     const tiles = getFavoriteTiles(section);
@@ -273,6 +277,7 @@ describe('createOverviewSection — favorites bubble rewiring', () => {
         show_clock_card: false,
       },
       hass,
+      registry: Registry.reader(),
     });
     
     const tiles = getFavoriteTiles(section);
@@ -298,6 +303,7 @@ describe('createOverviewSection — favorites bubble rewiring', () => {
         show_clock_card: false,
       },
       hass,
+      registry: Registry.reader(),
     });
     
     const tiles = getFavoriteTiles(section);
@@ -330,6 +336,7 @@ describe('createOverviewSection — favorites bubble rewiring', () => {
         show_clock_card: false,
       },
       hass,
+      registry: Registry.reader(),
     });
     
     const tiles = getFavoriteTiles(section);
@@ -375,6 +382,7 @@ describe('createOverviewSection — emit-time guards', () => {
       showSearchCard,
       config,
       hass,
+      registry: Registry.reader(),
     });
     return (section?.cards ?? []) as Array<Record<string, unknown>>;
   }

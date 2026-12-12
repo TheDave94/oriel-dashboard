@@ -128,6 +128,7 @@ export function buildOverviewSection(
         showSearchCard: dashboardConfig.show_search_card === true,
         config: dashboardConfig,
         hass,
+        registry,
         topCards: ctx.topCards,
         summariesCards: ctx.summariesCards,
       });
