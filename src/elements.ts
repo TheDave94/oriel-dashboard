@@ -28,6 +28,7 @@ export const STRATEGY_TAGS = [
   'll-strategy-view-oriel-camera',
   'll-strategy-view-oriel-humidity',
   'll-strategy-view-oriel-maintenance',
+  'll-strategy-section-oriel-overview',
 ] as const;
 
 /** Cards a user can put on a dashboard with `type: custom:<tag>`. */
@@ -54,7 +55,7 @@ export const CARD_TAGS = [
 export const FEATURE_TAGS = ['oriel-sticky-lock-feature', 'oriel-cost-overlay-feature'] as const;
 
 /** Loaded by the strategy, never referenced from YAML. */
-export const INTERNAL_TAGS = ['oriel-editor'] as const;
+export const INTERNAL_TAGS = ['oriel-editor', 'oriel-overview-section-strategy-editor'] as const;
 
 /** Every tag this plugin defines. */
 export const ORIEL_ELEMENTS = [
