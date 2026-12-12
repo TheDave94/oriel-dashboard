@@ -23,6 +23,8 @@ export interface ModeOrderTabContext {
   hass: HomeAssistant;
   config: OrielConfig;
   onChange: (next: Record<string, string[]>) => void;
+  /** The overview dropdown tile toggle (upstream 414). */
+  onShowModeCardChange: (checked: boolean) => void;
 }
 
 // Derived from the strategy's own whitelist so the tab can never offer
@@ -71,6 +73,18 @@ export function renderModeOrderTab(ctx: ModeOrderTabContext): TemplateResult {
             ${localize('editor.mode_order_no_entity') ||
               `No "${entityId}" found in HA. Configure house_mode_entity or create an input_select.house_mode to activate per-mode ordering.`}
           </div>`
+        : nothing}
+
+      ${entityExists
+        ? html`<label style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+            <input
+              type="checkbox"
+              .checked=${ctx.config.show_house_mode_card === true}
+              @change=${(e: Event) =>
+                ctx.onShowModeCardChange((e.target as HTMLInputElement).checked)}
+            />
+            <span>${localize('editor.show_house_mode_card')}</span>
+          </label>`
         : nothing}
 
       ${modes.map((mode) => renderModeEditor(mode, current[mode] || [], updateMode))}

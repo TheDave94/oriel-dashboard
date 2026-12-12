@@ -702,6 +702,8 @@
     "after_view_placeholder": "Pfad einer erzeugten Ansicht, z. B. wohnzimmer (leer: am Ende)",
     "after_view_desc": "Leer hängt die Ansicht ans Ende an — dort, wo eigene Ansichten immer standen.",
     "weather_sensor_vis_entity": "Nur anzeigen solange Entität (optional)",
-    "weather_sensor_vis_state": "…diesen Zustand hat (leer = an)"
+    "weather_sensor_vis_state": "…diesen Zustand hat (leer = an)",
+    "show_house_mode_card": "Modus-Auswahl auf der Übersicht anzeigen",
+    "show_house_mode_card_desc": "Eine Kachel mit HA-eigener Auswahlliste, damit der Modus direkt im Dashboard gewechselt werden kann. Das Badge in der Kopfzeile zeigt den Modus weiterhin an."
   }
 }

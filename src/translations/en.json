@@ -702,6 +702,8 @@
     "after_view_placeholder": "path of a generated view, e.g. living_room (empty: at the end)",
     "after_view_desc": "Empty appends the view at the end, which is where custom views always went.",
     "weather_sensor_vis_entity": "Show only while entity (optional)",
-    "weather_sensor_vis_state": "…is in this state (empty = on)"
+    "weather_sensor_vis_state": "…is in this state (empty = on)",
+    "show_house_mode_card": "Show the mode dropdown on the overview",
+    "show_house_mode_card_desc": "A tile with HA's own dropdown, so the mode can be changed from the dashboard. The header badge keeps showing the current mode either way."
   }
 }
