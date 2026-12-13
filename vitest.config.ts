@@ -31,6 +31,8 @@ const stage3DecoratorPreset = defineRolldownBabelPreset({
   },
 });
 
+const nodeMajor = Number(process.versions.node.split('.')[0]);
+
 export default defineConfig({
   plugins: [
     babel({
@@ -55,6 +57,13 @@ export default defineConfig({
     // stand-ins for the HA-provided elements (<ha-card>,
     // <ha-icon>, <action-handler>) that do not exist outside HA.
     setupFiles: ['./tests/setup.ts'],
+
+    // Node 25 turned its own Web Storage on by default. Its global
+    // `localStorage` is undefined unless --localstorage-file is given,
+    // and it shadows happy-dom's, so every test that touches storage
+    // throws. Workers on Node 25+ start with it switched off. Older
+    // Nodes (CI runs 22) get no flag: Node 20 does not know it.
+    execArgv: nodeMajor >= 25 ? ['--no-experimental-webstorage'] : [],
 
     // Coverage is a reporting aid, not a gate threshold: v8 over
     // the shipped sources, excluding type-only modules and the
